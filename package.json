@@ -1,0 +1,48 @@
+{
+  "name": "smart-meal-prep",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "db:local": "pglite-server --db=.local/pglite --host=127.0.0.1 --port=54329 --max-connections=10",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "test": "tsx --test tests/domain.test.ts",
+    "test:e2e": "playwright test",
+    "ai:smoke": "tsx scripts/ai-smoke.ts",
+    "db:native": "node scripts/postgres.mjs",
+    "demo": "pglite-server --db=.local/pglite --host=127.0.0.1 --port=54329 --max-connections=10 --run \"node scripts/setup-and-dev.mjs\""
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "5.2.8",
+    "@fontsource/lora": "5.2.8",
+    "next": "16.4.6",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.17",
+    "@electric-sql/pglite-socket": "0.2.20",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.10.1",
+    "@types/pg": "8.15.6",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "embedded-postgres": "18.7.0-beta.19",
+    "eslint": "9.39.1",
+    "eslint-config-next": "16.4.6",
+    "prettier": "3.6.2",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}

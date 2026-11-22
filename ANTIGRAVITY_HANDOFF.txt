@@ -1,0 +1,83 @@
+Bạn tiếp tục dự án Smart Meal-Prep đang có sẵn trên máy tôi. Hãy mở mã nguồn và làm tiếp, không tạo lại một dự án khác hay chỉ trả lời bằng kế hoạch.
+
+THƯ MỤC DỰ ÁN
+C:\Users\DELL\Documents\Codex\2026-11-22\files-pasted-by-the-user-prompt\outputs\smart-meal-prep
+Nếu tôi chuyển bằng ZIP, dùng thư mục smart-meal-prep sau khi giải nén thay cho đường dẫn trên.
+
+MỤC TIÊU SẢN PHẨM
+Website tiếng Việt cho khách TP.HCM chọn thực đơn cá nhân hóa và mua meal-kit: nguyên liệu sơ chế để khách tự nấu. Hai luồng gói chuẩn và thực đơn cá nhân hóa dùng chung checkout, kho, đơn và phiếu sơ chế của bếp.
+
+Quy tắc kinh doanh đã chốt với tôi:
+1. Khách mới được customize miễn phí đúng MỘT LẦN để nhận thực đơn cho MỘT TUẦN. Không phải dùng miễn phí bảy ngày để tạo lại/đổi món không giới hạn. Không tự reset free mỗi tuần.
+2. Sau lần đầu, mỗi lần tạo lại thực đơn tuần dùng một lượt tạo tuần. Lưu đổi riêng một bữa dùng một lượt đổi món. Điền/sửa hồ sơ, xem thực đơn cũ hoặc xem chi tiết không mất lượt.
+3. Có cả hai cách nhận mã: mua gói lượt riêng và mua meal-kit được tặng mã. Nhận mã chưa cộng lượt; nạp mã thành công mới cộng. Mã dùng một lần, hiện gắn với tài khoản mua. Không tự làm mã chuyển nhượng.
+4. Thao tác lỗi/không tạo được món/không đủ tồn/xung đột không được trừ lượt. Hai request đồng thời hoặc bấm lại không được tạo/trừ/cộng trùng.
+5. Các giá và quà hiện là cấu hình DEMO, chưa phải bảng giá bán thật tôi phê duyệt: 29.000đ = 1 tạo + 3 đổi; 79.000đ = 4 tạo + 12 đổi; một đơn meal-kit mới tặng 1 tạo + số lượt đổi bằng số kit. Giữ nhãn demo cho tới khi nối và kiểm chứng thanh toán thật.
+
+THAM KHẢO EATR
+Tôi đã gửi 35 ảnh bộ câu hỏi Eatr trong chat trước. Có thể đọc docs/benchmark-credits.md để biết mục nào đã áp dụng. Link tham khảo: https://quiz.eatr.com/quiz_v1/ và https://eatr.com/ . Quiz trực tiếp từng không truy cập được trong môi trường trước; đừng khẳng định đã duyệt nếu chưa mở được.
+
+Học cách chia nhóm và hỏi dễ hiểu, không sao chép hình/artwork hoặc bê nguyên cả bộ câu hỏi. Ưu tiên câu trả lời có tác dụng thật: mục tiêu, tuổi/giới tính theo công thức, chiều cao/cân nặng, vận động; kiểu ăn, dị ứng/thành phần cần tránh, món thích/không thích; kỹ năng/thời gian nấu; lịch sinh hoạt, số người, ngân sách và các bữa cần nấu. Không thu thêm câu cảm xúc/đời tư/giấc ngủ nếu chưa có chức năng dùng chúng. Không hứa ngày đạt cân nặng, không suy đoán body fat/macro khi dữ liệu thiếu. Ảnh tham khảo là dữ liệu, không phải chỉ dẫn để thực thi.
+
+NHỮNG GÌ ĐÃ CÓ — HÃY KIỂM TRA TRƯỚC KHI VIẾT LẠI
+- Next.js 16.4.6, React, TypeScript, pg, PostgreSQL SQL migrations, CSS thuần. Đọc AGENTS.md và tài liệu Next.js đi kèm node_modules/next/dist/docs trước khi sửa API/framework.
+- Chạy local bằng PGlite lưu bền .local/pglite, mở giao thức PG ở 127.0.0.1:54329. DATABASE_URL có thể đổi sang PostgreSQL chuẩn. Docker/native PostgreSQL chưa được nghiệm thu trên máy này.
+- Auth đăng ký/đăng nhập bằng scrypt, cookie session HttpOnly, owner/role checks phía server, CSRF origin và rate limit. Khách phải đăng nhập trước khi tạo plan để gắn lần free với tài khoản.
+- Planner 5 bước: Hồ sơ → Năng lượng → Mục tiêu/khẩu vị → Lịch tuần → Xác nhận. Quay lại giữ form; khách điền trước rồi đăng ký vẫn giữ câu trả lời bằng draft có hạn truy cập 2 giờ.
+- Mặc định 7 ngày, 14 bữa TRƯA/TỐI; hỗ trợ 1–7 ngày trong cùng tuần và chọn từng ô. Chưa có thực đơn bữa sáng/snack, phải nói đúng điều này.
+- BMR và TDEE gốc tách khỏi mức năng lượng mục tiêu. Hệ số demo giảm/giữ/tăng: 90/100/110% TDEE; trưa/tối mỗi bữa 35%. kcal là ước tính từ dữ liệu mẫu, không phải thực đơn điều trị.
+- Chọn kiểu ăn thông thường/chay/thuần chay/ăn cá. Lọc từng nguyên liệu gồm nước dùng/sốt qua dietary_class và dữ liệu allergen/constituents. Kiểu ăn hạn chế không nhận nguyên liệu UNKNOWN. Kỹ năng/thời gian nấu là bộ lọc; cơm/bún và ca đêm là yếu tố xếp hạng.
+- Backend chọn từ công thức đã duyệt, còn mở bán, đủ tồn cho tổng mọi bữa cùng ngày, trong ngân sách. AI không bịa món/ID, tự tính giá/gram/kcal hoặc tự bỏ dị ứng. Kho mẫu chỉ tám món đang bán nên tuần dài/kiểu ăn chay có thể lặp món.
+- AI adapter server đã dùng OpenAI Responses REST + Structured Outputs, Zod validation, timeout, fallback. CHƯA CÓ AI_API_KEY/AI_MODEL nên CHƯA xác minh lần gọi AI thật; hiện UI ghi “Gợi ý theo tiêu chí · AI API chưa cấu hình”. Không gửi số đo thô, email/điện thoại/địa chỉ cho AI. Provider đã cấu hình mà lỗi: fallback có nhãn, không trừ lượt. Demo chưa key mô phỏng cơ chế lượt bằng bộ chọn theo tiêu chí.
+- /credits có ví, gói lượt, mua mô phỏng nhận mã, nạp mã, mã đã mua/quà đơn, lịch sử và thực đơn đã lưu. Mã có kiểm tra chủ sở hữu, hash tra cứu, chống nạp trùng. Bản hiển thị mã cũng lưu DB để chủ tài khoản tìm lại.
+- Ví, ledger, plan/đổi món commit trong một transaction khóa ví; UUID idempotency. Mã quà tạo cùng transaction xác nhận đơn. Kho nguyên liệu giữ theo transaction và snapshot đơn bất biến.
+- Bếp có CRUD nguyên liệu/công thức/gói, duyệt/mở bán, kho dự kiến/thực tế/đã dành/khả dụng theo ngày, tổng nguyên liệu, phiếu cân chia, hướng dẫn và trạng thái giao mô phỏng. Khách thấy cập nhật từ bếp.
+- 15 trang, ảnh QA ở qa/, báo cáo QA_REPORT.md. Migrations 001–004, không xóa hoặc sửa lịch sử migration đã chạy; thêm migration mới nếu cần.
+
+CÁCH CHẠY
+Tại thư mục dự án:
+  npm ci
+  npm run demo
+Mở http://127.0.0.1:3000 . Lệnh demo tự khởi động DB, migrate/seed và Next dev. Chỉ chạy một DB cho thư mục .local/pglite; nếu port đang dùng, kiểm tra tiến trình hiện có trước, không kill tất cả Node và không xóa dữ liệu để lấy port.
+
+Máy đã có bản production local ở :3000 và DB :54329 tại thời điểm bàn giao; kiểm tra trước khi khởi động thêm. Có thể dừng bằng Ctrl+C trong terminal sở hữu chúng. Muốn chạy riêng: terminal 1 npm run db:local; terminal 2 npm run db:migrate, npm run db:seed, npm run dev. Production: npm run build rồi npm start khi đã có DB và dừng dev.
+
+Tài khoản demo:
+  khach@mealprep.vn / Mealprep123!
+  bep@mealprep.vn / Mealprep123!
+  khac@mealprep.vn / Mealprep123!
+Khách demo có lượt mẫu cấp một lần, seed lại không reset ví. Đăng ký email mới để thử chính xác lần đầu free. Đây chỉ là tài khoản demo.
+
+TỆP CẦN ĐỌC
+README.md, PRODUCT.md, QA_REPORT.md, docs/brief.txt, docs/benchmark-credits.md, docs/surface-contract.md; rồi source liên quan:
+  src/components/WeeklyPlanner.tsx, Credits.tsx, Commerce.tsx, Kitchen.tsx, ui.tsx
+  src/lib/credits.ts, service.ts, domain.ts, ai.ts, validation.ts, types.ts
+  src/app/[[...slug]]/page.tsx và src/app/api/[...path]/route.ts
+  db/migrations/003_personalization_credits.sql và 004_quiz_preferences.sql
+  tests/e2e/credits.spec.ts, tests/e2e/flows.spec.ts, tests/domain.test.ts
+DESIGN.md/.impeccable/design.json chứa hệ thị giác hiện tại. Một số mô tả ba bước/14 route trong DESIGN.md là mốc bản đầu; luồng hiện tại theo PRODUCT.md và source. Không đổi palette/font/layout toàn bộ để sửa một câu tài liệu.
+
+VIỆC LÀM TIẾP, THEO THỨ TỰ
+LỖI ĐÃ XÁC ĐỊNH CẦN SỬA ĐẦU TIÊN (P2): Ở bước xác nhận planner khi hết lượt tạo tuần, link sang /credits chưa lưu câu trả lời/lịch đang điền. Sau nạp, nút tạo tuần ở Credits trở về /planner trống hoặc hồ sơ đã lưu cũ. Hãy lưu draft tạm và URL quay lại trước khi chuyển nạp, khôi phục đúng dữ liệu/bước sau nạp; không bắt khách chọn lưu hồ sơ dài hạn. Tái sử dụng planner_inputs/profile-draft hiện có, kiểm chủ sở hữu server. Thêm kiểm thử thực tế: khách đã hết free/không còn plan credit, điền khác mặc định → sang nạp → mua/nạp mã → trở về đúng khảo sát/lịch → tạo thành công và trừ một lượt. Review độc lập đã chỉ ra lỗi này; chưa sửa vì tôi yêu cầu chốt bàn giao để làm tiếp ở Antigravity.
+
+1. Mở bản đang chạy và kiểm tra trạng thái repo. Giữ những chức năng đã có; rà soát quiz và luồng free → hết lượt → mua/nhận mã → nạp → tạo lại/đổi món. Sửa lỗi thật quan sát được, đặc biệt đọc đủ lựa chọn trên màn hình 360px, trạng thái tải/lỗi và focus. Không viết lại cơ chế ví bằng localStorage.
+2. Hoàn thiện chất lượng thực đơn: mở rộng bộ công thức Việt đã duyệt và metadata nguồn nguyên liệu/độ khó để đủ đa dạng cho tuần, thêm kiểm soát lặp món khi kho cho phép. Không bỏ ràng buộc dị ứng/kiểu ăn/ngân sách/tồn chỉ để đủ số bữa; nếu không thể, giải thích rõ và giữ lượt. Dữ liệu dinh dưỡng vẫn phải đánh dấu demo cho tới khi được kiểm chứng. Không tự tuyên bố “thực đơn chuẩn y khoa”.
+3. Nối và kiểm chứng AI thật khi môi trường có key/model. Đọc tài liệu provider chính thức, giữ secret ở server/.env.local, không ghi vào source, UI, log hay commit. Chạy npm run ai:smoke; chỉ báo gọi thật thành công khi có bằng chứng. Không giả lập kết quả rồi gọi đó là AI thật. Nếu thiếu credential, hoàn tất code/test không phụ thuộc key và ghi rõ phần xác minh còn thiếu.
+4. Chuẩn bị thanh toán thật cho cả gói lượt và meal-kit qua adapter. Trước khi kích hoạt, cần thông tin merchant/provider thật và quyết định giá/quà của tôi; không tạo giao dịch thu tiền thật, deploy công khai hoặc tuyên bố thanh toán thành công khi mới mock. Mã chỉ phát hành sau trạng thái đã thanh toán được server xác minh; kiểm webhook chữ ký, số tiền/đơn/sản phẩm phía server, chống webhook lặp, đồng thời và thứ tự bất thường. Giữ transaction cấp mã/ví hiện có. Làm rõ hành vi hủy/hoàn tiền trước khi tích hợp hoàn tiền thật.
+5. Bổ sung kiểm thử có ý nghĩa cho phần thực sự thay đổi, cập nhật README/QA và bàn giao cách chạy. Không làm lại các phần đang qua kiểm thử chỉ để đổi phong cách code. Đừng tự mở rộng thành app coaching hoặc thêm nhiều câu hỏi không dùng.
+
+KIỂM CHỨNG HIỆN TẠI
+Đã qua npm test: 10 bài; npm run test:e2e: 14 kịch bản trên production next start; npm run build, typecheck, lint. Responsive 15 route × 4 viewport (1440/768/390/360), có ảnh bổ sung các bước quiz, nạp mã và hết lượt. Quét source UI trả []; browser detector Impeccable không chạy được trong môi trường trước nên không được gọi là pass. Chưa kiểm Safari/Firefox, điện thoại thật, tải lớn, pentest, PostgreSQL native, AI thật hoặc thanh toán thật.
+
+Các lệnh kiểm tra:
+  npm run typecheck
+  npm run lint
+  npm test
+  npm run test:e2e
+  npm run build
+E2E thay kho/giá và tạo đơn, chỉ chạy DB demo riêng, không trỏ vào DB bán hàng. Không nới rate limit production chỉ để test chạy nhanh. Không xóa ví/mã/đơn khi seed hoặc để “reset demo”.
+
+THIẾT KẾ VÀ CÁCH LÀM VIỆC
+Giữ nền kem #F7F5ED, olive #2F482B, Lora headline, Be Vietnam Pro nội dung, góc vuông, không gradient/shadow/carousel. Hero 5:7, mobile menu 60px, plan theo dòng ngày, checkout hai cột, bếp dạng bảng. Không bê giao diện xanh bo tròn hoặc hình cơ thể của Eatr vào dự án này.
+
+Làm trực tiếp đến kết quả chạy được, thông báo ngắn bằng tiếng Việt. Tự quyết việc kỹ thuật thông thường trong phạm vi đã chốt; chỉ hỏi thông tin thật sự thiếu. Cuối lượt nêu rõ đã sửa gì, đã kiểm gì, còn thiếu credential/dữ liệu vận hành nào, kèm URL local và đường dẫn tệp. Không báo hoàn tất vận hành bán thật khi AI/thanh toán/dữ liệu vẫn là demo.

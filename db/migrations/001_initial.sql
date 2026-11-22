@@ -1,0 +1,18 @@
+CREATE TABLE IF NOT EXISTS migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE users (id text PRIMARY KEY, email text UNIQUE NOT NULL, name text NOT NULL, password_hash text NOT NULL, role text NOT NULL CHECK(role IN ('CUSTOMER','KITCHEN')));
+CREATE TABLE sessions (token_hash text PRIMARY KEY, user_id text REFERENCES users, expires_at timestamptz NOT NULL);
+CREATE TABLE ingredients (id text PRIMARY KEY, name text NOT NULL, unit text NOT NULL CHECK(unit IN ('g','ml','gói')), kcal_100 numeric NOT NULL CHECK(kcal_100>=0), allergens text[] NOT NULL DEFAULT '{}', constituents text[] NOT NULL DEFAULT '{}', data_status text NOT NULL DEFAULT 'KNOWN', source text NOT NULL, step numeric NOT NULL DEFAULT 5 CHECK(step>0));
+CREATE TABLE ingredient_stock (day text NOT NULL, ingredient_id text REFERENCES ingredients, expected numeric NOT NULL CHECK(expected>=0), actual numeric CHECK(actual>=0), reserved numeric NOT NULL DEFAULT 0 CHECK(reserved>=0), PRIMARY KEY(day,ingredient_id));
+CREATE TABLE recipes (id text PRIMARY KEY, name text NOT NULL, status text NOT NULL CHECK(status IN ('DRAFT','APPROVED','SELLING')), version integer NOT NULL DEFAULT 1, data jsonb NOT NULL);
+CREATE TABLE meal_kits (id text PRIMARY KEY, name text NOT NULL, active boolean NOT NULL DEFAULT true, data jsonb NOT NULL);
+CREATE TABLE delivery_shifts (day text NOT NULL, shift text NOT NULL CHECK(shift IN ('LUNCH','EVENING')), capacity integer NOT NULL DEFAULT 40 CHECK(capacity>=0), booked integer NOT NULL DEFAULT 0 CHECK(booked>=0), PRIMARY KEY(day,shift));
+CREATE TABLE plans (id text PRIMARY KEY, session_hash text NOT NULL REFERENCES sessions(token_hash), user_id text REFERENCES users, data jsonb NOT NULL, revision integer NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL DEFAULT now()+interval '2 hours');
+CREATE TABLE checkout_drafts (id text PRIMARY KEY, session_hash text NOT NULL REFERENCES sessions(token_hash), user_id text REFERENCES users, data jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL DEFAULT now()+interval '2 hours');
+CREATE TABLE orders (id text PRIMARY KEY, user_id text NOT NULL REFERENCES users, draft_id text UNIQUE NOT NULL REFERENCES checkout_drafts, source text NOT NULL CHECK(source IN ('STANDARD','PERSONALIZED')), status text NOT NULL DEFAULT 'CONFIRMED', payment_status text NOT NULL DEFAULT 'MOCK_PAID', address jsonb NOT NULL, total integer NOT NULL CHECK(total>=0), shipping integer NOT NULL CHECK(shipping>=0), snapshot jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE deliveries (id text PRIMARY KEY, order_id text NOT NULL REFERENCES orders, day text NOT NULL, shift text NOT NULL, status text NOT NULL DEFAULT 'CONFIRMED', FOREIGN KEY(day,shift) REFERENCES delivery_shifts(day,shift));
+CREATE TABLE reservations (order_id text REFERENCES orders, day text NOT NULL, ingredient_id text REFERENCES ingredients, quantity numeric NOT NULL CHECK(quantity>0), PRIMARY KEY(order_id,day,ingredient_id));
+CREATE TABLE saved_profiles (user_id text PRIMARY KEY REFERENCES users, data jsonb NOT NULL);
+CREATE TABLE rate_limits (bucket text PRIMARY KEY, count integer NOT NULL, expires_at timestamptz NOT NULL);
+CREATE INDEX orders_owner ON orders(user_id,created_at DESC);
+CREATE INDEX deliveries_by_day ON deliveries(day,shift);
+CREATE INDEX sessions_expiry ON sessions(expires_at);

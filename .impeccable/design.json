@@ -1,0 +1,376 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-22T14:00:00.151Z",
+  "title": "Design System: Smart Meal-Prep",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "tonalRamp": [
+          "oklch(15.00% 0.0040 95.16)",
+          "oklch(26.43% 0.0073 95.16)",
+          "oklch(37.86% 0.0097 95.16)",
+          "oklch(49.29% 0.0107 95.16)",
+          "oklch(60.71% 0.0104 95.16)",
+          "oklch(72.14% 0.0088 95.16)",
+          "oklch(83.57% 0.0060 95.16)",
+          "oklch(95.00% 0.0024 95.16)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "tonalRamp": [
+          "oklch(15.00% 0.0026 88.64)",
+          "oklch(26.43% 0.0047 88.64)",
+          "oklch(37.86% 0.0062 88.64)",
+          "oklch(49.29% 0.0069 88.64)",
+          "oklch(60.71% 0.0067 88.64)",
+          "oklch(72.14% 0.0056 88.64)",
+          "oklch(83.57% 0.0038 88.64)",
+          "oklch(95.00% 0.0015 88.64)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "oklch(15.00% 0.0094 137.95)",
+          "oklch(26.43% 0.0170 137.95)",
+          "oklch(37.86% 0.0225 137.95)",
+          "oklch(49.29% 0.0250 137.95)",
+          "oklch(60.71% 0.0243 137.95)",
+          "oklch(72.14% 0.0204 137.95)",
+          "oklch(83.57% 0.0139 137.95)",
+          "oklch(95.00% 0.0055 137.95)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "tonalRamp": [
+          "oklch(15.00% 0.0082 137.85)",
+          "oklch(26.43% 0.0150 137.85)",
+          "oklch(37.86% 0.0198 137.85)",
+          "oklch(49.29% 0.0221 137.85)",
+          "oklch(60.71% 0.0214 137.85)",
+          "oklch(72.14% 0.0180 137.85)",
+          "oklch(83.57% 0.0122 137.85)",
+          "oklch(95.00% 0.0049 137.85)"
+        ]
+      },
+      "olive": {
+        "role": "primary",
+        "displayName": "Olive",
+        "tonalRamp": [
+          "oklch(15.00% 0.0213 141.07)",
+          "oklch(26.43% 0.0387 141.07)",
+          "oklch(37.86% 0.0511 141.07)",
+          "oklch(49.29% 0.0569 141.07)",
+          "oklch(60.71% 0.0553 141.07)",
+          "oklch(72.14% 0.0464 141.07)",
+          "oklch(83.57% 0.0316 141.07)",
+          "oklch(95.00% 0.0126 141.07)"
+        ]
+      },
+      "olive-hover": {
+        "role": "primary",
+        "displayName": "Olive hover",
+        "tonalRamp": [
+          "oklch(15.00% 0.0184 141.38)",
+          "oklch(26.43% 0.0335 141.38)",
+          "oklch(37.86% 0.0443 141.38)",
+          "oklch(49.29% 0.0493 141.38)",
+          "oklch(60.71% 0.0478 141.38)",
+          "oklch(72.14% 0.0402 141.38)",
+          "oklch(83.57% 0.0273 141.38)",
+          "oklch(95.00% 0.0109 141.38)"
+        ]
+      },
+      "leaf": {
+        "role": "primary",
+        "displayName": "Soft leaf",
+        "tonalRamp": [
+          "oklch(15.00% 0.0061 121.78)",
+          "oklch(26.43% 0.0112 121.78)",
+          "oklch(37.86% 0.0148 121.78)",
+          "oklch(49.29% 0.0164 121.78)",
+          "oklch(60.71% 0.0159 121.78)",
+          "oklch(72.14% 0.0134 121.78)",
+          "oklch(83.57% 0.0091 121.78)",
+          "oklch(95.00% 0.0036 121.78)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Divider line",
+        "tonalRamp": [
+          "oklch(15.00% 0.0068 124.00)",
+          "oklch(26.43% 0.0124 124.00)",
+          "oklch(37.86% 0.0164 124.00)",
+          "oklch(49.29% 0.0183 124.00)",
+          "oklch(60.71% 0.0177 124.00)",
+          "oklch(72.14% 0.0149 124.00)",
+          "oklch(83.57% 0.0101 124.00)",
+          "oklch(95.00% 0.0040 124.00)"
+        ]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Input border",
+        "tonalRamp": [
+          "oklch(15.00% 0.0125 132.84)",
+          "oklch(26.43% 0.0228 132.84)",
+          "oklch(37.86% 0.0301 132.84)",
+          "oklch(49.29% 0.0334 132.84)",
+          "oklch(60.71% 0.0325 132.84)",
+          "oklch(72.14% 0.0273 132.84)",
+          "oklch(83.57% 0.0186 132.84)",
+          "oklch(95.00% 0.0074 132.84)"
+        ]
+      },
+      "error": {
+        "role": "tertiary",
+        "displayName": "Error",
+        "tonalRamp": [
+          "oklch(15.00% 0.0536 29.43)",
+          "oklch(26.43% 0.0976 29.43)",
+          "oklch(37.86% 0.1289 29.43)",
+          "oklch(49.29% 0.1435 29.43)",
+          "oklch(60.71% 0.1394 29.43)",
+          "oklch(72.14% 0.1171 29.43)",
+          "oklch(83.57% 0.0796 29.43)",
+          "oklch(95.00% 0.0318 29.43)"
+        ]
+      },
+      "focus": {
+        "role": "secondary",
+        "displayName": "Focus",
+        "tonalRamp": [
+          "oklch(15.00% 0.0245 168.84)",
+          "oklch(26.43% 0.0446 168.84)",
+          "oklch(37.86% 0.0589 168.84)",
+          "oklch(49.29% 0.0655 168.84)",
+          "oklch(60.71% 0.0636 168.84)",
+          "oklch(72.14% 0.0535 168.84)",
+          "oklch(83.57% 0.0364 168.84)",
+          "oklch(95.00% 0.0145 168.84)"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "tonalRamp": [
+          "oklch(15.00% 0.0000 0.00)",
+          "oklch(26.43% 0.0000 0.00)",
+          "oklch(37.86% 0.0000 0.00)",
+          "oklch(49.29% 0.0000 0.00)",
+          "oklch(60.71% 0.0000 0.00)",
+          "oklch(72.14% 0.0000 0.00)",
+          "oklch(83.57% 0.0000 0.00)",
+          "oklch(95.00% 0.0000 0.00)"
+        ]
+      },
+      "backdrop": {
+        "role": "neutral",
+        "displayName": "Modal backdrop",
+        "tonalRamp": [
+          "oklch(15.00% 0.0094 137.95)",
+          "oklch(26.43% 0.0170 137.95)",
+          "oklch(37.86% 0.0225 137.95)",
+          "oklch(49.29% 0.0250 137.95)",
+          "oklch(60.71% 0.0243 137.95)",
+          "oklch(72.14% 0.0204 137.95)",
+          "oklch(83.57% 0.0139 137.95)",
+          "oklch(95.00% 0.0055 137.95)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Hero",
+        "purpose": "64px desktop; 54/46/40px theo breakpoint."
+      },
+      "headline": {
+        "displayName": "Headline khách",
+        "purpose": "H1 mặc định 48px; mobile 34px."
+      },
+      "section": {
+        "displayName": "Tiêu đề section",
+        "purpose": "36px desktop; mobile 28px."
+      },
+      "title": {
+        "displayName": "Tên món / kit",
+        "purpose": "25px mặc định; các dòng bữa có override 24/22px."
+      },
+      "body": {
+        "displayName": "Nội dung",
+        "purpose": "16px, tiếng Việt, tabular figures."
+      },
+      "label": {
+        "displayName": "Label / bảng / nav",
+        "purpose": "14px, weight 500; line-height hiện kế thừa 1.55."
+      },
+      "button": {
+        "displayName": "Nút",
+        "purpose": "14px, weight 600, kiểu câu."
+      },
+      "caption": {
+        "displayName": "Ghi chú phụ",
+        "purpose": "13px; một số metadata 12px."
+      },
+      "kitchen-headline": {
+        "displayName": "H1 khu bếp",
+        "purpose": "30px, weight 700; mobile 26px, line-height kế thừa."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "scroll-behavior",
+        "value": "smooth",
+        "purpose": "Cuộn tài liệu; chuyển auto với prefers-reduced-motion. Không có animation/transition trình diễn."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-max",
+        "value": "600px"
+      },
+      {
+        "name": "tablet-max",
+        "value": "850px"
+      },
+      {
+        "name": "compact-desktop-max",
+        "value": "1150px"
+      },
+      {
+        "name": "wide-desktop-min",
+        "value": "1600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Nút chính",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Hành động chính, tối thiểu 48px; disabled biểu thị đang xử lý.",
+      "html": "<button class=\"ds-primary\">Xem gói có sẵn</button>",
+      "css": ".ds-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 20px;background:var(--olive,#2f482b);border:1px solid var(--olive,#2f482b);border-radius:0;color:#fff;font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:14px;font-weight:600;line-height:1.3;text-decoration:none;cursor:pointer;text-align:center}.ds-primary:hover{background:var(--olive-hover,#233820);border-color:var(--olive-hover,#233820);color:#fff}.ds-primary:disabled{opacity:.55;cursor:not-allowed}.ds-primary:focus-visible{outline:2px solid var(--focus,#245b49);outline-offset:3px}"
+    },
+    {
+      "name": "Nút phụ",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Hành động song song; nền trong suốt và hover soft leaf.",
+      "html": "<button class=\"ds-secondary\">Tạo thực đơn cho tôi</button>",
+      "css": ".ds-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 20px;background:var(--olive,#2f482b);border:1px solid var(--olive,#2f482b);border-radius:0;color:#fff;font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:14px;font-weight:600;line-height:1.3;text-decoration:none;cursor:pointer;text-align:center}.ds-secondary:hover{background:var(--olive-hover,#233820);border-color:var(--olive-hover,#233820);color:#fff}.ds-secondary:disabled{opacity:.55;cursor:not-allowed}.ds-secondary:focus-visible{outline:2px solid var(--focus,#245b49);outline-offset:3px}.ds-secondary{background:transparent;color:var(--olive,#2f482b)}.ds-secondary:hover{background:var(--leaf,#e8ece0);border-color:var(--olive,#2f482b);color:var(--olive,#2f482b)}"
+    },
+    {
+      "name": "Nút trong dòng",
+      "kind": "button",
+      "refersTo": "button-inline",
+      "description": "Hành động theo bữa, có gạch dưới và vùng bấm 44px.",
+      "html": "<button class=\"ds-inline\" aria-label=\"Đổi món bữa tối ngày thứ nhất\">Đổi món</button>",
+      "css": ".ds-inline{display:inline-flex;align-items:center;justify-content:flex-start;min-height:44px;padding:8px 0;border:0;border-radius:0;background:transparent;color:var(--olive,#2f482b);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:14px;font-weight:600;line-height:1.3;text-align:left;text-decoration:underline;text-underline-offset:5px;cursor:pointer}.ds-inline:hover{color:var(--olive-hover,#233820)}.ds-inline:focus-visible{outline:2px solid var(--focus,#245b49);outline-offset:3px}"
+    },
+    {
+      "name": "Nút đóng",
+      "kind": "button",
+      "refersTo": "button-icon",
+      "description": "Nút icon vuông dùng trong drawer; icon SVG inline.",
+      "html": "<button class=\"ds-icon\" aria-label=\"Đóng hộp thoại\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"m4 4 12 12M16 4 4 16\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg></button>",
+      "css": ".ds-icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;min-height:44px;padding:10px;background:transparent;color:var(--ink,#20291d);border:1px solid var(--line,#d4d9cc);border-radius:0;cursor:pointer}.ds-icon:hover{background:var(--leaf,#e8ece0)}.ds-icon:focus-visible{outline:2px solid var(--focus,#245b49);outline-offset:3px}"
+    },
+    {
+      "name": "Trường nhập",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label luôn hiện, input 48px và helper nối với trường.",
+      "html": "<div class=\"ds-field\"><label for=\"ds-address\">Địa chỉ giao</label><input id=\"ds-address\" aria-describedby=\"ds-address-hint\" placeholder=\"Số nhà, tên đường\"><small id=\"ds-address-hint\">Nhập địa chỉ trong khu vực giao.</small></div>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:8px;min-width:0;color:var(--ink,#20291d);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:14px;font-weight:500;line-height:1.55}.ds-field input{height:48px;min-width:0;padding:12px;background:var(--surface,#fffdf8);border:1px solid var(--input,#687460);border-radius:0;color:var(--ink,#20291d);caret-color:var(--olive,#2f482b);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:16px;font-weight:400}.ds-field input[aria-invalid=\"true\"]{border-color:var(--error,#9b3025)}.ds-field small{color:var(--muted,#525b4f);font-size:13px;font-weight:400;line-height:1.45}.ds-field input:focus-visible{outline:2px solid var(--focus,#245b49);outline-offset:3px}"
+    },
+    {
+      "name": "Điều hướng khách",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Liên kết 44px; mục hiện tại và hover có đường dưới.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Điều hướng chính\"><a href=\"#meal-kits\" aria-current=\"page\">Gói có sẵn</a><a href=\"#planner\">Tạo thực đơn</a><a href=\"#orders\">Đơn hàng</a></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;flex-wrap:wrap;gap:28px;background:var(--paper,#f7f5ed);color:var(--ink,#20291d);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:14px;font-weight:500;line-height:1.55}.ds-nav a{display:flex;align-items:center;min-height:44px;border-bottom:1px solid transparent;border-radius:0;color:inherit;text-decoration:none}.ds-nav a[aria-current],.ds-nav a:hover{border-color:var(--olive,#2f482b)}.ds-nav a:hover{color:var(--olive,#2f482b)}.ds-nav a:focus-visible{outline:2px solid var(--focus,#245b49);outline-offset:3px}"
+    },
+    {
+      "name": "Ô chọn phần",
+      "kind": "chip",
+      "refersTo": "choice",
+      "description": "Radio vuông giữ hành vi native; mẫu hiển thị trạng thái đã chọn.",
+      "html": "<label class=\"ds-choice\"><input type=\"radio\" name=\"ds-servings\" checked> 2 phần</label>",
+      "css": ".ds-choice{display:flex;align-items:center;gap:8px;min-height:48px;padding:10px 16px;border:1px solid var(--line,#d4d9cc);border-radius:0;background:var(--surface,#fffdf8);color:var(--ink,#20291d);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:14px;line-height:1.55;cursor:pointer}.ds-choice:has(input:checked){border-color:var(--olive,#2f482b);background:var(--leaf,#e8ece0)}.ds-choice input{appearance:none;display:inline-grid;place-content:center;flex-shrink:0;width:18px;height:18px;margin:0;border:1px solid var(--input,#687460);border-radius:0;background:var(--surface,#fffdf8);cursor:pointer}.ds-choice input:checked{background:var(--olive,#2f482b);border-color:var(--olive,#2f482b)}.ds-choice input:checked:after{content:\"\";width:5px;height:9px;border:solid white;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}.ds-choice input:focus-visible{outline:2px solid var(--focus,#245b49);outline-offset:3px}"
+    },
+    {
+      "name": "Nhãn đơn hàng",
+      "kind": "chip",
+      "refersTo": "status",
+      "description": "Trạng thái bằng chữ, nền phẳng, không tương tác.",
+      "html": "<span class=\"ds-status\">Đã xác nhận</span>",
+      "css": ".ds-status{display:inline-block;padding:5px 9px;border-radius:0;background:var(--leaf,#e8ece0);color:var(--olive,#2f482b);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:13px;line-height:1.55;white-space:nowrap}"
+    },
+    {
+      "name": "Tổng kết",
+      "kind": "card",
+      "refersTo": "summary-card",
+      "description": "Bề mặt phẳng có viền cho giá và CTA; padding desktop.",
+      "html": "<aside class=\"ds-summary\"><h2>Tóm tắt gói</h2><dl><div><dt>Tiền kit</dt><dd>399.000 ₫</dd></div><div><dt>Phí giao</dt><dd>20.000 ₫</dd></div><div class=\"ds-total\"><dt>Tổng cộng</dt><dd>419.000 ₫</dd></div></dl><button class=\"ds-summary-btn\">Tiếp tục</button></aside>",
+      "css": ".ds-summary{padding:28px;border:1px solid var(--line,#d4d9cc);border-radius:0;background:var(--surface,#fffdf8);color:var(--ink,#20291d);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:16px;line-height:1.55;font-variant-numeric:tabular-nums}.ds-summary h2{margin:0 0 16px;font-family:var(--headline,\"Lora\",Georgia,serif);font-size:28px;font-weight:600;line-height:1.18;letter-spacing:-.025em}.ds-summary dl{margin:20px 0 24px}.ds-summary dl>div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line,#d4d9cc)}.ds-summary dt{font-size:14px;color:var(--muted,#525b4f)}.ds-summary dd{margin:0;text-align:right;font-weight:600}.ds-summary .ds-total{border-top:1px solid var(--ink,#20291d);border-bottom:0;margin-top:12px;padding-top:20px;align-items:center;flex-wrap:wrap}.ds-summary .ds-total dt{font-weight:600;color:var(--ink,#20291d)}.ds-summary .ds-total dd{font-size:24px;font-weight:700}.ds-summary-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 20px;background:var(--olive,#2f482b);border:1px solid var(--olive,#2f482b);border-radius:0;color:#fff;font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:14px;font-weight:600;line-height:1.3;text-decoration:none;cursor:pointer;text-align:center}.ds-summary-btn:hover{background:var(--olive-hover,#233820);border-color:var(--olive-hover,#233820);color:#fff}.ds-summary-btn:disabled{opacity:.55;cursor:not-allowed}.ds-summary-btn:focus-visible{outline:2px solid var(--focus,#245b49);outline-offset:3px}"
+    },
+    {
+      "name": "Thông báo",
+      "kind": "custom",
+      "refersTo": "notice",
+      "description": "Thông tin theo vùng dùng role status; lỗi dùng role alert và lời hướng dẫn.",
+      "html": "<div class=\"ds-notice\" role=\"status\">Kcal là ước tính theo dữ liệu công thức demo.</div>",
+      "css": ".ds-notice{margin:16px 0 24px;padding:16px 20px;border:1px solid var(--line,#d4d9cc);border-radius:0;background:var(--leaf,#e8ece0);color:var(--ink,#20291d);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:14px;line-height:1.6}.ds-notice[role=\"alert\"]{border-color:var(--error,#9b3025);background:var(--surface,#fffdf8);color:var(--error,#9b3025)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Bữa nhà, nguyên liệu đã chuẩn bị.",
+    "overview": "Bữa nhà là điểm tựa: giấy kem, xanh ô-liu, chữ serif cho nội dung hướng khách và ảnh nguyên liệu có ánh sáng tự nhiên. Đây là hướng người dùng đã chỉ định trong docs/brief.txt; tài liệu ghi lại bản đã xây, không mở một hướng thị giác mới.\n\nGiao diện khách có nhịp thoáng, còn khu bếp dùng cùng màu và chữ nội dung với mật độ cao hơn. Ảnh ImageGen tạo riêng minh họa kit và thành phẩm; chú thích phải phân biệt hàng nhận được với món sau khi tự nấu (xem ASSETS.md).",
+    "keyCharacteristics": [
+      "Giấy kem và ô-liu làm nền tảng.",
+      "Headline Lora; thao tác và dữ liệu Be Vietnam Pro.",
+      "Mọi góc vuông; phân cấp bằng chữ, ảnh và đường chia.",
+      "Thực đơn theo dòng, vận hành theo bảng."
+    ],
+    "rules": [
+      {
+        "name": "Cream and Olive",
+        "body": "Giữ nền giấy kem và ô-liu làm bản sắc chính; màu lỗi và focus chỉ phục vụ trạng thái.",
+        "section": "colors"
+      },
+      {
+        "name": "Two Type Voices",
+        "body": "Lora dành cho headline khách; Be Vietnam Pro dành cho nội dung, điều khiển, số liệu và toàn bộ khu bếp.",
+        "section": "typography"
+      },
+      {
+        "name": "Flat Surfaces",
+        "body": "Không dùng shadow hoặc gradient; đường chia và lớp màu phẳng tạo phân cấp.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do giữ label luôn hiện, đơn vị rõ và thông báo lỗi cạnh trường.",
+      "Do dùng ảnh đúng món, alt tiếng Việt và chú thích ảnh minh họa.",
+      "Do giữ tổng kết sau nội dung khi bố cục chuyển một cột.",
+      "Do kiểm tra bàn phím, tiếng Việt, góc vuông và tràn trang ở bốn viewport QA."
+    ],
+    "donts": [
+      "Don't thêm font thứ ba, gradient, shadow, pill hoặc carousel.",
+      "Don't biến thực đơn hay bảng vận hành thành lưới thẻ trang trí.",
+      "Don't dùng màu làm dấu hiệu trạng thái duy nhất hoặc bỏ nhãn mô phỏng."
+    ]
+  }
+}
+

@@ -1,0 +1,193 @@
+PROMPT TRIỂN KHAI SMART MEAL-PREP
+Sao chép toàn bộ tài liệu này vào coding agent tại thư mục dự án. Đây là đặc tả để triển khai một website chạy được, gồm khách hàng, đội sơ chế, cơ sở dữ liệu và AI API. Nếu đã có repo, đọc cấu trúc, AGENTS.md và các quy ước hiện có trước khi sửa.
+
+1. Vai trò và kết quả cần bàn giao
+Bạn là product designer, full-stack engineer và QA engineer của Smart Meal-Prep. Xây dựng website B2C tiếng Việt, ưu tiên mobile, bán bộ nguyên liệu đã sơ chế để khách tự nấu tại nhà. Thương hiệu trực tiếp mua nguyên liệu, sơ chế, cân chia, đóng gói và bàn giao giao nhận. Mỗi kit gồm thực phẩm, gia vị đã chia lượng và hướng dẫn nấu theo đúng công thức. Dùng TP.HCM, múi giờ Asia/Ho_Chi_Minh và VND cho bản demo.
+
+Bàn giao repo có thể chạy local, migration và seed, tài khoản demo hai vai trò, cấu hình môi trường mẫu, hướng dẫn chạy, danh sách kiểm thử và ảnh chụp các màn hình chính. Tạo hệ thống dữ liệu thật. Thay đổi thử từ màn hình bếp phải xuất hiện trong phiên khách phù hợp sau khi tải lại. Dùng AI API thật khi có khóa cấu hình hợp lệ. Thanh toán và giao nhận mô phỏng trong MVP. Gắn nhãn mô phỏng ngay tại giao diện thao tác và trong README. Ghi rõ tính năng nào đã chạy và bằng chứng kiểm thử tương ứng.
+
+MVP dùng một bếp nội bộ, 8–10 món mẫu đã duyệt, 2 gói tiêu chuẩn, cỡ 1 hoặc 2 phần, bữa trưa và tối, linh hoạt 1 ngày hoặc 3–5 ngày trong một tuần. Một đơn có thể có nhiều lượt giao. Đặt gói từng lần là hành vi mặc định. Tính năng gia hạn tự động, tích hợp cổng thanh toán, đăng nhập shipper, vùng giao động, nhiều bếp và gói trị liệu nằm ngoài phạm vi MVP.
+
+Nếu repo mới, mặc định dùng Next.js App Router, TypeScript, PostgreSQL và auth có quản lý phiên phù hợp với stack. Supabase Postgres/Auth là phương án mặc định nếu dự án đã có quyền truy cập. Giao diện dùng CSS Modules hoặc CSS thuần có design tokens. Dùng CSS Grid/Flexbox và headless components khi cần hành vi truy cập. Giữ secrets ở server, cung cấp .env.example chỉ có tên biến và giá trị mẫu. Dùng lockfile của repo. Chạy theo từng giai đoạn ở cuối tài liệu.
+2. Hai lối mua
+A. Mua gói meal kit có sẵn
+Trang chủ → Xem gói có sẵn → Chi tiết gói → Chọn cỡ phần và lịch giao còn chỗ → Thanh toán → Xem đơn và hướng dẫn nấu.
+- Sản phẩm là thực đơn mẫu do bếp soạn, với công thức và định lượng chuẩn theo cỡ phần. Giá được tính theo gói và cỡ phần.
+- Khách được xem giá và lịch giao trước khi đăng nhập. Khi sẵn sàng đặt, yêu cầu đăng nhập để lưu đơn. Sau đăng nhập quay về đúng checkout, giữ lựa chọn.
+- Hai gói demo: Ba bữa tối món Việt và Năm bữa tối trong tuần. Điền món, danh sách kit và cỡ phần đầy đủ. Giá mẫu được ghi là dữ liệu demo trong seed.
+- Gói chuẩn đi thẳng từ trang sản phẩm vào checkout. Màn hình mua nhanh chỉ yêu cầu lựa chọn gói, số phần, lịch giao, địa chỉ và thông tin giao hàng theo từng bước có liên quan.
+- Nếu một ngày hết suất hoặc thiếu một nguyên liệu dùng chung, hiển thị ngày bị ảnh hưởng, ngày khác nếu có và đường quay lại danh sách. Không âm thầm đổi món hay xác nhận thiếu bữa.
+B. Tạo thực đơn cá nhân hóa
+Trang chủ → Hồ sơ và mục tiêu → Lịch ăn → AI gợi ý món → Xem, đổi đúng bữa cần chỉnh → Chi tiết gói → Thanh toán → Nhận kit theo lịch.
+- Khách có thể xem gợi ý trước khi đăng nhập. Lưu bản nháp tạm có hạn dùng trên server bằng phiên an toàn hoặc giữ dữ liệu form trong bộ nhớ cho tới khi đăng nhập. Chỉ lưu hồ sơ cho lần sau khi khách chủ động chọn lưu. Tách hồ sơ dinh dưỡng khỏi địa chỉ giao.
+- Hồ sơ gồm tuổi, giới tính để áp dụng công thức đã chọn, chiều cao, cân nặng, mức vận động, mục tiêu duy trì/ăn lành mạnh hoặc giảm cân, số người ăn, món thích, món không thích, thành phần cần tránh, thời gian nấu và ngân sách.
+- Hiển thị TDEE là ước tính. Backend áp dụng công thức cố định và quy tắc dinh dưỡng đã được dự án cấu hình, rồi phân bổ mục tiêu kcal cho từng bữa được chọn. Ví dụ 3 ngày với 4 bữa tạo đúng 4 ô lịch. Nếu chỉ đặt bữa tối, kcal của kit là phần tương ứng bữa tối.
+- Chọn 1 ngày hoặc 3–5 ngày thực tế, với ít nhất một bữa mỗi ngày được chọn. Phân biệt rõ ngày dự kiến nấu và ngày/ca giao. Ngân sách ở bước lập plan áp dụng cho tiền kit. Phí giao tách riêng và hiển thị trước khi xác nhận.
+- Với kit 2 phần, ghi rõ kcal tính mỗi phần và tổng khối lượng cả kit. Đề xuất dùng một hồ sơ đại diện cho mỗi plan trong MVP và ghi rõ điều này ở form khi chọn 2 phần.
+- Gợi ý chỉ dùng công thức đã duyệt và có thể giao cho lịch yêu cầu. Mục tiêu dinh dưỡng là tiêu chí xếp hạng trong phạm vi khẩu phần đã được duyệt. Nếu không tìm được gói hợp lệ, nêu điều kiện đang vướng, ví dụ ngân sách thấp hơn các món khả dụng hoặc không còn ca giao. Cho khách chủ động chỉnh lịch, ngân sách hay sở thích.
+- Nút Đổi món trình bày tối đa 3 lựa chọn hợp lệ khi có đủ, mỗi lựa chọn có giá, kcal ước tính mỗi phần, thời gian nấu và tên nguyên liệu chính. Thay đúng ô khách chọn. Lưu bản sửa, tính lại tổng gói và kiểm tra cả nhóm bữa dùng chung nguyên liệu.
+- Combo như cơm + bò xào nấm + rau được coi là một công thức có nhiều thành phần. MVP đổi theo cả bữa. Bếp có thể mở bán biến thể đã duyệt như ít cơm hoặc ít cay, với định lượng, giá và nguyên liệu được lưu đầy đủ.
+3. Sitemap chính xác — 14 trang
+Số	Route	Bố cục, nội dung và thao tác chính
+01	/	Header có wordmark, Gói có sẵn, Tạo thực đơn và Đơn hàng. Hero chia chữ và ảnh. Bên dưới là dải 3 bước mua, 2 gói nổi bật, ảnh thành phần kit và thông tin ngắn về khu vực giao.
+02	/meal-kits	Tiêu đề Gói meal kit có sẵn, bộ lọc số bữa và ngày giao nếu thực sự có dữ liệu, lưới ảnh sản phẩm, số phần, giá từ và tình trạng mở bán. Có trạng thái hết gói theo ngày.
+03	/meal-kits/[id]	Ảnh món hoặc bộ nguyên liệu, tên gói, số bữa, giá, danh sách kit, thành phần và cách nấu tóm tắt. Chọn 1 hoặc 2 phần và lịch bắt đầu. Nút Chọn gói dẫn tới checkout chung.
+04	/planner	Form 3 bước trong cùng route. Bước 1 là Hồ sơ. Bước 2 là Mục tiêu và khẩu vị. Bước 3 là Lịch ăn. Có nút Quay lại, Tiếp tục, Tạo thực đơn. Quay lại giữ dữ liệu. Lỗi nằm cạnh trường liên quan.
+05	/plan/[id]	Tóm tắt số ngày, số bữa, số người và giá. Dòng theo ngày và bữa, có ảnh nhỏ, kcal mỗi phần và hành động Xem chi tiết/Đổi món. Bảng tổng kết ở bên phải trên desktop. Trên điện thoại đặt tổng kết sau danh sách hoặc thanh đặt gói cố định ở đáy nếu không che thao tác.
+06	/checkout/[draftId]	Một route nhận cả gói chuẩn và plan cá nhân hóa bằng checkout draft. Bên trái là địa chỉ và lượt giao. Bên phải là tóm tắt món, số phần, giá, phí giao, tổng tiền và nút Xác nhận đơn mô phỏng. Có giao diện kiểm tra lại khi giá hoặc tồn thay đổi.
+07	/orders	Lịch sử đơn theo dòng. Có mã đơn, nhãn Gói có sẵn hoặc Cá nhân hóa, giá, lần giao tiếp theo và trạng thái.
+08	/orders/[id]	Chi tiết đơn theo từng ngày/ca giao. Mỗi kit mở hướng dẫn nấu theo bước, dụng cụ, thành phần, cỡ phần và cách dùng từng gói gia vị. QR nếu triển khai chỉ truy cập nội dung công thức được phép chia sẻ, không chứa địa chỉ hoặc thông tin đơn.
+09	/auth	Đăng nhập/đăng ký hoặc chế độ demo tùy auth. Dùng form gọn một cột, lỗi có chỉ dẫn. Cho người dùng trở về trang đang thao tác sau xác thực.
+10	/kitchen	Tổng quan theo ca. Hiện đơn mới, số kit cần chuẩn bị, nguyên liệu thiếu, lượt giao sắp tới và các liên kết tác vụ tương ứng.
+11	/kitchen/ingredients	Bảng nhập nguyên liệu theo tuần, chỉnh số lượng theo ngày và xem lượng đã dành cho đơn. Hiển thị dự kiến, thực tế và khả dụng dưới các cột riêng. Chỉnh gọn theo dòng hoặc biểu mẫu cạnh bảng.
+12	/kitchen/recipes	Hai tab Công thức và Gói có sẵn. Công thức có AI gợi ý, lưu bản nháp, duyệt định lượng tham chiếu, giới hạn, hướng dẫn và giá. Gói có sẵn cho bếp chọn các công thức đã duyệt, cỡ phần, ngày mở bán và tổng giá.
+13	/kitchen/orders	Bảng đơn theo ngày, ca và trạng thái. Khi mở một đơn, xem từng kit, số phần, trọng lượng và lượt giao. Gắn nhãn nguồn đơn để demo hai luồng.
+14	/kitchen/prep	Bảng tổng hợp lượng nguyên liệu theo ca và phiếu cân chia theo kit. Có checklist thành phần, hướng dẫn đóng gói, mã đơn và trạng thái Đang chuẩn bị → Đã đóng gói → Đã bàn giao. Cập nhật Đã giao cho bản demo từ màn hình vận hành.
+
+
+Dùng drawer cạnh phải trên desktop và hộp thoại toàn màn hình trên mobile cho chi tiết món và danh sách đổi món. Viền góc vuông. Focus đi vào hộp thoại khi mở, có nút đóng và hỗ trợ Esc, trả focus về đúng nút đã mở. Gói chuẩn và cá nhân hóa giữ chung checkout và màn hình bếp. Kitchen routes và dữ liệu khách kiểm tra quyền ở server.
+4. Dữ liệu và quy tắc vận hành
+Nhóm dữ liệu	Trường cần có và quan hệ
+Nguyên liệu	Mã, tên, đơn vị chuẩn, kcal trên 100 g hoặc trên 100 ml, nguồn dữ liệu, nhóm thành phần cần tránh. Thành phần của sốt và gia vị cần truy được ở mức dùng để lọc. Dữ liệu chưa xác định phải có trạng thái riêng.
+Kế hoạch nguyên liệu	Ngày khả dụng, mã nguyên liệu, lượng dự kiến, lượng thực tế nếu đã cập nhật, lượng đã dành cho đơn. Ngày tương lai dùng lượng bếp cho phép mở bán. Khi số thực tế đã có, dùng số đó cho đơn mới và báo thiếu nếu ảnh hưởng đơn đã xác nhận.
+Công thức	Mã, tên, ảnh, thời gian nấu, dụng cụ, thành phần, số lượng chuẩn trên phần, đơn vị, khoảng điều chỉnh đã duyệt, quy cách sơ chế, gói gia vị, hướng dẫn, giá, trạng thái nháp/đã duyệt/đang bán và ngày mở bán.
+Gói có sẵn	Mã gói, tên, mô tả, vị trí từng bữa theo ngày, công thức/biến thể, giá theo cỡ phần và tập lịch giao khả dụng.
+Thực đơn cá nhân hóa	Chủ sở hữu hoặc phiên nháp, mục tiêu kcal theo bữa, các ô lịch, công thức được chọn, số phần, định lượng tính ra, giá, giờ tạo và trạng thái.
+Đơn hàng và lượt giao	Nguồn STANDARD hoặc PERSONALIZED, trạng thái thanh toán mô phỏng, địa chỉ, tổng tiền VND, ngày và ca giao của từng kit. Đơn lưu ảnh chụp dữ liệu của món đã mua gồm tên món, số phần, nguyên liệu, định lượng, giá và phiên bản hướng dẫn.
+Phiếu chuẩn bị	Tạo từ các đơn xác nhận. Tổng hợp theo ngày/ca/nguyên liệu và chi tiết theo mã kit. Bếp xem lượng cả ca và lượng phải cân từng hộp từ cùng nguồn dữ liệu đơn.
+
+
+- Chuẩn hóa g và ml theo từng nguyên liệu, có quy tắc riêng cho vật phẩm tính theo gói. Một gói sốt chia sẵn dùng cỡ đã khai báo. Tính kcal nhất quán với cơ sở định lượng của dữ liệu nguyên liệu. Chốt lượng cần cân theo độ chia phù hợp mà bếp thiết lập, sau đó tính lại kcal theo lượng đã làm tròn.
+- Bếp nhập đủ công thức và duyệt giới hạn trước khi mở bán. Khi cá nhân hóa, ưu tiên điều chỉnh trong khoảng bếp cho phép, ví dụ lượng cơm. Giữ các gói gia vị theo cỡ chuẩn đã cấu hình. Nếu giới hạn khẩu phần khiến mục tiêu không đạt, hiện kcal ước tính thực tế hoặc chọn món khác phù hợp hơn.
+- Cộng nhu cầu của tất cả kit cùng ngày trước khi kiểm tra tồn. Ví dụ hai bữa cùng cần thịt bò phải được kiểm tra theo tổng lượng. Cả hai luồng mua dùng cùng một nguồn nguyên liệu.
+- Khi xác nhận đơn, kiểm tra giá, trạng thái món, khả dụng của ca và lượng nguyên liệu trong cùng giao dịch cơ sở dữ liệu với thao tác lưu đơn và dành nguyên liệu. Chặn việc nút bị bấm hai lần tạo hai đơn. Nếu hết lượng giữa lúc khách xem báo giá và xác nhận, chỉ rõ kit bị ảnh hưởng để khách chỉnh.
+- Một plan 5 ngày có thể có 5 hoặc nhiều bữa, nhưng số lượt giao phụ thuộc ca khách chọn và cấu hình bán. Trang checkout hiện chính xác mỗi kit sẽ đến trong chuyến nào. Hệ thống bếp chuẩn bị theo ngày và ca giao.
+- Seed có thực đơn đủ để demo hai luồng, một tình huống hết nguyên liệu khi đổi món và một tình huống ngừng bán sau khi plan đã được tạo. Tạo ngày demo tương đối với ngày chạy seed để lịch vẫn dùng được về sau.
+5. Tích hợp AI API thật
+Dùng một lớp provider adapter phía server, với AI_PROVIDER, AI_MODEL, AI_API_KEY và timeout có thể cấu hình. Ưu tiên provider sẵn có trong dự án. Nếu bắt đầu từ repo trống, mặc định lấy OpenAI Responses API với Structured Outputs và model hỗ trợ do người vận hành cấu hình. Trước khi cài SDK, kiểm tra tài liệu chính thức của đúng provider và model rồi khóa phiên bản dependency phù hợp. Không nhúng key trong client, URL, repo, ảnh chụp hay log.
+
+Tài liệu OpenAI: https://platform.openai.com/docs/guides/structured-outputs
+AI_PROVIDER=openai
+AI_MODEL=
+AI_API_KEY=
+AI_TIMEOUT_MS=12000
+PAYMENT_MODE=mock
+DELIVERY_MODE=mock
+Dùng khóa server-only. file .env.example chứa cấu hình mẫu như trên. Khóa thật do người vận hành đặt trong môi trường chạy. Nếu dùng auth hoặc cơ sở dữ liệu có quản lý, bổ sung đúng danh sách biến theo stack đã chọn.
+Endpoint đề xuất	Đầu vào	Đầu ra cần validate
+POST /api/ai/kitchen/recipe-ideas	Ngày hoặc tuần, nguyên liệu khả dụng, tên món hiện có. Yêu cầu role nhân viên bếp.	Danh sách bản nháp gồm tên món, mã nguyên liệu, cách sơ chế hoặc chế biến vắn tắt. Bản nháp cần bếp duyệt và điền định lượng.
+POST /api/ai/plans	Các ô lịch, mục tiêu kcal đã tính, số phần, ngân sách, sở thích và danh sách ứng viên theo ô.	Mỗi ô có mã công thức/biến thể hợp lệ và lý do gợi ý ngắn. Backend trả thêm gram, kcal và giá đã tính từ dữ liệu hệ thống.
+POST /api/plans/[id]/replacement-options	Mã ô bữa và plan hiện tại. Backend tra quyền sở hữu và ghép danh sách ứng viên.	Danh sách thay thế đã xếp hạng. Mỗi lựa chọn có tổng gói sau khi đổi và chênh lệch. Việc xác nhận đổi dùng endpoint cập nhật plan riêng.
+
+
+Ví dụ hợp đồng phản hồi của model cho tác vụ lập thực đơn. slotId và recipeVariantId phải thuộc tập backend gửi. Schema thực tế yêu cầu đúng trường và giới hạn độ dài lý do. Với bản nháp phía bếp, dùng danh sách mã nguyên liệu và trường nguyên liệu thiếu riêng để nhân viên kiểm tra.
+{
+  "selections": [
+    {
+      "slotId": "wed-dinner",
+      "recipeVariantId": "bo-xao-nam-standard",
+      "reason": "Phù hợp với sở thích món Việt và thời gian nấu đã chọn."
+    }
+  ]
+}
+Quy trình gọi AI:
+1. Backend xác thực dữ liệu và tạo danh sách ứng viên. Lọc công thức, tình trạng bán, ca, số phần, thành phần cần tránh và nguyên liệu trước khi gọi model.
+2. Chỉ gửi thông tin cần cho tác vụ. Ví dụ gửi mục tiêu kcal theo bữa và các lựa chọn khẩu vị. Giữ số đo thô, email, tên, số điện thoại và địa chỉ trong hệ thống của website. Xử lý ghi chú người dùng như dữ liệu, giới hạn độ dài và ưu tiên lựa chọn có cấu trúc.
+3. Yêu cầu phản hồi có cấu trúc và validate schema. Kiểm tra mã món, cấu trúc lịch, tổng ngân sách và lượng nguyên liệu dùng chung lần nữa. Các con số khối lượng, kcal và VND do backend tính.
+4. Với phản hồi lỗi hoặc model không tìm được tổ hợp hợp lệ, dùng cách xếp hạng theo quy tắc từ cùng tập công thức. Ghi rõ Gợi ý theo tiêu chí trong trường hợp dùng phương án này. Nếu không đủ món hợp lệ, hiện điều kiện vướng và cho sửa hồ sơ hoặc lịch.
+5. Nếu chưa có key, ứng dụng vẫn chạy được ở chế độ demo và ghi rõ AI API chưa cấu hình. Khi có key, thực hiện một lượt gọi thật với hồ sơ giả lập tối thiểu và kiểm tra phản hồi thành công. Log thời gian, loại tác vụ và trạng thái ở mức cần chẩn đoán. Đặt giới hạn tần suất và timeout để dễ phục hồi khi provider quá tải.
+6. Gói có sẵn hoạt động độc lập với AI. Chỉ gọi model khi người dùng chủ động tạo thực đơn, yêu cầu xếp hạng món thay thế hoặc bếp yêu cầu gợi ý món.
+6. Hướng thiết kế Healthy — bắt buộc
+Phong cách website ẩm thực hướng dẫn tự nấu, lấy ảnh nguyên liệu thật, bảng thực đơn rõ ràng, giấy màu kem và xanh ô-liu làm nền tảng. Cảm giác khỏe khoắn đến từ rau củ, màu ảnh tự nhiên và văn bản dễ đọc. Giữ cùng một hệ chữ và khoảng cách cho toàn site. Khu bếp dùng cùng bản sắc với mật độ cao hơn để thao tác nhanh.
+6.1 Kiểu chữ bắt buộc
+Dùng Lora cho headline hướng khách và Be Vietnam Pro cho văn bản, nút, form, bảng và khu bếp. Dùng subset có tiếng Việt nếu self-host, test đủ dấu. Fallback headline là Georgia, serif. Fallback nội dung là Arial, sans-serif. Không dùng thêm font thứ ba. Giới hạn tải các weight thực sự sử dụng. Dùng số tabular cho dữ liệu giá, gram và kcal.
+Thành phần	Font / weight	Desktop	Mobile	Quy tắc
+Hero H1	Lora 600	64px / 1.08	40px / 1.12	Letter spacing −0.035em, khoảng 12–18 từ tối đa.
+H1 trang khách	Lora 600	48px / 1.12	34px / 1.15	Một H1 mỗi trang.
+Tiêu đề section	Lora 600	36px / 1.18	28px / 1.22	Các section phụ chỉ dùng heading khi có nhiệm vụ rõ.
+Tiêu đề món	Lora 600	25px / 1.24	22px / 1.28	Dùng cho thẻ món hoặc kit.
+H1 khu bếp	Be Vietnam Pro 700	30px / 1.2	26px / 1.25	Tối ưu khả năng quét bảng.
+Nội dung	Be Vietnam Pro 400	16px / 1.55	16px / 1.55	Văn bản mô tả tối đa khoảng 65 ký tự mỗi dòng khi có thể.
+Nút và điều hướng	Be Vietnam Pro 600	14px / 1.3	14px / 1.3	Viết kiểu câu. Không viết toàn chữ hoa.
+Label form / dữ liệu bảng	Be Vietnam Pro 500	14px / 1.4	14px / 1.4	Label luôn hiện ngoài input.
+Ghi chú phụ	Be Vietnam Pro 400	13px / 1.45	13px / 1.45	Dùng cho dữ liệu phụ, giữ tương phản rõ.
+Tổng giá	Be Vietnam Pro 700	24px / 1.2	22px / 1.25	Định dạng vi-VN, VND.
+
+
+6.2 Màu và bố cục
+Token	Giá trị	Cách dùng
+Paper	#F7F5ED	Nền chính khu khách.
+Surface	#FFFDF8	Form, bảng và vùng đọc.
+Ink	#20291D	Chữ chính.
+Muted ink	#525B4F	Chữ phụ và thông tin bổ sung.
+Olive	#2F482B	Nút chính, đường nhấn và header bếp nếu phù hợp.
+Olive hover	#233820	Hover nút chính.
+Soft leaf	#E8ECE0	Nền hàng đang chọn, phần hướng dẫn hoặc menu hiện tại.
+Line	#D4D9CC	Viền phân tách nội dung. Input cần viền dễ nhận biết, dùng #687460.
+Accent	#A3482F	Nhấn nhỏ cho hình ảnh hoặc cảnh báo thích hợp, dùng tiết chế.
+Error	#9B3025	Lỗi đi kèm chữ.
+Focus	#245B49	Outline 2px, offset 3px.
+
+
+- Desktop tối đa 1280px, lưới 12 cột, gap 24px. Container ngoài chừa 56px trên desktop lớn, 32px trên tablet và 20px trên điện thoại. Dùng max-width phù hợp cho form, khoảng 680px. Form và nội dung phải đọc được khi zoom.
+- Khoảng cách theo thang 4, 8, 12, 16, 24, 32, 48, 64, 80px. Section chính cách nhau khoảng 64–80px desktop, 40–48px mobile. Header cao 72px desktop và 60px mobile. Dàn bảng bếp ưu tiên so sánh theo cột. Trên di động, cho cuộn trong vùng bảng hoặc chuyển thành dòng có label. Toàn trang không được tràn ngang.
+- Bắt buộc border-radius: 0 cho mọi khung giao diện, button, input, select, ảnh trong khung, thumbnail, hộp thoại, bảng, tab, thanh tiến trình, badge và menu. Avatar nếu cần dùng hình vuông. Native radio có thể thay bằng lựa chọn dạng ô vuông có dấu chọn và giữ hành vi keyboard đúng. Kiểm tra cả ::before, ::after và portal.
+- Tạo phân cấp bằng khoảng trắng, kích thước chữ, đường kẻ 1px và nền phẳng. Cấm gradient, glow, shadow nổi, glassmorphism, nền lưới trang trí, orb, pill, carousel mặc định, dải KPI trang trí và hiệu ứng chuyển động phô trương. Không dùng một grid thẻ bo góc lặp lại cho mọi màn hình.
+- Chỉ dùng thẻ viền vuông khi các mục cần thao tác độc lập, như chọn gói. Với thực đơn, dùng các dòng phân cách theo ngày. Với checkout, dùng biểu mẫu và tóm tắt có đường chia. Với dashboard bếp, dùng bảng và số liệu vừa đủ để thao tác.
+- Ưu tiên ảnh chụp chân thực hoặc ảnh sản phẩm được tạo riêng. Không dùng ảnh đối thủ hoặc ảnh ngẫu nhiên sai món. Ghi nguồn và quyền sử dụng trong file asset. Có alt text tiếng Việt mô tả đúng ảnh. Ảnh thiếu được thay bằng khối nền phẳng có tên món, không dùng gradient placeholder.
+6.3 Chuẩn nút, form và trạng thái
+Component	Kích thước và màu	Hành vi
+Nút chính	Cao 48px, padding ngang 20px. Olive, chữ #FFFFFF, viền 1px cùng màu nền, góc 0. Rộng theo chữ ở desktop, full width tại điểm quyết định trên mobile nếu hợp bố cục.	Một hành động chính mỗi cụm. Hover dùng Olive hover. Khi đang tạo plan, đổi nhãn thành Đang tạo thực đơn… và vô hiệu thao tác lặp.
+Nút phụ	Cao 48px, padding ngang 18px. Nền Paper hoặc trong suốt, chữ Olive, viền Olive 1px.	Hover nền Soft leaf. Dùng cho xem gói, quay lại hoặc chức năng song song.
+Nút trong dòng	Vùng bấm ít nhất 44px ở mobile. Text 14px weight 600, có gạch dưới hoặc viền theo ngữ cảnh.	Dùng cho Đổi món, Xem hướng dẫn. Có nhãn truy cập riêng cho nút cùng tên theo từng ngày.
+Input / select	Cao 48px, góc 0, nền Surface, chữ Ink, viền #687460. Label cách input 8px.	Helper bên dưới. Báo lỗi bằng nội dung và viền, giữ dữ liệu người dùng vừa nhập. Đơn vị kg/cm/VND hiển thị rõ.
+Ô chọn / tab	Hình chữ nhật, cao tối thiểu 44px nếu thao tác chính. Áp dụng Soft leaf và viền Olive khi chọn.	Có chữ và dấu chọn hoặc trạng thái native phù hợp. Tab active dùng đường kẻ, hỗ trợ keyboard.
+Trạng thái đơn	Nhãn chữ đơn giản, có thể nền phẳng, góc 0.	Hiện chữ Đã xác nhận, Đang chuẩn bị, Đã đóng gói, Đã bàn giao, Đã giao. Màu có vai trò phụ trợ.
+Tải, rỗng, lỗi	Khối phẳng với văn bản tại đúng khu vực, dùng viền khi cần.	Dùng trạng thái thực. Có nút thử lại hoặc chỉnh lựa chọn khi cần. Giữ plan cũ nếu lần đổi món lỗi. Không hiển thị thành công giả.
+
+
+Dùng outline focus dễ thấy, hỗ trợ giảm chuyển động, label thực cho form, landmark và thứ tự heading rõ. Điều hướng và checkout thao tác được bằng Tab và Enter. Dùng vùng thông báo phù hợp khi giá cập nhật để người dùng đọc màn hình nhận được.
+6.4 Bố cục và copy theo màn hình
+- Trang chủ desktop: Hero chia 5 cột nội dung và 7 cột ảnh, bắt đầu dưới header. Nội dung theo thứ tự H1 Bữa nhà, nguyên liệu đã chuẩn bị., một câu Chọn gói có sẵn hoặc tạo thực đơn theo khẩu vị. Nhận nguyên liệu đã sơ chế, đủ gia vị để tự nấu., nút chính Xem gói có sẵn và nút phụ Tạo thực đơn cho tôi. Ảnh chủ đạo là nguyên liệu và gói gia vị xếp trên mặt bàn, bố cục tự nhiên, ánh sáng cửa sổ. Dưới hero là ba bước Chọn bữa → Nhận kit → Tự nấu. Hiện 2 gói mẫu với ảnh, số bữa và giá.
+- Trang chủ mobile: Chữ, hai CTA rồi đến ảnh. Giữ cả hai CTA rõ ngay từ đầu, có thể xếp dọc ở 360px. Không thêm carousel, icon AI hoặc dòng marketing lặp lại công dụng.
+- Gói có sẵn: Dùng lưới tối đa 3 cột desktop nếu có đủ sản phẩm hoặc 2 cột với seed 2 gói. Mobile một cột. Ảnh 4:3, chữ nằm dưới ảnh. Hết ca thì hiển thị nguyên nhân và lựa chọn có thật.
+- Planner: Dùng một form gọn. Dòng tiến độ kiểu 1. Hồ sơ / 2. Mục tiêu / 3. Lịch ăn, có chữ và đường kẻ. Ngày và bữa bố trí trong bảng hoặc nhóm theo ngày. TDEE nằm trong cùng luồng, kèm nhãn Ước tính. Mỗi lần chuyển bước đưa focus về heading của bước mới.
+- Trang thực đơn: Desktop dùng 8 cột cho lịch, 4 cột cho tổng kết. Dòng món có thumbnail vuông, chữ tên món, số phần, giá và thao tác. Lịch mobile hiện theo ngày, vẫn đọc được món và giá trước thao tác đổi. Khi đổi món show câu Bữa tối thứ Tư đã được cập nhật nếu lưu thành công.
+- Checkout: Nhóm nội dung theo Thông tin giao, Các lượt giao, Tổng tiền. Liệt kê từng ngày và ca với kit tương ứng. Nếu phí thay đổi, hiện tổng mới trước xác nhận. Một nút xác nhận chính.
+- Khu bếp: Navigation bên trái desktop, nhóm menu gọn trên mobile. Dashboard mở đầu bằng tiêu đề và bộ lọc ngày/ca, tiếp theo là bảng công việc. Tránh màn hình lớn toàn card thống kê. Màn hình sơ chế phải cho thấy gram và đơn vị ngay trong cột, có thể in dưới dạng phiếu.
+6.5 Hình ảnh cần có
+Chuẩn bị 1 ảnh hero 4:3 hoặc 3:2, 2 ảnh gói chuẩn, ảnh cho ít nhất 6 món và 1 ảnh cận cảnh bộ kit đang mở có gói A/B. Dùng tông rau xanh, gỗ nhạt, vải thô và màu thực phẩm chân thật. Ảnh gói ưu tiên nhìn thấy cách chia phần thực tế. Ảnh món có thể cho thấy thành phẩm sau khi khách tự nấu. Gắn nhãn đúng trên trang chi tiết để khách hiểu hàng nhận được. Không chèn chữ, logo hay huy hiệu giả lên ảnh.
+7. Công cụ review chất lượng giao diện
+Công cụ hỗ trợ là tùy chọn của môi trường. Quy chuẩn trong tài liệu này vẫn là tiêu chí nghiệm thu. Chọn một công cụ phê bình thiết kế và một công cụ kiểm tra trình duyệt. Chỉ thiết lập trong dự án khi công cụ hỗ trợ phạm vi đó, ghi nguồn và phiên bản đã dùng, giữ cấu hình repo hiện có.
+Impeccable — review và phát hiện mẫu giao diện rập khuôn
+- Repo chính thức: https://github.com/pbakaus/impeccable
+- Tài liệu: https://impeccable.style/docs/
+- Từ gốc dự án, README mô tả cách cài theo dự án cho Codex bằng các tùy chọn của installer. Nếu có quyền mạng và phù hợp với repo, dùng lệnh dưới đây. Trong dự án nhóm, thay VERSION bằng bản đã kiểm tra trước khi chạy.
+npx impeccable@VERSION install --providers=codex --scope=project
+npx impeccable@VERSION detect src/
+npx impeccable@VERSION detect http://localhost:3000
+Điều chỉnh đường dẫn src/ theo cây repo. Mở lại agent sau khi cài. Trong Codex, có thể dùng $impeccable init khi project cần cấu hình design brief, sau đó dùng các tác vụ critique và audit theo tài liệu. Áp dụng audit riêng cho trang chủ, planner, thực đơn, checkout và khu bếp. Báo cáo có thể đánh dấu lỗi phân cấp, chữ nhỏ hoặc mẫu UI lặp. Review lại bằng ảnh chụp và quy chuẩn dự án trước khi quyết định sửa.
+Playwright MCP hoặc Playwright Test — kiểm tra trình duyệt
+- Repo chính thức Playwright MCP: https://github.com/microsoft/playwright-mcp
+- Nếu môi trường đã có Playwright MCP, dùng để chạy luồng người dùng và quan sát giao diện. Nếu cần cài mới, chọn phiên bản kiểm chứng và đọc mục Codex trong repo chính thức. Playwright Test trong dự án hoặc browser automation có sẵn cũng thực hiện được bộ kiểm tra dưới đây.
+- Chụp ở 1440×900, 768×1024, 390×844 và kiểm tra tràn ở 360px. Mỗi trang chính có ảnh trạng thái mặc định. Planner, đổi món và checkout cần thêm ảnh trạng thái lỗi hoặc đang xử lý.
+- Kiểm tra computed style của nút, form, ảnh, drawer, tab và khung ở từng màn hình. Bắt lỗi bất kỳ góc UI nào có bán kính khác 0. Kiểm tra việc dùng màu, font, contrast, focus và chữ tiếng Việt bằng trình duyệt. Dùng ảnh thực tế để xem có bố cục rập khuôn, chữ thừa hoặc ảnh sai món hay không.
+8. Kế hoạch vibe coding theo 6 giai đoạn
+Giai đoạn	Việc cần làm	Nghiệm thu trước khi sang phần kế
+1. Khung ứng dụng và thiết kế	Khảo sát repo. Tạo route, layout, design tokens, component cơ bản, auth, migration và dữ liệu seed. Làm trang chủ với 2 CTA và bố cục mobile.	Đăng nhập đúng vai trò. Điều hướng được. Font, màu, góc vuông và hero đúng spec. Có ảnh desktop và mobile.
+2. Bếp, kho và gói có sẵn	Làm nhập nguyên liệu theo ngày, duyệt công thức, tạo menu và gói chuẩn. Nối AI gợi ý món cho bếp. Hoàn thiện danh sách và trang chi tiết gói phía khách.	Tạo nguyên liệu rồi duyệt một món hoặc gói. Khách xem được món/gói kèm lịch mở bán đúng. Bản nháp chưa duyệt chỉ xuất hiện trong khu bếp.
+3. Hồ sơ, kế hoạch calo và AI	Làm planner 3 bước, TDEE, lịch bữa, gợi ý có fallback hợp lệ và màn hình thực đơn.	Chọn 3 ngày/4 bữa ra đúng 4 ô. Khi có key, kiểm tra một lượt AI API thật với dữ liệu demo.
+4. Đổi món, định lượng và checkout	Làm drawer đổi món, tính lại quyền đặt, gram, kcal, giá. Dùng một checkout cho hai luồng. Tạo đơn và dành nguyên liệu.	Gói chuẩn đặt được không qua hồ sơ. Đổi đúng một bữa ở luồng AI, tổng tiền cập nhật. Khi thiếu hàng ở checkout, người dùng nhận thông báo và không bị tạo đơn trùng.
+5. Đơn hàng, sơ chế và giao	Làm trang đơn hai vai trò, phiếu theo ca, chi tiết gram, hướng dẫn nấu và trạng thái giao.	Hai đơn của hai luồng xuất hiện trong cùng bảng bếp. Bếp đổi trạng thái và khách thấy trạng thái mới sau tải lại. Đơn đã chốt giữ đúng giá và công thức.
+6. QA, review giao diện và bàn giao	Chạy build, lint, typecheck và kiểm thử luồng lõi. Mở giao diện bằng trình duyệt, kiểm tra mobile, focus và audit thiết kế. Cập nhật README và tài khoản demo.	Hai hành trình chạy trọn từ trang chủ đến phiếu bếp và hướng dẫn nấu. Báo cáo có kết quả, ảnh chụp và trạng thái AI/checkout rõ ràng.
+
+
+9. Kịch bản nghiệm thu bắt buộc
+1. Mua nhanh. Từ trang chủ chọn Gói có sẵn → mở gói 3 bữa → chọn 2 phần và lịch giao → đăng nhập nếu cần → xác nhận mô phỏng. Đơn và phiếu bếp có đúng ba kit với định lượng chuẩn.
+2. Đặt cá nhân hóa. Tạo hồ sơ → chọn 3 ngày, 4 bữa → nhận đúng 4 lựa chọn hợp lệ → đổi bún bò Huế thành cơm bò xào nấm nếu còn điều kiện → xem giá mới → đặt gói. Kiểm tra bếp nhận đúng phiếu gram và hướng dẫn của món cuối cùng.
+3. Dữ liệu hết hàng. Giảm tồn một nguyên liệu dùng chung. Đổi món và checkout đều kiểm tra lại. Dữ liệu đơn đã xác nhận vẫn có thể xem đúng và đội bếp thấy cảnh báo thiếu nếu liên quan.
+4. AI gián đoạn. Thử timeout, thiếu key và kết quả mã món sai. Màn hình hiện trạng thái rõ, đề xuất theo quy tắc nếu có, giữ kết quả trước đó khi thao tác đổi thất bại.
+5. Giữ lịch sử và phân quyền. Sửa giá/công thức sau khi đã có đơn. Giá và kit của đơn cũ hiển thị theo lúc đặt. Khách thử mở đường dẫn bếp hoặc đơn người khác thì server từ chối.
+6. Tương tác và UI. Điều hướng bằng bàn phím, xem tiếng Việt đầy đủ dấu, mở/đóng drawer, đọc giá khi đổi món, kiểm tra nút đặt hàng trên mobile, kiểm tra đường kẻ, ảnh và mọi góc vuông.
+7. Tính minh bạch. Mô phỏng được ghi rõ. AI thật được xác nhận bằng lần gọi kiểm thử khi có key. Báo kết quả dựa trên chức năng thực tế và ghi rõ các phần phụ thuộc tài khoản hoặc môi trường.
+Bắt đầu bằng việc kiểm tra repo và lập danh sách triển khai theo sáu giai đoạn. Sau đó thực hiện lần lượt, dùng cùng các route và cùng một bộ dữ liệu để cả hai nhánh mua hội tụ ở checkout, đơn hàng và phiếu bếp. Khi bàn giao, nêu lệnh chạy, tình trạng tích hợp AI, các kịch bản đã kiểm tra và đường dẫn ảnh QA.

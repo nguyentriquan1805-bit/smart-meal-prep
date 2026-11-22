@@ -1,0 +1,3 @@
+ALTER TABLE ingredients ADD COLUMN dietary_class text NOT NULL DEFAULT 'UNKNOWN' CHECK(dietary_class IN ('PLANT','MEAT','FISH','SEAFOOD','EGG','DAIRY','UNKNOWN'));
+UPDATE ingredients SET dietary_class=CASE WHEN id IN ('beef','chicken') THEN 'MEAT' WHEN id IN ('fish','broth') THEN 'FISH' WHEN id='shrimp' THEN 'SEAFOOD' WHEN id IN ('rice','tofu','noodle','mushroom','greens','broccoli','carrot','tomato','ginger','sauce','spice') THEN 'PLANT' ELSE 'UNKNOWN' END;
+UPDATE recipes SET data=jsonb_set(data,'{difficulty}',to_jsonb(CASE WHEN (data->>'minutes')::integer<=20 THEN 'EASY'::text ELSE 'MEDIUM'::text END)) WHERE NOT data ? 'difficulty';

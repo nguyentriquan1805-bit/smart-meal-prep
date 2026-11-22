@@ -1,0 +1,61 @@
+{
+  "scope": "Static primary token pairs; not full WCAG certification",
+  "pairs": [
+    {
+      "foreground": "ink",
+      "background": "paper",
+      "ratio": 13.78,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "muted",
+      "background": "paper",
+      "ratio": 6.48,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "ink",
+      "background": "surface",
+      "ratio": 14.79,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "muted",
+      "background": "surface",
+      "ratio": 6.96,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "error",
+      "background": "surface",
+      "ratio": 7.27,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "focus",
+      "background": "paper",
+      "ratio": 7.21,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "foreground": "input",
+      "background": "surface",
+      "ratio": 4.85,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "foreground": "white",
+      "background": "olive",
+      "ratio": 10.08,
+      "minimum": 4.5,
+      "passed": true
+    }
+  ]
+}

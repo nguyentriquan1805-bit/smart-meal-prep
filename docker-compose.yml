@@ -1,0 +1,11 @@
+services:
+  postgres:
+    image: postgres:18
+    ports: ["127.0.0.1:54329:5432"]
+    environment:
+      POSTGRES_USER: mealprep
+      POSTGRES_PASSWORD: mealprep_local
+      POSTGRES_DB: mealprep
+    volumes: ["mealprep-db:/var/lib/postgresql"]
+volumes:
+  mealprep-db:

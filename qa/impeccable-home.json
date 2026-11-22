@@ -1,0 +1,5 @@
+{
+  "status": "unavailable",
+  "target": "http://127.0.0.1:3000",
+  "error": "Protocol error: connection closed. OS error 10054. No browser detector findings are claimed."
+}
