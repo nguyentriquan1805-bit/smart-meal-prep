@@ -1,0 +1,37 @@
+[
+  {
+    "role": "Nội dung",
+    "foreground": "#203d50",
+    "background": "#e5f1e8",
+    "ratio": 9.8,
+    "passed": true
+  },
+  {
+    "role": "Chữ phụ",
+    "foreground": "#486450",
+    "background": "#e5f1e8",
+    "ratio": 5.62,
+    "passed": true
+  },
+  {
+    "role": "CTA",
+    "foreground": "#ffffff",
+    "background": "#337c43",
+    "ratio": 5.12,
+    "passed": true
+  },
+  {
+    "role": "Thẻ",
+    "foreground": "#203d50",
+    "background": "#ffffff",
+    "ratio": 11.38,
+    "passed": true
+  },
+  {
+    "role": "Nút vô hiệu",
+    "foreground": "#24492e",
+    "background": "#acc9b1",
+    "ratio": 5.68,
+    "passed": true
+  }
+]

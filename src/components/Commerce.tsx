@@ -100,6 +100,16 @@ export function Plan({
       </div>
       <p className="ai-status">{data.aiStatus || "Gợi ý theo tiêu chí"}</p>
       <CreditStrip balance={wallet} />
+      {!!data.planNotes?.length && (
+        <Notice>
+          <strong>Theo thói quen của bạn</strong>
+          <ul>
+            {data.planNotes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
       {message && <Notice>{message}</Notice>}
       {error && (
         <Notice error>

@@ -3,8 +3,7 @@
     "argv": [
       "C:\\Program Files\\nodejs\\node.exe",
       "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\node_modules\\@playwright\\test\\cli.js",
-      "test",
-      "tests/e2e/flows.spec.ts"
+      "test"
     ],
     "configFile": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\playwright.config.ts",
     "rootDir": "C:/Users/DELL/Documents/Codex/2026-11-22/files-pasted-by-the-user-prompt/outputs/smart-meal-prep/tests/e2e",
@@ -108,6 +107,218 @@
   },
   "suites": [
     {
+      "title": "credits.spec.ts",
+      "file": "credits.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Mỗi tài khoản chỉ một tuần miễn phí, lỗi không mất lượt, hai yêu cầu tranh free chỉ một thành công",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1466,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T04:18:03.395Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-a7b95f5050c7c59a92c6",
+          "file": "credits.spec.ts",
+          "line": 34,
+          "column": 1
+        },
+        {
+          "title": "Mua mã và nạp không trùng, mã gắn tài khoản, tạo lại/đổi món trừ đúng loại lượt",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2415,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T04:18:04.902Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-2be763da535b5ec26710",
+          "file": "credits.spec.ts",
+          "line": 103,
+          "column": 1
+        },
+        {
+          "title": "Đơn meal kit nhận đúng một mã tặng, nạp được cả lượt tuần và đổi món",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 270,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T04:18:07.403Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-2d60b3fb03af126d468e",
+          "file": "credits.spec.ts",
+          "line": 189,
+          "column": 1
+        },
+        {
+          "title": "Quiz áp dụng thuần chay và kỹ năng vào danh sách món, điều kiện không có món không mất free",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 268,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T04:18:07.683Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-cce47dd5f30725a18315",
+          "file": "credits.spec.ts",
+          "line": 227,
+          "column": 1
+        },
+        {
+          "title": "Khách điền quiz rồi đăng ký giữ hồ sơ, tạo 14 bữa/7 ngày, mua và nạp mã trên UI",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 19542,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T04:18:07.959Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-313ee98cf28b052fe521",
+          "file": "credits.spec.ts",
+          "line": 267,
+          "column": 1
+        },
+        {
+          "title": "Khách hết lượt tạo tuần, điền khác mặc định sang nạp, mua và nạp mã, trở về đúng khảo sát và tạo thành công trừ một lượt",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 12593,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T04:18:27.509Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-e5a51127c4b1a39c79b3",
+          "file": "credits.spec.ts",
+          "line": 356,
+          "column": 1
+        }
+      ]
+    },
+    {
       "title": "flows.spec.ts",
       "file": "flows.spec.ts",
       "column": 0,
@@ -129,12 +340,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3201,
+                  "duration": 5020,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T16:16:32.424Z",
+                  "startTime": "2026-11-23T04:18:40.139Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -144,7 +355,7 @@
           ],
           "id": "86d6a544053f1eb9f224-8bc921ad51bf6754cc80",
           "file": "flows.spec.ts",
-          "line": 64,
+          "line": 87,
           "column": 1
         },
         {
@@ -163,12 +374,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 245,
+                  "duration": 587,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T16:16:35.697Z",
+                  "startTime": "2026-11-23T04:18:45.169Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -178,7 +389,7 @@
           ],
           "id": "86d6a544053f1eb9f224-9986c90c771b1e779411",
           "file": "flows.spec.ts",
-          "line": 160,
+          "line": 183,
           "column": 1
         },
         {
@@ -197,12 +408,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 207,
+                  "duration": 535,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T16:16:35.949Z",
+                  "startTime": "2026-11-23T04:18:45.765Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -212,7 +423,7 @@
           ],
           "id": "86d6a544053f1eb9f224-f7c093bf68fe8be82561",
           "file": "flows.spec.ts",
-          "line": 217,
+          "line": 240,
           "column": 1
         },
         {
@@ -231,12 +442,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 913,
+                  "duration": 1587,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T16:16:36.163Z",
+                  "startTime": "2026-11-23T04:18:46.308Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -246,7 +457,7 @@
           ],
           "id": "86d6a544053f1eb9f224-a8dc530fe933b65ea046",
           "file": "flows.spec.ts",
-          "line": 318,
+          "line": 341,
           "column": 1
         },
         {
@@ -265,12 +476,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3418,
+                  "duration": 10505,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T16:16:37.083Z",
+                  "startTime": "2026-11-23T04:18:47.909Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -280,7 +491,7 @@
           ],
           "id": "86d6a544053f1eb9f224-5e7232533e091dbb6a24",
           "file": "flows.spec.ts",
-          "line": 375,
+          "line": 402,
           "column": 1
         },
         {
@@ -299,12 +510,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1255,
+                  "duration": 1505,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T16:16:40.510Z",
+                  "startTime": "2026-11-23T04:18:58.424Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -314,7 +525,7 @@
           ],
           "id": "86d6a544053f1eb9f224-ef27eb45c5205131cb99",
           "file": "flows.spec.ts",
-          "line": 463,
+          "line": 468,
           "column": 1
         },
         {
@@ -333,12 +544,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 315,
+                  "duration": 4706,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T16:16:41.772Z",
+                  "startTime": "2026-11-23T04:18:59.942Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -348,7 +559,7 @@
           ],
           "id": "86d6a544053f1eb9f224-5e9cd00f89622592f943",
           "file": "flows.spec.ts",
-          "line": 582,
+          "line": 587,
           "column": 1
         },
         {
@@ -367,12 +578,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 226,
+                  "duration": 908,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T16:16:42.093Z",
+                  "startTime": "2026-11-23T04:19:04.669Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -382,7 +593,7 @@
           ],
           "id": "86d6a544053f1eb9f224-fb1d811976b4abc81d04",
           "file": "flows.spec.ts",
-          "line": 626,
+          "line": 631,
           "column": 1
         },
         {
@@ -401,12 +612,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 21488,
+                  "duration": 30619,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T16:16:42.325Z",
+                  "startTime": "2026-11-23T04:19:05.586Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -416,7 +627,49 @@
           ],
           "id": "86d6a544053f1eb9f224-dea4527d6461ef50aeac",
           "file": "flows.spec.ts",
-          "line": 675,
+          "line": 707,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "quiz.spec.ts",
+      "file": "quiz.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Khảo sát từng câu: đổi đơn vị, reload giữ bước, đáp án Không có loại trừ nhau và chỉnh một câu từ tổng kết",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7517,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T04:19:36.238Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b28a81d7079595d0160f-3f064f5c8af8bd671201",
+          "file": "quiz.spec.ts",
+          "line": 4,
           "column": 1
         }
       ]
@@ -424,9 +677,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-22T16:16:32.056Z",
-    "duration": 31965.345,
-    "expected": 9,
+    "startTime": "2026-11-23T04:18:02.373Z",
+    "duration": 102142.701,
+    "expected": 16,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

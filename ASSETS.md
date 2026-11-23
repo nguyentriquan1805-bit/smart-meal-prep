@@ -40,3 +40,9 @@ Tạo bằng chế độ built-in ImageGen; ảnh gốc được sao chép vào 
 **kit-five:** Photorealistic meal kit product editorial photo landscape 4:3. Five unbranded kraft meal kit boxes stacked in a low practical arrangement on a light oak kitchen counter, two open with fresh separately packed vegetables, shrimp, tofu, rice sachets, small clear sauce pouches. Fresh bok choy carrots mushrooms nearby, linen and natural window light. Realistic, warm, natural colors. No text logos or watermarks.
 
 Wordmark và favicon SVG là nét hình học viết trong mã nguồn. Không dùng thư viện biểu tượng bên ngoài.
+
+## Minh họa khảo sát ngày 23/11/2026
+
+public/images/quiz-people.png: atlas 4 × 3, 12 nhân vật minh họa gốc cho giới tính, tuổi, sinh hoạt và vóc dáng mặc quần áo thường. Tạo bằng công cụ ImageGen built-in; không sao chép Eatr. Prompt nguyên văn tại [docs/quiz-asset-prompt.txt](docs/quiz-asset-prompt.txt), cũng đã nhúng PNG tEXt bằng Impeccable embed-prompt. Nền alpha được giữ; CSS chỉ chọn ô và cắt vùng hiển thị, không chỉnh pixel nguồn. Ảnh món trong màn chuyển tiếp dùng lại dau-hu.png với provenance đã ghi ở trên.
+
+Sau review, các màn vóc dáng dùng public/images/quiz-body-types.png riêng: atlas 4 × 4 gồm hàng hiện tại nam/nữ và hàng mong muốn nam/nữ, minh họa người lớn mặc áo/quần thường, nhãn và hình tương ứng. Prompt nguyên văn trong docs/quiz-body-asset-prompt.txt và đã nhúng PNG tEXt. quiz-people.png chỉ còn được dùng cho giới tính, tuổi, giấc ngủ và nước uống. Mười ảnh món/kit có sẵn cũng đã được nhúng đúng các prompt nguyên văn ghi ở mục trên; quét cuối 12 raster, 0 thiếu. Không đổi pixel ảnh món khi bổ sung metadata.

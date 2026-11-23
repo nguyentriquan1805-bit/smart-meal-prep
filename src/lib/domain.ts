@@ -33,11 +33,25 @@ export function recipeMatches(
         : ["PLANT", "FISH", "SEAFOOD", "EGG", "DAIRY"];
   return r.data.parts.every((part) => {
     const i = ingredients.find((i) => i.id === part.ingredientId);
+    const paleoExcluded = /gạo|bún|mì|đậu|sữa|lúa|ngô|bắp|yến mạch/i.test(
+      [i?.name, ...(i?.constituents || [])].join(" "),
+    );
+    const dietAllowed =
+      diet === "TRADITIONAL" ||
+      (diet === "PALEO"
+        ? !!i?.dietary_class &&
+          i.dietary_class !== "DAIRY" &&
+          i.dietary_class !== "UNKNOWN" &&
+          !paleoExcluded
+        : diet === "MEDITERRANEAN"
+          ? !!i?.dietary_class &&
+            i.dietary_class !== "UNKNOWN" &&
+            (i.dietary_class !== "MEAT" || i.id === "chicken")
+          : allowed.includes(i?.dietary_class || "UNKNOWN"));
     return (
       i &&
       i.data_status === "KNOWN" &&
-      (diet === "TRADITIONAL" ||
-        allowed.includes(i.dietary_class || "UNKNOWN")) &&
+      dietAllowed &&
       !p.avoid.some((a) =>
         [i.name, ...i.allergens, ...i.constituents].some((v) =>
           v.toLowerCase().includes(a.toLowerCase()),

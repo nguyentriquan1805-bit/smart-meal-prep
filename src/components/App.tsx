@@ -14,7 +14,7 @@ import {
   MealDetail,
   tabKeys,
 } from "./ui";
-import Planner from "./WeeklyPlanner";
+import Planner from "./MealQuiz";
 import Credits from "./Credits";
 import { Plan, Checkout, Orders } from "./Commerce";
 import Kitchen from "./Kitchen";
@@ -31,6 +31,24 @@ export default function App({
 }) {
   const kitchen = route.startsWith("/kitchen");
   const [menu, setMenu] = useState(false);
+  if (route === "/planner")
+    return (
+      <>
+        <a className="skip-link" href="#main">
+          Đến nội dung chính
+        </a>
+        <main id="main" tabIndex={-1}>
+          <Planner
+            initial={data.profile}
+            days={data.kits[0]?.data.openDays || []}
+            user={user}
+            balance={data.credits?.balance}
+            resume={data.resumePlanner}
+            aiConfigured={data.aiConfigured}
+          />
+        </main>
+      </>
+    );
   return (
     <>
       <a className="skip-link" href="#main">

@@ -1,3 +1,5 @@
+CẬP NHẬT 23/11/2026: Đã thay form 5 bước bằng 38 màn từng câu theo bộ ảnh Eatr, tại src/components/MealQuiz.tsx và src/lib/quiz.ts. Không khôi phục WeeklyPlanner.tsx đã bỏ. Riêng khảo sát dùng xanh nhạt/navy/thẻ bo tròn; các trang khác giữ kem/olive/góc vuông. Đọc PRODUCT.md và qa/quiz-redesign-report.md trước; những mô tả “5 bước” bên dưới là lịch sử bản trước. Giữ adapter Gemini và luồng returnTo mới nhất, không ghi đè bằng bản trước 7563039.
+
 Bạn tiếp tục dự án Smart Meal-Prep đang có sẵn trên máy tôi. Hãy mở mã nguồn và làm tiếp, không tạo lại một dự án khác hay chỉ trả lời bằng kế hoạch.
 
 THƯ MỤC DỰ ÁN
@@ -58,7 +60,7 @@ README.md, PRODUCT.md, QA_REPORT.md, docs/brief.txt, docs/benchmark-credits.md, 
 DESIGN.md/.impeccable/design.json chứa hệ thị giác hiện tại. Một số mô tả ba bước/14 route trong DESIGN.md là mốc bản đầu; luồng hiện tại theo PRODUCT.md và source. Không đổi palette/font/layout toàn bộ để sửa một câu tài liệu.
 
 VIỆC LÀM TIẾP, THEO THỨ TỰ
-LỖI ĐÃ XÁC ĐỊNH CẦN SỬA ĐẦU TIÊN (P2): Ở bước xác nhận planner khi hết lượt tạo tuần, link sang /credits chưa lưu câu trả lời/lịch đang điền. Sau nạp, nút tạo tuần ở Credits trở về /planner trống hoặc hồ sơ đã lưu cũ. Hãy lưu draft tạm và URL quay lại trước khi chuyển nạp, khôi phục đúng dữ liệu/bước sau nạp; không bắt khách chọn lưu hồ sơ dài hạn. Tái sử dụng planner_inputs/profile-draft hiện có, kiểm chủ sở hữu server. Thêm kiểm thử thực tế: khách đã hết free/không còn plan credit, điền khác mặc định → sang nạp → mua/nạp mã → trở về đúng khảo sát/lịch → tạo thành công và trừ một lượt. Review độc lập đã chỉ ra lỗi này; chưa sửa vì tôi yêu cầu chốt bàn giao để làm tiếp ở Antigravity.
+Lỗi P2 giữ khảo sát khi đi nạp đã được sửa trong bản Antigravity 7563039 và được bảo toàn ở bản 38 màn. Không áp lại chỉ dẫn lỗi cũ.
 
 1. Mở bản đang chạy và kiểm tra trạng thái repo. Giữ những chức năng đã có; rà soát quiz và luồng free → hết lượt → mua/nhận mã → nạp → tạo lại/đổi món. Sửa lỗi thật quan sát được, đặc biệt đọc đủ lựa chọn trên màn hình 360px, trạng thái tải/lỗi và focus. Không viết lại cơ chế ví bằng localStorage.
 2. Hoàn thiện chất lượng thực đơn: mở rộng bộ công thức Việt đã duyệt và metadata nguồn nguyên liệu/độ khó để đủ đa dạng cho tuần, thêm kiểm soát lặp món khi kho cho phép. Không bỏ ràng buộc dị ứng/kiểu ăn/ngân sách/tồn chỉ để đủ số bữa; nếu không thể, giải thích rõ và giữ lượt. Dữ liệu dinh dưỡng vẫn phải đánh dấu demo cho tới khi được kiểm chứng. Không tự tuyên bố “thực đơn chuẩn y khoa”.

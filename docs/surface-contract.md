@@ -19,3 +19,5 @@ Phạm vi: 14 route gốc trong docs/brief.txt, thêm /credits theo yêu cầu m
 ## Bổ sung khảo sát và mã/lượt
 
 Mode Operate, kế thừa hệ màu/font/góc vuông. Planner giữ dữ liệu khi quay lại và đăng ký; bước Năng lượng giải thích BMR/TDEE, bước Mục tiêu áp dụng kiểu ăn và khả năng nấu. Tuần mặc định 7 ngày với 14 ô trưa/tối. Xác nhận nêu trước lượt sẽ dùng. Trang `/credits` có số dư, quy tắc lượt, nhập mã, gói giá demo, quà đơn meal-kit, mã và lịch sử. Hết lượt ở drawer giữ nguyên bữa và đưa khách đến nạp; không che chi phí sử dụng. Bấm mua mở xác nhận mô phỏng, bấm nạp mới cộng ví. Ảnh Eatr chỉ cung cấp bằng chứng nội dung câu hỏi, không thay thế thế giới thị giác hiện có.
+
+Ngoại lệ /planner ngày 23/11/2026: direction contract riêng tại docs/quiz-direction.md và surface src-components-mealquiz-tsx. Người dùng yêu cầu bộ câu hỏi giống Eatr; luồng 38 màn, xanh nhạt/navy và bo tròn chỉ thuộc khảo sát. Quy tắc góc vuông/kem/serif trên tài liệu này áp dụng các trang khác.

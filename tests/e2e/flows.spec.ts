@@ -1,3 +1,4 @@
+import { walkQuiz } from "./quiz-helpers";
 import {
   test,
   expect,
@@ -5,7 +6,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
-import { today, addDays, dateLabel } from "../../src/lib/domain";
+import { today, addDays } from "../../src/lib/domain";
 const address = {
   name: "An demo",
   phone: "0901234567",
@@ -33,6 +34,28 @@ async function login(r: APIRequestContext, kitchen = false, other = false) {
     res = await post(r, "auth/login", payload);
   }
   expect(res.status()).toBe(200);
+  if (!kitchen && !other) {
+    let state = await (await post(r, "credits/state")).json();
+    // Repeatable demo tests buy/redeem mock packs instead of resetting wallets.
+    for (
+      let i = 0;
+      i < 3 &&
+      (state.balance.plan_credits < 8 || state.balance.swap_credits < 4);
+      i++
+    ) {
+      const purchased = await post(r, "credits/purchase", {
+        productId: "linh-hoat",
+        requestId: crypto.randomUUID(),
+      });
+      expect(purchased.status()).toBe(200);
+      const receipt = await purchased.json();
+      const redeemed = await post(r, "credits/redeem", {
+        code: receipt.code.code_value,
+      });
+      expect(redeemed.status()).toBe(200);
+      state = await redeemed.json();
+    }
+  }
 }
 async function loginUI(page: Page) {
   await page
@@ -366,11 +389,15 @@ test("Bàn phím, tab, menu 60 px, focus drawer và các màu thiết kế", asy
   ).toBeVisible();
   await page.getByRole("link", { name: "Tạo thực đơn", exact: true }).click();
   await expect(page).toHaveURL(/\/planner$/);
-  expect(
-    await page
-      .locator(".site-header")
-      .evaluate((e) => e.getBoundingClientRect().height),
-  ).toBe(60);
+  await expect(page.locator(".site-header")).toHaveCount(0);
+  await page.getByRole("button", { name: "Nam", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", {
+      name: "Bạn thuộc nhóm tuổi nào?",
+      exact: true,
+    }),
+  ).toBeFocused();
 });
 test("Planner 3 ngày / 4 bữa, đổi đúng bún bò sang cơm bò và đặt cá nhân hóa", async ({
   page,
@@ -378,32 +405,10 @@ test("Planner 3 ngày / 4 bữa, đổi đúng bún bò sang cơm bò và đặt
 }) => {
   await login(page.context().request);
   await page.goto("/planner");
-  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Hiểu mức năng lượng của bạn" }),
-  ).toBeFocused();
-  await page.getByRole("button", { name: "Quay lại", exact: true }).click();
-  await expect(page.getByLabel("Chiều cao (cm)", { exact: true })).toHaveValue(
-    "160",
+  await walkQuiz(page, { slots: profile().slots, budget: 500000 });
+  await expect(page.locator(".quiz-summary").first()).toContainText(
+    "3 ngày · 4 bữa",
   );
-  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
-  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
-  await page.getByLabel("Món Việt", { exact: true }).uncheck();
-  await page.getByLabel("Bún bò", { exact: true }).check();
-  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
-  for (const checkbox of await page.locator(".schedule input").all())
-    await checkbox.uncheck();
-  for (const slot of profile().slots)
-    await page
-      .getByLabel(
-        `${slot.meal === "LUNCH" ? "Bữa trưa" : "Bữa tối"} ${dateLabel(slot.day)}`,
-        { exact: true },
-      )
-      .check();
-  await expect(
-    page.getByText("3 ngày · 4 bữa · 1 người", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
   await page.getByRole("button", { name: /^Tạo thực đơn/ }).click();
   await expect(page).toHaveURL(/\/plan\//);
   await expect(page.locator(".plan-meal")).toHaveCount(4);
@@ -625,6 +630,7 @@ test("Confirm đồng thời chỉ tạo một đơn, báo giá đổi cần ch�
 });
 test("Ngân sách thấp và dị ứng trong sốt không tạo plan giả; tổng nhu cầu trong cùng ngày", async ({
   request,
+  browser,
 }) => {
   await login(request);
   const base = profile();
@@ -633,43 +639,69 @@ test("Ngân sách thấp và dị ứng trong sốt không tạo plan giả; t�
   const allergy = await post(request, "ai/plans", { ...base, avoid: ["Mè"] });
   expect(allergy.status()).toBe(422);
   const shortageDay = addDays(today(), 6);
-  const result = await post(request, "ai/plans", {
-    ...base,
-    likes: ["Thịt bò"],
-    slots: [
-      { day: shortageDay, meal: "LUNCH" },
-      { day: shortageDay, meal: "DINNER" },
-    ],
+  const kitchen = await browser.newContext();
+  await login(kitchen.request, true);
+  const stock = (
+    await (await post(kitchen.request, "kitchen/state")).json()
+  ).stock.find(
+    (s: { day: string; ingredient_id: string }) =>
+      s.day === shortageDay && s.ingredient_id === "beef",
+  );
+  expect(stock).toBeTruthy();
+  await post(kitchen.request, "kitchen/stock", {
+    day: shortageDay,
+    ingredientId: "beef",
+    expected: Number(stock.expected),
+    actual: Number(stock.reserved) + 250,
   });
-  expect(result.status()).toBe(200);
-  const p = await result.json();
-  const beef = p.data.meals
-    .flatMap((m: { parts: { id: string; quantity: number }[] }) => m.parts)
-    .filter((x: { id: string }) => x.id === "beef")
-    .reduce((n: number, x: { quantity: number }) => n + x.quantity, 0);
-  expect(beef).toBeLessThanOrEqual(250);
-  const options = await (
-    await post(request, `plans/${p.id}/replacement-options`, {
-      slotId:
-        p.data.meals.find(
-          (m: { recipeId: string }) =>
-            !m.recipeId.startsWith("bo-") && m.recipeId !== "bun-bo-hue",
-        )?.id || p.data.meals[0].id,
-    })
-  ).json();
-  for (const o of options.options) {
-    const selected = p.data.meals.find(
-      (m: { id: string }) => m.id === o.meal.id,
-    );
-    expect(selected).toBeTruthy();
-    const rest = p.data.meals
-      .filter((m: { id: string }) => m.id !== selected.id)
+  try {
+    const result = await post(request, "ai/plans", {
+      ...base,
+      likes: ["Thịt bò"],
+      slots: [
+        { day: shortageDay, meal: "LUNCH" },
+        { day: shortageDay, meal: "DINNER" },
+      ],
+    });
+    expect(result.status()).toBe(200);
+    const p = await result.json();
+    const beef = p.data.meals
       .flatMap((m: { parts: { id: string; quantity: number }[] }) => m.parts)
       .filter((x: { id: string }) => x.id === "beef")
       .reduce((n: number, x: { quantity: number }) => n + x.quantity, 0);
-    const added =
-      o.meal.parts.find((x: { id: string }) => x.id === "beef")?.quantity || 0;
-    expect(rest + added).toBeLessThanOrEqual(250);
+    expect(beef).toBeLessThanOrEqual(250);
+    const options = await (
+      await post(request, `plans/${p.id}/replacement-options`, {
+        slotId:
+          p.data.meals.find(
+            (m: { recipeId: string }) =>
+              !m.recipeId.startsWith("bo-") && m.recipeId !== "bun-bo-hue",
+          )?.id || p.data.meals[0].id,
+      })
+    ).json();
+    for (const o of options.options) {
+      const selected = p.data.meals.find(
+        (m: { id: string }) => m.id === o.meal.id,
+      );
+      expect(selected).toBeTruthy();
+      const rest = p.data.meals
+        .filter((m: { id: string }) => m.id !== selected.id)
+        .flatMap((m: { parts: { id: string; quantity: number }[] }) => m.parts)
+        .filter((x: { id: string }) => x.id === "beef")
+        .reduce((n: number, x: { quantity: number }) => n + x.quantity, 0);
+      const added =
+        o.meal.parts.find((x: { id: string }) => x.id === "beef")?.quantity ||
+        0;
+      expect(rest + added).toBeLessThanOrEqual(250);
+    }
+  } finally {
+    await post(kitchen.request, "kitchen/stock", {
+      day: shortageDay,
+      ingredientId: "beef",
+      expected: Number(stock.expected),
+      actual: stock.actual === null ? null : Number(stock.actual),
+    });
+    await kitchen.close();
   }
 });
 test("Ảnh QA 15 route, 4 viewport, góc vuông, font, không tràn ngang và trạng thái lỗi", async ({
@@ -747,7 +779,8 @@ test("Ảnh QA 15 route, 4 viewport, góc vuông, font, không tràn ngang và t
         ).length,
       }));
       expect(metrics.overflow, `${route} ${width}`).toBe(false);
-      expect(metrics.radii, `${route} ${width}`).toEqual([]);
+      if (route === "/planner") expect(metrics.radii.length).toBeGreaterThan(0);
+      else expect(metrics.radii, route + " " + width).toEqual([]);
       expect(metrics.font).toContain("Be Vietnam Pro");
       expect(metrics.h1).toBe(1);
       expect(metrics.broken).toBe(0);
@@ -776,9 +809,15 @@ test("Ảnh QA 15 route, 4 viewport, góc vuông, font, không tràn ngang và t
     }
   await cp.setViewportSize({ width: 390, height: 844 });
   await cp.goto("/planner");
-  await cp.getByLabel("Tuổi", { exact: true }).fill("10");
+  await cp.getByRole("button", { name: "Nam", exact: true }).click();
+  await expect(cp.locator("form[data-question]")).toHaveAttribute(
+    "data-question",
+    "ageRange",
+  );
+  await cp.getByRole("button", { name: "18–29", exact: true }).click();
+  await cp.getByLabel("Tuổi chính xác của bạn", { exact: true }).fill("10");
   await cp.getByRole("button", { name: "Tiếp tục", exact: true }).click();
-  await expect(cp.locator(".error-text")).toBeVisible();
+  await expect(cp.locator(".quiz-error")).toContainText("Nhập tuổi chính xác");
   await cp.screenshot({ path: "qa/planner-error-390.png", fullPage: true });
   await cp.goto(`/plan/${p.id}`);
   const replacement = cp.getByRole("button", { name: /Đổi món/ }).first();

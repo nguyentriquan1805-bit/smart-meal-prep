@@ -13,6 +13,12 @@ import {
 import { callAI, validSelections, planOutputSchema } from "../src/lib/ai";
 import { profileSchema } from "../src/lib/validation";
 import type { Meal, Recipe, Ingredient, Profile } from "../src/lib/types";
+import {
+  applyQuizAnswer,
+  toggleQuizValue,
+  mealEnergyShare,
+  quizPlanNotes,
+} from "../src/lib/quiz";
 const profile: Profile = {
   age: 28,
   sex: "female",
@@ -78,6 +84,87 @@ const recipe: Recipe = {
     description: "",
   },
 };
+
+test("Không có và đáp án nhiều lựa chọn loại trừ nhau", () => {
+  assert.deepEqual(toggleQuizValue(["EGG", "SOY"], "NONE"), ["NONE"]);
+  assert.deepEqual(toggleQuizValue(["NONE"], "EGG"), ["EGG"]);
+  assert.deepEqual(toggleQuizValue(["EGG"], "EGG"), []);
+});
+test("Đổi kiểu ăn vẫn giữ dị ứng và không bỏ restriction bắt buộc khi chọn không có", () => {
+  let p = applyQuizAnswer(profile, "avoid", ["EGG"]);
+  p = applyQuizAnswer(p, "diet", "DAIRY_FREE");
+  assert.deepEqual(p.avoid, ["Trứng", "Sữa"]);
+  p = applyQuizAnswer(p, "avoid", ["NONE"]);
+  assert.deepEqual(p.avoid, ["Sữa"]);
+  p = applyQuizAnswer(p, "diet", "GLUTEN_FREE");
+  assert.deepEqual(p.avoid, ["Lúa mì", "Gluten"]);
+});
+test("Câu kỹ năng, ca làm, loại món chuyển thành ràng buộc thật", () => {
+  let p = applyQuizAnswer(profile, "cookingSkill", "BEGINNER");
+  p = applyQuizAnswer(p, "cookingTime", "NO_COOK");
+  p = applyQuizAnswer(p, "workSchedule", "RETIRED");
+  p = applyQuizAnswer(p, "dishTypes", ["NOODLES", "TOFU"]);
+  assert.equal(p.cookingSkill, "BEGINNER");
+  assert.equal(p.minutes, 15);
+  assert.equal(p.workSchedule, "FLEXIBLE");
+  assert.deepEqual(p.mealStyles, ["NOODLES"]);
+  assert.deepEqual(p.likes, ["Đậu hũ", "Bún"]);
+});
+test("Số bữa phân bổ năng lượng, giấc ngủ và cảm xúc không tự giảm khẩu phần", () => {
+  const p = applyQuizAnswer(profile, "mealsPerDay", "4");
+  assert.equal(mealEnergyShare(p), 0.3);
+  const tired = applyQuizAnswer(
+    applyQuizAnswer(p, "sleep", "UNDER5"),
+    "lifeEvents",
+    ["WORK_STRESS"],
+  );
+  assert.equal(tdee(tired), tdee(p));
+  assert.equal(mealEnergyShare(tired), mealEnergyShare(p));
+  assert.ok(
+    quizPlanNotes(tired).some((n) => n.includes("không tự làm giảm khẩu phần")),
+  );
+});
+test("Paleo loại ngũ cốc và sốt có đậu, kể cả khi phân loại nguồn là thực vật", () => {
+  const known = ingredients.map((i) => ({
+    ...i,
+    dietary_class: i.id === "rice" ? "PLANT" : "MEAT",
+  })) as Ingredient[];
+  assert.equal(
+    recipeMatches(recipe, { ...profile, diet: "PALEO" }, known),
+    false,
+  );
+  const grainFree = {
+    ...recipe,
+    data: {
+      ...recipe.data,
+      parts: recipe.data.parts.filter((p) => p.ingredientId !== "rice"),
+    },
+  };
+  assert.equal(
+    recipeMatches(grainFree, { ...profile, diet: "PALEO" }, known),
+    true,
+  );
+  known[1] = { ...known[1], constituents: ["Đậu nành"] };
+  assert.equal(
+    recipeMatches(grainFree, { ...profile, diet: "PALEO" }, known),
+    false,
+  );
+});
+test("Survey có kiểm tra kích thước và giữ câu trả lời khi lưu draft", () => {
+  const p = applyQuizAnswer(profile, "cuisines", ["VIETNAMESE", "ASIAN"]);
+  assert.deepEqual(profileSchema.parse(p).survey?.answers.cuisines, [
+    "VIETNAMESE",
+    "ASIAN",
+  ]);
+  assert.equal(
+    profileSchema.safeParse({
+      ...p,
+      survey: { ...p.survey, answers: { notes: "x".repeat(1000) } },
+    }).success,
+    false,
+  );
+  assert.equal(profileSchema.safeParse({ ...p, activity: 1.9 }).success, true);
+});
 test("3 ngày / 4 bữa giữ chính xác bốn ô; chặn ngày vượt một tuần", () => {
   assert.equal(profileSchema.parse(profile).slots.length, 4);
   assert.equal(

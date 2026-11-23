@@ -1,3 +1,5 @@
+> **Cập nhật 23/11/2026:** khảo sát đã thay thành 38 màn theo Eatr. Bản production mới qua 16 E2E,16 unit, build/types/lint; 76 ảnh riêng khảo sát và 60 route/viewport. Lỗi P2 giữ form khi nạp đã được sửa và kiểm lại. Xem [báo cáo mới](qa/quiz-redesign-report.md) và [review](qa/eatr-design-review.md). Phần bên dưới là lịch sử nghiệm thu bản 22/11.
+
 # Báo cáo nghiệm thu Smart Meal-Prep
 
 Ngày: 22/11/2026, múi giờ Asia/Ho_Chi_Minh. Dữ liệu, tài khoản, tên người nhận, điện thoại và địa chỉ dùng để kiểm thử đều là demo.

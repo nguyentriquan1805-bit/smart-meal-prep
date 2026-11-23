@@ -19,17 +19,25 @@ export const profileSchema = z
       z.literal(1.375),
       z.literal(1.55),
       z.literal(1.725),
+      z.literal(1.9),
     ]),
     goal: z.enum(["healthy", "lose", "gain"]),
     servings: z.union([z.literal(1), z.literal(2)]),
     likes: z.array(z.string().max(60)).max(8),
     dislikes: z.array(z.string().max(60)).max(8),
     avoid: z.array(z.string().max(40)).max(12),
-    minutes: z.number().int().min(15).max(60),
+    minutes: z.number().int().min(15).max(120),
     budget: z.number().int().min(50000).max(3000000),
     save: z.boolean(),
     diet: z
-      .enum(["TRADITIONAL", "VEGETARIAN", "VEGAN", "PESCATARIAN"])
+      .enum([
+        "TRADITIONAL",
+        "VEGETARIAN",
+        "VEGAN",
+        "PESCATARIAN",
+        "PALEO",
+        "MEDITERRANEAN",
+      ])
       .default("TRADITIONAL"),
     cookingSkill: z
       .enum(["BEGINNER", "BASIC", "CONFIDENT"])
@@ -40,6 +48,25 @@ export const profileSchema = z
       .max(2)
       .default(["RICE", "NOODLES"]),
     targetWeight: z.number().min(35).max(200).optional(),
+    cuisines: z.array(z.string().max(40)).max(16).optional(),
+    dishTypes: z.array(z.string().max(40)).max(18).optional(),
+    survey: z
+      .object({
+        version: z.literal(1),
+        units: z.enum(["METRIC", "IMPERIAL"]),
+        answers: z
+          .record(
+            z.string().max(40),
+            z.union([
+              z.string().max(80),
+              z.number().finite().min(0).max(1000),
+              z.array(z.string().max(80)).max(18),
+            ]),
+          )
+          .refine((v) => Object.keys(v).length <= 45, "Quá nhiều câu trả lời."),
+        resumeStep: z.string().max(40).optional(),
+      })
+      .optional(),
     slots: z
       .array(z.object({ day: date, meal: z.enum(["LUNCH", "DINNER"]) }))
       .min(1)

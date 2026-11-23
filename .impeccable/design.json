@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-22T14:00:00.151Z",
+  "generatedAt": "2026-11-23T04:22:35.168Z",
   "title": "Design System: Smart Meal-Prep",
   "extensions": {
     "colorMeta": {
@@ -185,6 +185,202 @@
           "oklch(83.57% 0.0139 137.95)",
           "oklch(95.00% 0.0055 137.95)"
         ]
+      },
+      "quiz-bg": {
+        "role": "neutral",
+        "displayName": "Quiz mint",
+        "tonalRamp": [
+          "oklch(15.00% 0.0065 153.56)",
+          "oklch(26.43% 0.0119 153.56)",
+          "oklch(37.86% 0.0157 153.56)",
+          "oklch(49.29% 0.0174 153.56)",
+          "oklch(60.71% 0.0169 153.56)",
+          "oklch(72.14% 0.0142 153.56)",
+          "oklch(83.57% 0.0097 153.56)",
+          "oklch(95.00% 0.0039 153.56)"
+        ]
+      },
+      "quiz-ink": {
+        "role": "neutral",
+        "displayName": "Quiz navy",
+        "tonalRamp": [
+          "oklch(15.00% 0.0181 238.98)",
+          "oklch(26.43% 0.0329 238.98)",
+          "oklch(37.86% 0.0435 238.98)",
+          "oklch(49.29% 0.0483 238.98)",
+          "oklch(60.71% 0.0469 238.98)",
+          "oklch(72.14% 0.0394 238.98)",
+          "oklch(83.57% 0.0268 238.98)",
+          "oklch(95.00% 0.0107 238.98)"
+        ]
+      },
+      "quiz-green": {
+        "role": "primary",
+        "displayName": "Quiz green",
+        "tonalRamp": [
+          "oklch(15.00% 0.0429 148.37)",
+          "oklch(26.43% 0.0778 148.37)",
+          "oklch(37.86% 0.1030 148.37)",
+          "oklch(49.29% 0.1144 148.37)",
+          "oklch(60.71% 0.1110 148.37)",
+          "oklch(72.14% 0.0933 148.37)",
+          "oklch(83.57% 0.0635 148.37)",
+          "oklch(95.00% 0.0254 148.37)"
+        ]
+      },
+      "quiz-line": {
+        "role": "primary",
+        "displayName": "Quiz selected border",
+        "tonalRamp": [
+          "oklch(15.00% 0.0496 147.23)",
+          "oklch(26.43% 0.0900 147.23)",
+          "oklch(37.86% 0.1191 147.23)",
+          "oklch(49.29% 0.1324 147.23)",
+          "oklch(60.71% 0.1284 147.23)",
+          "oklch(72.14% 0.1080 147.23)",
+          "oklch(83.57% 0.0735 147.23)",
+          "oklch(95.00% 0.0294 147.23)"
+        ]
+      },
+      "quiz-green-hover": {
+        "role": "primary",
+        "displayName": "Quiz green hover",
+        "tonalRamp": [
+          "oklch(15.00% 0.0371 148.91)",
+          "oklch(26.43% 0.0673 148.91)",
+          "oklch(37.86% 0.0890 148.91)",
+          "oklch(49.29% 0.0989 148.91)",
+          "oklch(60.71% 0.0960 148.91)",
+          "oklch(72.14% 0.0807 148.91)",
+          "oklch(83.57% 0.0549 148.91)",
+          "oklch(95.00% 0.0220 148.91)"
+        ]
+      },
+      "quiz-selected": {
+        "role": "neutral",
+        "displayName": "Quiz selected surface",
+        "tonalRamp": [
+          "oklch(15.00% 0.0022 153.78)",
+          "oklch(26.43% 0.0039 153.78)",
+          "oklch(37.86% 0.0052 153.78)",
+          "oklch(49.29% 0.0058 153.78)",
+          "oklch(60.71% 0.0056 153.78)",
+          "oklch(72.14% 0.0047 153.78)",
+          "oklch(83.57% 0.0032 153.78)",
+          "oklch(95.00% 0.0013 153.78)"
+        ]
+      },
+      "quiz-field-line": {
+        "role": "neutral",
+        "displayName": "Quiz field border",
+        "tonalRamp": [
+          "oklch(15.00% 0.0060 154.45)",
+          "oklch(26.43% 0.0108 154.45)",
+          "oklch(37.86% 0.0144 154.45)",
+          "oklch(49.29% 0.0160 154.45)",
+          "oklch(60.71% 0.0155 154.45)",
+          "oklch(72.14% 0.0130 154.45)",
+          "oklch(83.57% 0.0089 154.45)",
+          "oklch(95.00% 0.0035 154.45)"
+        ]
+      },
+      "quiz-muted": {
+        "role": "neutral",
+        "displayName": "Quiz muted text",
+        "tonalRamp": [
+          "oklch(15.00% 0.0173 153.33)",
+          "oklch(26.43% 0.0314 153.33)",
+          "oklch(37.86% 0.0416 153.33)",
+          "oklch(49.29% 0.0462 153.33)",
+          "oklch(60.71% 0.0448 153.33)",
+          "oklch(72.14% 0.0377 153.33)",
+          "oklch(83.57% 0.0256 153.33)",
+          "oklch(95.00% 0.0103 153.33)"
+        ]
+      },
+      "quiz-focus": {
+        "role": "secondary",
+        "displayName": "Quiz focus",
+        "tonalRamp": [
+          "oklch(15.00% 0.0260 241.63)",
+          "oklch(26.43% 0.0472 241.63)",
+          "oklch(37.86% 0.0625 241.63)",
+          "oklch(49.29% 0.0694 241.63)",
+          "oklch(60.71% 0.0674 241.63)",
+          "oklch(72.14% 0.0567 241.63)",
+          "oklch(83.57% 0.0385 241.63)",
+          "oklch(95.00% 0.0154 241.63)"
+        ]
+      },
+      "quiz-progress-track": {
+        "role": "neutral",
+        "displayName": "Quiz progress track",
+        "tonalRamp": [
+          "oklch(15.00% 0.0076 154.87)",
+          "oklch(26.43% 0.0137 154.87)",
+          "oklch(37.86% 0.0181 154.87)",
+          "oklch(49.29% 0.0201 154.87)",
+          "oklch(60.71% 0.0195 154.87)",
+          "oklch(72.14% 0.0164 154.87)",
+          "oklch(83.57% 0.0112 154.87)",
+          "oklch(95.00% 0.0045 154.87)"
+        ]
+      },
+      "quiz-progress-inactive": {
+        "role": "neutral",
+        "displayName": "Quiz inactive ring",
+        "tonalRamp": [
+          "oklch(15.00% 0.0082 154.09)",
+          "oklch(26.43% 0.0149 154.09)",
+          "oklch(37.86% 0.0197 154.09)",
+          "oklch(49.29% 0.0219 154.09)",
+          "oklch(60.71% 0.0212 154.09)",
+          "oklch(72.14% 0.0179 154.09)",
+          "oklch(83.57% 0.0121 154.09)",
+          "oklch(95.00% 0.0049 154.09)"
+        ]
+      },
+      "quiz-progress-text": {
+        "role": "neutral",
+        "displayName": "Quiz inactive number",
+        "tonalRamp": [
+          "oklch(15.00% 0.0144 154.14)",
+          "oklch(26.43% 0.0261 154.14)",
+          "oklch(37.86% 0.0346 154.14)",
+          "oklch(49.29% 0.0384 154.14)",
+          "oklch(60.71% 0.0373 154.14)",
+          "oklch(72.14% 0.0314 154.14)",
+          "oklch(83.57% 0.0213 154.14)",
+          "oklch(95.00% 0.0085 154.14)"
+        ]
+      },
+      "quiz-disabled": {
+        "role": "neutral",
+        "displayName": "Quiz disabled action",
+        "tonalRamp": [
+          "oklch(15.00% 0.0172 150.20)",
+          "oklch(26.43% 0.0311 150.20)",
+          "oklch(37.86% 0.0412 150.20)",
+          "oklch(49.29% 0.0457 150.20)",
+          "oklch(60.71% 0.0444 150.20)",
+          "oklch(72.14% 0.0373 150.20)",
+          "oklch(83.57% 0.0254 150.20)",
+          "oklch(95.00% 0.0102 150.20)"
+        ]
+      },
+      "quiz-disabled-ink": {
+        "role": "neutral",
+        "displayName": "Quiz disabled text",
+        "tonalRamp": [
+          "oklch(15.00% 0.0237 151.01)",
+          "oklch(26.43% 0.0430 151.01)",
+          "oklch(37.86% 0.0569 151.01)",
+          "oklch(49.29% 0.0632 151.01)",
+          "oklch(60.71% 0.0613 151.01)",
+          "oklch(72.14% 0.0516 151.01)",
+          "oklch(83.57% 0.0351 151.01)",
+          "oklch(95.00% 0.0140 151.01)"
+        ]
       }
     },
     "typographyMeta": {
@@ -223,6 +419,26 @@
       "kitchen-headline": {
         "displayName": "H1 khu bếp",
         "purpose": "30px, weight 700; mobile 26px, line-height kế thừa."
+      },
+      "quiz-question": {
+        "displayName": "Quiz question",
+        "purpose": "/planner only: 34px/1.3, 700; 29px at <=600px."
+      },
+      "quiz-option": {
+        "displayName": "Quiz answer",
+        "purpose": "/planner only: 20px/1.4, 400; 17px at <=600px."
+      },
+      "quiz-help": {
+        "displayName": "Quiz help",
+        "purpose": "/planner only: 19px/1.55; 17px at <=600px."
+      },
+      "quiz-button": {
+        "displayName": "Quiz action",
+        "purpose": "/planner only: 20px/1.3, 600; 18px at <=600px."
+      },
+      "quiz-number": {
+        "displayName": "Quiz number",
+        "purpose": "/planner only: 24px/1.4; numeric input 23px at <=600px."
       }
     },
     "shadows": [],
@@ -230,7 +446,17 @@
       {
         "name": "scroll-behavior",
         "value": "smooth",
-        "purpose": "Cuộn tài liệu; chuyển auto với prefers-reduced-motion. Không có animation/transition trình diễn."
+        "purpose": "Store and kitchen document scrolling; auto under prefers-reduced-motion. /planner uses auto scrolling."
+      },
+      {
+        "name": "quiz-option-state",
+        "value": "background-color 120ms ease-out, border-color 120ms ease-out",
+        "purpose": "/planner answer hover and selection feedback; none under prefers-reduced-motion."
+      },
+      {
+        "name": "quiz-progress-width",
+        "value": "width 180ms ease-out",
+        "purpose": "/planner top progress strip; none under prefers-reduced-motion."
       }
     ],
     "breakpoints": [
@@ -249,6 +475,10 @@
       {
         "name": "wide-desktop-min",
         "value": "1600px"
+      },
+      {
+        "name": "quiz-wide-min",
+        "value": "900px"
       }
     ]
   },
@@ -332,26 +562,72 @@
       "description": "Thông tin theo vùng dùng role status; lỗi dùng role alert và lời hướng dẫn.",
       "html": "<div class=\"ds-notice\" role=\"status\">Kcal là ước tính theo dữ liệu công thức demo.</div>",
       "css": ".ds-notice{margin:16px 0 24px;padding:16px 20px;border:1px solid var(--line,#d4d9cc);border-radius:0;background:var(--leaf,#e8ece0);color:var(--ink,#20291d);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:14px;line-height:1.6}.ds-notice[role=\"alert\"]{border-color:var(--error,#9b3025);background:var(--surface,#fffdf8);color:var(--error,#9b3025)}"
+    },
+    {
+      "name": "Quiz continue action",
+      "kind": "button",
+      "refersTo": "quiz-next",
+      "description": "/planner only. Full-width green action, 68px minimum height; 60px on mobile. Disabled state keeps full opacity.",
+      "html": "<button class=\"ds-quiz-next\">Tiếp tục</button>",
+      "css": ".ds-quiz-next{display:inline-flex;align-items:center;justify-content:center;min-height:68px;width:100%;padding:12px 20px;border:2px solid var(--quiz-green,#337c43);border-radius:18px;background:var(--quiz-green,#337c43);color:#fff;font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:20px;font-weight:600;line-height:1.3;cursor:pointer;text-align:center}.ds-quiz-next:hover{background:#276536;border-color:#276536}.ds-quiz-next:disabled{background:#acc9b1;border-color:#acc9b1;color:#24492e;opacity:1;cursor:not-allowed}.ds-quiz-next:focus-visible{outline:3px solid var(--quiz-focus,#244f6d);outline-offset:4px}@media(max-width:600px){.ds-quiz-next{min-height:60px;font-size:18px;border-radius:17px}}"
+    },
+    {
+      "name": "Quiz answer card",
+      "kind": "card",
+      "refersTo": "quiz-option",
+      "description": "/planner only. Large white multi-choice card with selected border and inline SVG tick. Illustrated variants use authored quiz-people.png for portraits/lifestyle and a separate 4x4 quiz-body-types.png for body figures: current male/female rows 0/1, target male/female rows 2/3, selected by sex and question.",
+      "html": "<button class=\"ds-quiz-option ds-quiz-selected\" aria-pressed=\"true\"><span class=\"ds-quiz-option-label\">Ăn uống lành mạnh hơn</span><span class=\"ds-quiz-check\" aria-hidden=\"true\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" fill=\"none\" aria-hidden=\"true\"><path d=\"m4 10 4 4 8-8\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span></button>",
+      "css": ".ds-quiz-option{display:flex;align-items:center;justify-content:flex-start;gap:18px;width:100%;min-width:0;min-height:84px;padding:19px 23px;border:2px solid transparent;border-radius:20px;background:#fff;color:var(--quiz-ink,#203d50);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:20px;font-weight:400;line-height:1.4;text-align:left;cursor:pointer;transition:background-color 120ms ease-out,border-color 120ms ease-out}.ds-quiz-option-label{flex:1;min-width:0}.ds-quiz-option:hover{border-color:#a1d2a8;background:#f9fdfa}.ds-quiz-option.ds-quiz-selected{border-color:var(--quiz-line,#64b870);background:#f9fdfa}.ds-quiz-check{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:24px;height:24px;border:1px solid #c9d9ce;border-radius:5px;background:#edf5ef}.ds-quiz-selected .ds-quiz-check{background:var(--quiz-green,#337c43);border-color:var(--quiz-green,#337c43);color:#fff}.ds-quiz-option:focus-visible{outline:3px solid var(--quiz-focus,#244f6d);outline-offset:4px}@media(max-width:600px){.ds-quiz-option{min-height:76px;padding:17px 18px;gap:14px;font-size:17px;border-radius:18px}}@media(prefers-reduced-motion:reduce){.ds-quiz-option{transition:none}}"
+    },
+    {
+      "name": "Quiz number input",
+      "kind": "input",
+      "refersTo": "quiz-number-input",
+      "description": "/planner only. Visible label, rounded 68px number field and explicit unit; green focus border and navy focus ring.",
+      "html": "<div class=\"ds-quiz-number\"><label for=\"ds-quiz-weight\">Cân nặng hiện tại (kg)</label><input id=\"ds-quiz-weight\" type=\"number\" inputmode=\"decimal\" step=\"0.1\" value=\"55\"><span class=\"ds-quiz-unit\">kg</span></div>",
+      "css": ".ds-quiz-number{position:relative;margin:24px 0 8px;color:var(--quiz-ink,#203d50);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);}.ds-quiz-number label{display:block;margin-bottom:10px;font-size:16px;line-height:1.55}.ds-quiz-number input{width:100%;min-height:68px;padding:15px 56px 15px 20px;border:2px solid #d7e2da;border-radius:18px;background:#fff;color:var(--quiz-ink,#203d50);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:24px;font-weight:400;line-height:1.4;-moz-appearance:textfield}.ds-quiz-number input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.ds-quiz-number input:focus{border-color:var(--quiz-green,#337c43)}.ds-quiz-number input:focus-visible{outline:3px solid var(--quiz-focus,#244f6d);outline-offset:4px}.ds-quiz-unit{position:absolute;right:22px;top:49px;font-size:20px;line-height:1.55;color:#4f695a}@media(max-width:600px){.ds-quiz-number{margin-top:20px}.ds-quiz-number input{font-size:23px}}"
+    },
+    {
+      "name": "Quiz group progress",
+      "kind": "nav",
+      "refersTo": "quiz-progress-node",
+      "description": "/planner only. Five labeled groups after the opening question; current group has aria-current and completed groups have a check.",
+      "html": "<ol class=\"ds-quiz-progress\" aria-label=\"Tiến độ khảo sát\"><li class=\"ds-quiz-active\"><span class=\"ds-quiz-node\" aria-hidden=\"true\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" fill=\"none\" aria-hidden=\"true\"><path d=\"m4 10 4 4 8-8\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span><span class=\"ds-quiz-sr\">Về bạn, hoàn thành</span></li><li class=\"ds-quiz-active\" aria-current=\"step\"><span class=\"ds-quiz-node\" aria-hidden=\"true\">2</span><span class=\"ds-quiz-sr\">Thói quen ăn uống</span></li><li><span class=\"ds-quiz-node\" aria-hidden=\"true\">3</span><span class=\"ds-quiz-sr\">Lối sống &amp; vận động</span></li><li><span class=\"ds-quiz-node\" aria-hidden=\"true\">4</span><span class=\"ds-quiz-sr\">Sở thích của bạn</span></li><li><span class=\"ds-quiz-node\" aria-hidden=\"true\">5</span><span class=\"ds-quiz-sr\">Kế hoạch của bạn</span></li></ol>",
+      "css": ".ds-quiz-progress{display:flex;list-style:none;padding:0;margin:4px 0 30px;width:100%;font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);}.ds-quiz-progress li{position:relative;flex:1;display:flex;align-items:center;margin:0}.ds-quiz-progress li:not(:last-child):after{content:\"\";height:3px;background:#d4e2d8;flex:1}.ds-quiz-progress li.ds-quiz-active:after{background:var(--quiz-line,#64b870)}.ds-quiz-progress li:last-child{flex:0}.ds-quiz-node{display:flex;align-items:center;justify-content:center;width:25px;height:25px;border:2px solid #d0dfd4;border-radius:50%;color:#607867;font-size:12px;line-height:1.55}.ds-quiz-active .ds-quiz-node{background:var(--quiz-green,#337c43);border-color:var(--quiz-green,#337c43);color:#fff}.ds-quiz-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:600px){.ds-quiz-progress{margin-bottom:28px}}"
+    },
+    {
+      "name": "Quiz energy summary",
+      "kind": "card",
+      "refersTo": "quiz-energy",
+      "description": "/planner review only. Flat rounded estimate card, 20px padding at every viewport, with a labeled native calculation disclosure closed initially. The surrounding review has compact 10px summary rows with inline edits and closed habit/privacy disclosures. Values are an illustrative specimen, never a promised outcome.",
+      "html": "<div class=\"ds-quiz-energy\"><span>Năng lượng tham chiếu mỗi ngày</span><strong>2.000 <small>kcal</small></strong><details class=\"ds-quiz-energy-detail\"><summary>Cách tính năng lượng ước tính</summary><p>Ước tính · BMR 1.455 · TDEE 2.001</p><p>Mỗi bữa trưa/tối khoảng 700 kcal / phần (35%). Thực tế còn phụ thuộc khẩu phần được bếp duyệt.</p></details></div>",
+      "css": ".ds-quiz-energy{padding:20px;border-radius:20px;background:#f9fdfa;color:var(--quiz-ink,#203d50);font-family:var(--body,\"Be Vietnam Pro\",Arial,sans-serif);font-size:16px;line-height:1.55;text-align:center;margin:8px 0 18px}.ds-quiz-energy>strong{display:block;font-size:46px;font-weight:700;line-height:1.3;color:#2c7040;margin:12px 0}.ds-quiz-energy strong small{font-size:21px}.ds-quiz-energy p{font-size:14px;line-height:1.65;margin:8px 0 0}.ds-quiz-energy-detail{border:0;padding:4px 0 0}.ds-quiz-energy-detail summary{font-size:13px;font-weight:400;min-height:28px;color:#486450;cursor:pointer}.ds-quiz-energy-detail summary:focus-visible{outline:3px solid var(--quiz-focus,#244f6d);outline-offset:4px}@media(max-width:600px){.ds-quiz-energy>strong{font-size:40px}}"
     }
   ],
   "narrative": {
     "northStar": "Bữa nhà, nguyên liệu đã chuẩn bị.",
-    "overview": "Bữa nhà là điểm tựa: giấy kem, xanh ô-liu, chữ serif cho nội dung hướng khách và ảnh nguyên liệu có ánh sáng tự nhiên. Đây là hướng người dùng đã chỉ định trong docs/brief.txt; tài liệu ghi lại bản đã xây, không mở một hướng thị giác mới.\n\nGiao diện khách có nhịp thoáng, còn khu bếp dùng cùng màu và chữ nội dung với mật độ cao hơn. Ảnh ImageGen tạo riêng minh họa kit và thành phẩm; chú thích phải phân biệt hàng nhận được với món sau khi tự nấu (xem ASSETS.md).",
+    "overview": "Bữa nhà là điểm tựa: giấy kem, xanh ô-liu, chữ serif cho nội dung hướng khách và ảnh nguyên liệu có ánh sáng tự nhiên. Đây là hướng người dùng đã chỉ định trong docs/brief.txt; tài liệu ghi lại bản đã xây, không mở một hướng thị giác mới.\n\nGiao diện khách có nhịp thoáng, còn khu bếp dùng cùng màu và chữ nội dung với mật độ cao hơn. Ảnh ImageGen tạo riêng minh họa kit và thành phẩm; chú thích phải phân biệt hàng nhận được với món sau khi tự nấu (xem ASSETS.md).\n\nRiêng khảo sát `/planner` theo thay đổi người dùng yêu cầu ngày 23/11/2026 và 35 ảnh tham chiếu Eatr: nền mint, chữ navy, xanh lá cho thao tác, toàn bộ chữ Be Vietnam Pro và thẻ trắng bo góc. Đây là ngoại lệ trong phạm vi khảo sát; cửa hàng và bếp giữ hệ kem/ô-liu/Lora/góc vuông. Hai sprite tạo riêng tách chân dung/sinh hoạt khỏi vóc dáng hiện tại/mục tiêu, không dùng logo hoặc artwork Eatr; hướng cụ thể nằm ở `docs/quiz-direction.md`.",
     "keyCharacteristics": [
       "Giấy kem và ô-liu làm nền tảng.",
       "Headline Lora; thao tác và dữ liệu Be Vietnam Pro.",
-      "Mọi góc vuông; phân cấp bằng chữ, ảnh và đường chia.",
-      "Thực đơn theo dòng, vận hành theo bảng."
+      "Cửa hàng và bếp có góc vuông; phân cấp bằng chữ, ảnh và đường chia.",
+      "Thực đơn theo dòng, vận hành theo bảng.",
+      "Khảo sát từng câu có nền mint, thẻ trắng bo góc và một cột nội dung tập trung."
     ],
     "rules": [
       {
         "name": "Cream and Olive",
-        "body": "Giữ nền giấy kem và ô-liu làm bản sắc chính; màu lỗi và focus chỉ phục vụ trạng thái.",
+        "body": "Giữ nền giấy kem và ô-liu làm bản sắc cửa hàng và bếp; màu lỗi và focus chỉ phục vụ trạng thái.",
+        "section": "colors"
+      },
+      {
+        "name": "Quiz Scope",
+        "body": "Mint, navy, xanh lá khảo sát và thẻ bo góc chỉ áp dụng trong `/planner`; không lan các token `quiz-` sang cửa hàng hoặc bếp.",
         "section": "colors"
       },
       {
         "name": "Two Type Voices",
-        "body": "Lora dành cho headline khách; Be Vietnam Pro dành cho nội dung, điều khiển, số liệu và toàn bộ khu bếp.",
+        "body": "Lora dành cho headline khách ngoài khảo sát; Be Vietnam Pro dành cho nội dung, điều khiển, số liệu, toàn bộ khu bếp và toàn bộ khảo sát `/planner`.",
         "section": "typography"
       },
       {
@@ -364,13 +640,14 @@
       "Do giữ label luôn hiện, đơn vị rõ và thông báo lỗi cạnh trường.",
       "Do dùng ảnh đúng món, alt tiếng Việt và chú thích ảnh minh họa.",
       "Do giữ tổng kết sau nội dung khi bố cục chuyển một cột.",
-      "Do kiểm tra bàn phím, tiếng Việt, góc vuông và tràn trang ở bốn viewport QA."
+      "Do kiểm tra bàn phím, tiếng Việt, hình dạng đúng phạm vi và tràn trang ở bốn viewport QA.",
+      "Do giữ mỗi màn khảo sát tập trung vào một câu, cho bỏ qua câu nhạy cảm và cho chỉnh lại trước khi tạo thực đơn."
     ],
     "donts": [
-      "Don't thêm font thứ ba, gradient, shadow, pill hoặc carousel.",
+      "Don't thêm font thứ ba, gradient, shadow hoặc carousel; pill và góc bo chỉ dùng theo ngoại lệ khảo sát đã ghi.",
       "Don't biến thực đơn hay bảng vận hành thành lưới thẻ trang trí.",
-      "Don't dùng màu làm dấu hiệu trạng thái duy nhất hoặc bỏ nhãn mô phỏng."
+      "Don't dùng màu làm dấu hiệu trạng thái duy nhất hoặc bỏ nhãn mô phỏng.",
+      "Don't mở rộng palette hoặc góc bo của khảo sát sang cửa hàng/bếp, sao chép artwork Eatr hoặc hứa ngày đạt cân nặng."
     ]
   }
 }
-

@@ -6,7 +6,7 @@ Website B2C tiếng Việt bán bộ nguyên liệu sơ chế để khách tự 
 
 ## Tiếp tục bằng Antigravity
 
-Clone repo, mở thư mục `smart-meal-prep` trong Antigravity rồi dán nội dung [ANTIGRAVITY_HANDOFF.txt](ANTIGRAVITY_HANDOFF.txt) vào agent. Prompt ghi trạng thái đã kiểm chứng và các việc còn lại, gồm lỗi P2 giữ khảo sát khi sang nạp lượt, AI/thanh toán thật và bổ sung món. Máy mới cần Node.js 20.9+; chạy hai lệnh dưới đây để tạo database demo mới. Dữ liệu local, tài khoản đăng nhập GitHub và khóa API không nằm trong repo.
+Clone repo, mở thư mục `smart-meal-prep` trong Antigravity rồi dán nội dung [ANTIGRAVITY_HANDOFF.txt](ANTIGRAVITY_HANDOFF.txt) vào agent. Prompt ghi trạng thái đã kiểm chứng và các việc còn lại, gồm kiểm chứng AI/thanh toán thật và bổ sung món; lỗi giữ khảo sát khi nạp đã được sửa và giữ lại. Máy mới cần Node.js 20.9+; chạy hai lệnh dưới đây để tạo database demo mới. Dữ liệu local, tài khoản đăng nhập GitHub và khóa API không nằm trong repo.
 
 ## Chạy nhanh
 
@@ -62,7 +62,7 @@ Các tài khoản và địa chỉ trong QA là dữ liệu giả lập. Form au
 ## Luồng đã triển khai
 
 - Gói chuẩn: trang chủ → danh sách → chi tiết → 1/2 phần và lịch → checkout chung → đăng nhập quay lại đúng draft → đơn và hướng dẫn nấu. Không đi qua hồ sơ.
-- Cá nhân hóa: planner 5 bước giữ form khi quay lại → chọn đúng các ô lịch → gợi ý → drawer xem/đổi đúng bữa → tính lại tiền kit và nguyên liệu dùng chung → checkout → đơn và phiếu bếp.
+- Cá nhân hóa: khảo sát 38 màn từng câu giữ câu trả lời khi quay lại → chọn đúng các ô lịch → gợi ý → drawer xem/đổi đúng bữa → tính lại tiền kit và nguyên liệu dùng chung → checkout → đơn và phiếu bếp.
 - Kho: dự kiến, thực tế, đã dành, khả dụng tách riêng. Thực tế có giá trị thì được ưu tiên; thiếu so với lượng đã dành có cảnh báo ở bếp. Lượng được kiểm tra theo ngày giao, cộng mọi bữa và cả hai luồng.
 - Bếp: thêm nguyên liệu, khai báo nguồn/allergen/thành phần sốt/cỡ gói, nhập kho từng ngày, tạo/lưu nháp/duyệt/mở bán công thức, soạn gói, AI gợi ý nháp, xem đơn, tổng nguyên liệu, checklist cân chia, in phiếu và chuyển lần lượt đến Đã giao (mô phỏng).
 - Order commit: khóa draft, công thức/gói, ca và tồn trong giao dịch; so lại giá/phiên bản; unique `draft_id` chống tạo trùng; dành nguyên liệu và tạo lượt giao cùng giao dịch. Khách phải chấp nhận báo giá thay đổi. Hai draft tranh lượng cuối cùng chỉ một đơn được xác nhận.
@@ -71,7 +71,7 @@ Các tài khoản và địa chỉ trong QA là dữ liệu giả lập. Form au
 
 ## Khảo sát tuần và lượt cá nhân hóa
 
-Planner gồm **Hồ sơ → Năng lượng → Mục tiêu/khẩu vị → Lịch tuần → Xác nhận**. Mặc định 7 ngày, 14 bữa trưa/tối; có thể chọn 1–7 ngày trong cùng cửa sổ tuần và chỉ giữ những ô cần nấu. Chưa có bữa sáng/snack. Cân nặng mục tiêu là tùy chọn để gợi ý hướng tăng/giảm/duy trì; không dự đoán ngày đạt cân nặng.
+Planner là **38 màn từng câu theo bộ ảnh Eatr**, chia 5 nhóm: Về bạn → Thói quen ăn uống → Lối sống/vận động → Sở thích → Kế hoạch. Có thẻ minh họa người, chọn nhiều đáp án, thang 1–5, đổi đơn vị cm/kg ↔ ft/lb, bỏ qua câu tùy chọn và chỉnh riêng câu từ tổng kết. Câu trả lời/bước đang điền giữ theo tab, draft server giữ khi đăng nhập hoặc đi nạp. Riêng /planner dùng xanh nhạt/navy/thẻ bo tròn theo yêu cầu mới; phần cửa hàng/bếp giữ thiết kế cũ. Mặc định 7 ngày, 14 bữa trưa/tối; có thể chọn 1–7 ngày trong cùng cửa sổ tuần và chỉ giữ những ô cần nấu. Chưa có bữa sáng/snack. Cân nặng mục tiêu là tùy chọn để gợi ý hướng tăng/giảm/duy trì; không dự đoán ngày đạt cân nặng.
 
 Kiểu ăn truyền thống/chay/thuần chay/ăn cá được kiểm theo từng nguyên liệu và nước dùng; nguyên liệu chưa rõ nguồn bị loại ở các kiểu ăn hạn chế. Dị ứng/thành phần cần tránh là điều kiện bắt buộc. Kỹ năng và số phút lọc độ khó/thời gian; cơm/bún và lịch ca đêm ảnh hưởng xếp hạng. AI chỉ được chọn trong tập công thức bếp đã duyệt, còn mở bán và đủ tồn chung. Bộ mẫu có ít món chay nên một tuần có thể lặp món; điều kiện không đáp ứng trả lỗi, không tự bỏ bộ lọc. Xem [đối chiếu câu hỏi Eatr](docs/benchmark-credits.md).
 
@@ -127,7 +127,7 @@ Endpoint chính: `POST /api/ai/plans`, `POST /api/ai/kitchen/recipe-ideas`, `POS
 
 ## Dinh dưỡng và dữ liệu demo
 
-Mifflin–St Jeor: `10 × kg + 6.25 × cm − 5 × tuổi + (5 nam / −161 nữ)`, nhân hệ số vận động. TDEE gốc được tách khỏi mục tiêu: giảm cân dùng 90%, duy trì 100%, tăng cân 110%; mỗi bữa trưa/tối phân bổ 35% năng lượng mục tiêu. Đây là quy tắc demo cố định và TDEE là **ước tính**, không phải gói trị liệu. Một hồ sơ đại diện cho plan 2 người.
+Mifflin–St Jeor: `10 × kg + 6.25 × cm − 5 × tuổi + (5 nam / −161 nữ)`, nhân hệ số vận động. TDEE gốc được tách khỏi mục tiêu: giảm cân dùng 90%, duy trì 100%, tăng cân 110%; mỗi bữa trưa/tối phân bổ theo số bữa thường ngày đã trả lời: 2/3/4/5 bữa tương ứng 50/35/30/25% năng lượng mục tiêu (mặc định 35%). Đây là quy tắc demo cố định và TDEE là **ước tính**, không phải gói trị liệu. Một hồ sơ đại diện cho plan 2 người.
 
 Backend chỉ điều chỉnh gạo trong min/max đã duyệt; mọi thành phần khác và cỡ gói gia vị giữ theo công thức. Làm tròn theo bước cân trước khi tính kcal. Kcal của kit 2 phần được ghi mỗi phần, khối lượng ghi cả kit. Đơn vị gói phải khai báo g/ml mỗi gói và bước chia 1; kcal dùng khối lượng/thể tích khai báo. Sốt A có đậu nành/lúa mì, gia vị B có mè; bộ lọc dùng cả thành phần bên trong, loại dữ liệu UNKNOWN.
 
@@ -170,7 +170,7 @@ Scan nguồn đã chạy; detector URL trong môi trường này gặp lỗi k�
 | ------------------- | -------------------------------------------------------------------------------- |
 | 1. Nền tảng         | Route/layout/token/font/auth, migration/seed, hero responsive                    |
 | 2. Bếp/kho/gói      | CRUD nguyên liệu/công thức/gói, trạng thái duyệt, kho ngày, gói/lịch phía khách  |
-| 3. Planner/AI       | Form 5 bước, tuần 7 ngày, BMR/TDEE, bộ lọc kiểu ăn, lượt/mã; AI thật chờ key/model   |
+| 3. Planner/AI       | Khảo sát 38 màn, tuần 7 ngày, BMR/TDEE, bộ lọc kiểu ăn, lượt/mã; AI thật chờ key/model   |
 | 4. Đổi món/checkout | Drawer, tổng tồn, định lượng, báo giá mới, giao dịch và idempotency              |
 | 5. Vận hành         | Đơn hai nguồn, snapshot, gram theo ca/kit, hướng dẫn và trạng thái qua hai phiên |
 | 6. QA/bàn giao      | Build/lint/typecheck/unit/E2E, ảnh responsive và báo cáo bằng chứng              |
@@ -184,3 +184,9 @@ Ngoài phạm vi: gia hạn tự động, cổng thanh toán/giao vận thật, 
 - [PGlite Socket](https://pglite.dev/docs/pglite-socket).
 - [Impeccable](https://github.com/pbakaus/impeccable), [tài liệu](https://impeccable.style/docs/).
 - [Playwright](https://playwright.dev/docs/intro).
+
+## Bản khảo sát Eatr ngày 23/11/2026
+
+Đã kéo và giữ commit Antigravity 7563039 trước khi thay UI. Các câu tự nhận xét có thể bỏ qua, không dùng để suy đoán bệnh lý, body fat hoặc hứa thời gian giảm cân. Paleo loại ngũ cốc/đậu/sữa, gồm thành phần sốt; Địa Trung Hải ưu tiên cá/thực vật/gà theo tập món hiện có. Kiểu không sữa/gluten thêm hạn chế bắt buộc, chọn “Không có” ở dị ứng không xóa hạn chế của kiểu ăn. Kho ít món có thể không đáp ứng Paleo; báo lỗi giữ lượt, không tự bỏ bộ lọc.
+
+Xem [hướng khảo sát](docs/quiz-direction.md), [bằng chứng bản mới](qa/quiz-redesign-report.md) và các ảnh từng màn tại qa/eatr/. Cấu hình Gemini/OpenAI hiện có được giữ; kiểm thử UI chạy với key/model tạm tắt trong tiến trình QA, không thay .env.local và không phát sinh API thật. Không nhận kết quả mock là bằng chứng provider thật.

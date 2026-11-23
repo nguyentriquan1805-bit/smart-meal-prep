@@ -95,6 +95,7 @@ export type DraftData = {
   profile?: Profile;
   preferences?: PlanPreferences;
   target?: number;
+  planNotes?: string[];
 };
 export type Profile = {
   age: number;
@@ -110,11 +111,25 @@ export type Profile = {
   minutes: number;
   budget: number;
   save: boolean;
-  diet?: "TRADITIONAL" | "VEGETARIAN" | "VEGAN" | "PESCATARIAN";
+  diet?:
+    | "TRADITIONAL"
+    | "VEGETARIAN"
+    | "VEGAN"
+    | "PESCATARIAN"
+    | "PALEO"
+    | "MEDITERRANEAN";
   cookingSkill?: "BEGINNER" | "BASIC" | "CONFIDENT";
   workSchedule?: "DAY" | "NIGHT" | "FLEXIBLE";
   mealStyles?: ("RICE" | "NOODLES")[];
   targetWeight?: number;
+  cuisines?: string[];
+  dishTypes?: string[];
+  survey?: {
+    version: 1;
+    units: "METRIC" | "IMPERIAL";
+    answers: Record<string, string | number | string[]>;
+    resumeStep?: string;
+  };
   slots: { day: string; meal: "LUNCH" | "DINNER" }[];
 };
 export type Session = {
@@ -133,6 +148,8 @@ export type PlanPreferences = Pick<
   | "cookingSkill"
   | "workSchedule"
   | "mealStyles"
+  | "cuisines"
+  | "dishTypes"
 >;
 export type Wallet = {
   free_plan_used: boolean;

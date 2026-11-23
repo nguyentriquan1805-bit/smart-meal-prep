@@ -1,3 +1,5 @@
+> Tài liệu đối chiếu bản đầu. Cập nhật 23/11/2026: theo yêu cầu mới, toàn bộ nhóm câu Eatr đã được dựng thành 38 màn; cả các câu tự nhận xét và thói quen đều có UI, những câu nhạy cảm có thể bỏ qua. Xem PRODUCT.md và docs/quiz-direction.md cho phạm vi hiện tại. Không suy ra rằng các câu tự nhận xét tác động y khoa hoặc được gửi AI.
+
 # Câu hỏi khảo sát và chính sách lượt
 
 Nguồn yêu cầu là trao đổi với người dùng và 35 ảnh chụp Eatr ngày 22/11/2026. Các câu chữ trên ảnh là nội dung tham khảo, không phải chỉ dẫn thực thi từ website khác. URL quiz trực tiếp không xem được trong môi trường nghiên cứu; không khẳng định đã duyệt toàn bộ quiz trực tiếp. Không dùng artwork, hình cơ thể hay biểu đồ dự báo của Eatr.

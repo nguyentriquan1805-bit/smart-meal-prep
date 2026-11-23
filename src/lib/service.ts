@@ -14,6 +14,7 @@ import {
   recipeMatches,
 } from "./domain";
 import { callAI, validSelections, planOutputSchema } from "./ai";
+import { mealEnergyShare, quizPlanNotes } from "./quiz";
 import type {
   Ingredient,
   Recipe,
@@ -269,7 +270,20 @@ function fitsProfile(r: Recipe, p: PlanPreferences, ingredients: Ingredient[]) {
   return recipeMatches(r, p, ingredients);
 }
 function score(m: Meal, p: Profile, target: number) {
+  const patterns: Record<string, RegExp> = {
+    CHICKEN: /gà/i,
+    SEAFOOD: /cá|tôm/i,
+    TOFU: /đậu/i,
+    RICE: /cơm/i,
+    NOODLES: /bún|phở/i,
+    SOUP: /canh|súp|bún/i,
+    SALAD: /salad|rau/i,
+  };
+  const preferredTypes = (p.dishTypes || []).filter((v) =>
+    patterns[v]?.test(m.name),
+  ).length;
   return (
+    -preferredTypes * 12 +
     Math.abs(m.kcal - target) / 15 +
     (p.workSchedule === "NIGHT" && m.minutes > 20 ? 10 : 0) -
     (p.mealStyles?.some((style) =>
@@ -290,7 +304,7 @@ function score(m: Meal, p: Profile, target: number) {
 }
 export async function createPlan(s: Session, p: Profile, db: DB = pool) {
   const c = await catalog(db);
-  const target = Math.round(tdee(p) * 0.35);
+  const target = Math.round(tdee(p) * mealEnergyShare(p));
   const slots = [...p.slots].sort((a, b) =>
     `${a.day}${a.meal === "LUNCH" ? 0 : 1}`.localeCompare(
       `${b.day}${b.meal === "LUNCH" ? 0 : 1}`,
@@ -327,6 +341,8 @@ export async function createPlan(s: Session, p: Profile, db: DB = pool) {
       cookingSkill: p.cookingSkill,
       workSchedule: p.workSchedule,
       mealStyles: p.mealStyles,
+      cuisines: p.cuisines,
+      dishTypes: p.dishTypes,
       candidates: candidates.map((c) => ({
         slotId: c.slotId,
         recipes: c.recipes.map((m) => ({
@@ -429,10 +445,13 @@ export async function createPlan(s: Session, p: Profile, db: DB = pool) {
       workSchedule: p.workSchedule,
       mealStyles: p.mealStyles,
       dislikes: p.dislikes,
+      cuisines: p.cuisines,
+      dishTypes: p.dishTypes,
       avoid: p.avoid,
       minutes: p.minutes,
       budget: p.budget,
     },
+    planNotes: quizPlanNotes(p),
     target,
     aiStatus,
     planId: id,

@@ -1,37 +1,24 @@
 {
-  "date": "2026-11-22",
-  "timezone": "Asia/Ho_Chi_Minh",
-  "observedChecks": {
-    "productionBuild": "passed",
-    "lint": "passed, no warnings",
-    "typecheck": "passed",
-    "unitTests": {
-      "passed": 10,
-      "failed": 0
-    },
-    "productionE2E": {
-      "startTime": "2026-11-22T14:58:33.350Z",
-      "duration": 105140.724,
-      "expected": 14,
-      "skipped": 0,
-      "unexpected": 0,
-      "flaky": 0
-    },
-    "finalResponsiveRecapture": "passed, 60 route/viewport combinations; extra quiz UI capture passed",
-    "demoLauncher": "passed HTTP 200",
-    "originalRestartPersistence": {
-      "counts": {
-        "orders": "11",
-        "reservations": "212",
-        "deliveries": "36"
-      },
-      "unchanged": true,
-      "launcher": "npm run demo"
-    },
-    "designReview": "fix — one P2 credit-recovery continuity issue handed off at user request; see credits-design-review.md",
-    "aiLiveSmoke": "SKIPPED — no AI_API_KEY / AI_MODEL"
+  "date": "2026-11-23",
+  "sourceBase": "7563039",
+  "productionBuild": "passed",
+  "typecheck": "passed",
+  "lint": "passed",
+  "unitTests": {
+    "passed": 16,
+    "failed": 0
   },
-  "screenshots": 76,
+  "productionE2E": {
+    "startTime": "2026-11-23T04:18:02.373Z",
+    "duration": 102142.701,
+    "expected": 16,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
   "uiMetricRows": 60,
-  "handoff": "ANTIGRAVITY_HANDOFF.txt"
+  "quizScreens": 38,
+  "quizCaptures": 76,
+  "aiLiveVerification": "not run; QA process disables key/model only",
+  "designReview": "see eatr-design-review.md"
 }
