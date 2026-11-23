@@ -64,6 +64,25 @@ export default async function Page({
   } else if (parts[0] === "credits") {
     if (!s?.user) redirect("/auth?next=%2Fcredits");
     if (s.user.role !== "CUSTOMER") notFound();
+    const returnParam =
+      typeof query.returnTo === "string" ? query.returnTo : undefined;
+    const inputParam =
+      typeof query.input === "string" ? query.input : undefined;
+    const target =
+      returnParam || (inputParam ? `/planner?input=${inputParam}` : undefined);
+    if (target && target.startsWith("/planner")) {
+      const match = target.match(/[?&]input=([a-zA-Z0-9-]+)/);
+      if (match) {
+        try {
+          await getOwned("planner_inputs", match[1], s);
+          data.returnTo = target;
+        } catch {
+          // draft không tồn tại, hết hạn hoặc không thuộc user này
+        }
+      } else {
+        data.returnTo = target;
+      }
+    }
   } else if (parts[0] === "plan" || parts[0] === "checkout") {
     if (!s) notFound();
     try {

@@ -377,3 +377,130 @@ test("Khách điền quiz rồi đăng ký giữ hồ sơ, tạo 14 bữa/7 ngà
     "1 lượt tạo tuần · 2 lượt đổi món",
   );
 });
+test("Khách hết lượt tạo tuần, điền khác mặc định sang nạp, mua và nạp mã, trở về đúng khảo sát và tạo thành công trừ một lượt", async ({
+  page,
+}) => {
+  const email = `qa-resume-${randomUUID()}@example.test`;
+  await page.goto("/auth");
+  await page.getByRole("tab", { name: "Tạo tài khoản" }).click();
+  await page.getByLabel("Họ tên", { exact: true }).fill("Khách kiểm tra draft");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("Mealprep123!");
+  await page
+    .getByRole("button", { name: "Tạo tài khoản", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/orders/);
+
+  // Dùng lần free đầu tiên qua API để hết lượt free
+  const freeRes = await post(page.request, "ai/plans", {
+    ...profile(),
+    requestId: randomUUID(),
+  });
+  expect(freeRes.status()).toBe(200);
+
+  const stateBefore = await (
+    await post(page.request, "credits/state")
+  ).json();
+  expect(stateBefore.balance.free_plan_used).toBe(true);
+  expect(stateBefore.balance.plan_credits).toBe(0);
+
+  // Mở planner khi đã hết lượt tạo tuần
+  await page.goto("/planner");
+  await expect(page.locator(".credit-strip")).toContainText(
+    "0 lượt tạo tuần",
+  );
+
+  // Điền khảo sát khác mặc định
+  await page.getByLabel("Tuổi", { exact: true }).fill("32");
+  await page.getByLabel("Chiều cao (cm)", { exact: true }).fill("175");
+  await page.getByLabel("Cân nặng (kg)", { exact: true }).fill("68");
+  await page
+    .getByLabel("Cân nặng mục tiêu (kg, không bắt buộc)", { exact: true })
+    .fill("65");
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+
+  // Bước năng lượng
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+
+  // Bước khẩu vị: chọn kiểu ăn cá và tăng ngân sách
+  await page.getByLabel("Kiểu ăn", { exact: true }).selectOption("PESCATARIAN");
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+
+  // Bước lịch tuần
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+
+  // Bước 4: Xác nhận
+  await expect(
+    page.getByRole("heading", { name: "Kiểm tra thực đơn trước khi tạo" }),
+  ).toBeVisible();
+  await expect(page.getByText("Bạn đã hết lượt tạo tuần.")).toBeVisible();
+  const createBtn = page.getByRole("button", {
+    name: "Tạo thực đơn · 1 lượt",
+    exact: true,
+  });
+  await expect(createBtn).toBeDisabled();
+
+  // Bấm chuyển sang nạp lượt
+  await page
+    .getByRole("button", { name: "Mua gói lượt hoặc nạp mã", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/credits\?returnTo=/);
+
+  // Trên trang credits: mua và nạp mã
+  await page
+    .locator(".credit-product")
+    .filter({ hasText: "Thêm một tuần" })
+    .getByRole("button", { name: "Chọn gói lượt" })
+    .click();
+  await page.getByRole("button", { name: "Xác nhận mua mô phỏng" }).click();
+  await expect(page.locator(".code-card")).toHaveCount(1);
+  await page
+    .locator(".code-card")
+    .getByRole("button", { name: "Nạp mã này" })
+    .click();
+  await expect(page.locator(".credit-strip")).toContainText("1 lượt tạo tuần");
+
+  // Bấm tiếp tục tạo thực đơn từ nút summary
+  await page
+    .locator(".summary")
+    .getByRole("link", { name: "Tiếp tục tạo thực đơn", exact: true })
+    .click();
+
+  // Quay lại đúng planner với draft ID
+  await expect(page).toHaveURL(/\/planner\?input=/);
+  await expect(
+    page.getByRole("heading", { name: "Kiểm tra thực đơn trước khi tạo" }),
+  ).toBeVisible();
+
+  // Kiểm tra câu trả lời tùy chỉnh vẫn được giữ
+  await expect(page.getByText("Ăn cá, không thịt")).toBeVisible();
+  await expect(page.getByText("65 kg")).toBeVisible();
+
+  // Lùi về bước 0 kiểm tra các số đo đã điền
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  await expect(page.getByLabel("Chiều cao (cm)", { exact: true })).toHaveValue(
+    "175",
+  );
+  await expect(page.getByLabel("Cân nặng (kg)", { exact: true })).toHaveValue(
+    "68",
+  );
+
+  // Tiến lại bước 4
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  }
+
+  // Nút tạo thực đơn bây giờ đã khả dụng
+  await expect(createBtn).toBeEnabled();
+  await createBtn.click();
+  await expect(page).toHaveURL(/\/plan\//);
+
+  // Kiểm tra đã trừ đúng 1 plan credit
+  const stateAfter = await (
+    await post(page.request, "credits/state")
+  ).json();
+  expect(stateAfter.balance.plan_credits).toBe(0);
+});

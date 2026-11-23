@@ -35,4 +35,5 @@ export type ViewData = {
   credits?: CreditOverview;
   resumePlanner?: boolean;
   aiConfigured?: boolean;
+  returnTo?: string;
 };

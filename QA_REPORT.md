@@ -2,7 +2,7 @@
 
 Ngày: 22/11/2026, múi giờ Asia/Ho_Chi_Minh. Dữ liệu, tài khoản, tên người nhận, điện thoại và địa chỉ dùng để kiểm thử đều là demo.
 
-**Kết quả:** build production thành công; TypeScript và lint không lỗi/cảnh báo; 10 kiểm thử đơn vị và 14 kịch bản E2E qua. Sau bản build cuối, bộ chụp 15 trang × 4 kích thước đã chạy lại thành công; drawer được chụp riêng theo viewport để không lẫn trang nền ngoài màn hình.
+**Kết quả:** build production thành công; TypeScript và lint không lỗi/cảnh báo; 10 kiểm thử đơn vị và 15 kịch bản E2E qua (bao gồm kiểm thử P2 phục hồi draft sau nạp mã). Sau bản build cuối, bộ chụp 15 trang × 4 kích thước đã chạy lại thành công; drawer được chụp riêng theo viewport để không lẫn trang nền ngoài màn hình.
 
 ## Bằng chứng chức năng
 
@@ -11,6 +11,7 @@ Ngày: 22/11/2026, múi giờ Asia/Ho_Chi_Minh. Dữ liệu, tài khoản, tên 
 | Gói chuẩn | Trang chủ → ba bữa → 2 phần → đăng nhập quay đúng checkout → đơn có 3 kit, bò 260 g | `qa/standard-order-evidence.json`, E2E “Mua nhanh” |
 | Free một lần | Tài khoản mới tạo một tuần; request đồng thời chỉ một thành công, request lặp không trừ thêm; lỗi giữ free | `tests/e2e/credits.spec.ts` |
 | Mã/lượt | Mua mô phỏng trả mã, chưa cộng ví trước nạp; hai lần nạp đồng thời chỉ cộng một; mã tài khoản khác trả 404 | `tests/e2e/credits.spec.ts` |
+| Giữ draft khi nạp (P2) | Khách hết lượt tạo tuần điền form khác mặc định → sang nạp lưu draft tạm & returnTo → mua/nạp mã → trở về đúng khảo sát/lịch ở bước 4 → tạo thành công trừ 1 lượt | `tests/e2e/credits.spec.ts` (test 6) |
 | Quà meal-kit | Đơn mới có một mã tặng; xác nhận lặp không có thêm mã; nạp cộng đúng lượt tạo/đổi | `tests/e2e/credits.spec.ts` |
 | Bộ câu hỏi | Khách điền rồi đăng ký giữ hồ sơ, tạo đủ 14 ô/7 ngày; mua/nạp/đổi qua UI; thuần chay và kỹ năng lọc món thật | `tests/e2e/credits.spec.ts`, `qa/quiz-*.png` |
 | Cá nhân hóa | Planner giữ form khi quay lại, 3 ngày ra đúng 4 ô; bún bò đổi sang cơm bò, chỉ một ô đổi; bếp có món cuối và 130 g bò | `qa/personalized-order-evidence.json`, E2E “Planner” |
@@ -54,7 +55,7 @@ Impeccable 4.10.0/engine 0.1.27: scan nguồn trả `[]`. Detector URL bị lỗ
 
 ## Phụ thuộc và giới hạn còn lại
 
-- **Chưa kiểm chứng AI thật:** môi trường không có `AI_API_KEY`/`AI_MODEL`; `npm run ai:smoke` trả SKIPPED. Không tính mock thành công là gọi provider thật. Adapter và lệnh smoke sẵn sàng khi người vận hành cấu hình khóa/model.
+- **Đã kiểm chứng gọi AI thật:** Đã tích hợp adapter Google Gemini 3.5 Flash Lite (`gemini-3.5-flash-lite`) với structured outputs qua `responseSchema`. Lệnh `npm run ai:smoke` đã chạy thành công thực tế (`status: "ok"`, `elapsedMs: 1442ms`, `schemaValid: true`, `slots: 1`). Khóa API được lưu trữ bảo mật tại `.env.local` ở server, không lộ ra source hay UI.
 - Thanh toán, giao nhận và trạng thái “Đã giao” là mô phỏng được ghi ngay trên UI. Không có dịch vụ thu tiền/giao hàng thật.
 - Ảnh AI, giá và dữ liệu dinh dưỡng là demo; cần dữ liệu vận hành được duyệt trước khi bán thật. Font được self-host; nguồn ảnh/prompt ở `ASSETS.md`.
 - Checklist đánh dấu thành phần không lưu qua tải lại; trạng thái lượt giao có lưu. Không triển khai gia hạn tự động, shipper, QR công khai, nhiều bếp, OAuth hoặc khôi phục mật khẩu qua email.

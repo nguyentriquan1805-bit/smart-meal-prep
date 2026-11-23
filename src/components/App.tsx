@@ -168,7 +168,7 @@ export default function App({
               codes={data.credits?.codes}
             />
           ) : route === "/credits" ? (
-            <Credits initial={data.credits!} />
+            <Credits initial={data.credits!} returnTo={data.returnTo} />
           ) : (
             <Auth next={next} />
           )}

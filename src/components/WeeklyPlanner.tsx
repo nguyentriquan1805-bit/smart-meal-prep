@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Profile, Session, Wallet } from "@/lib/types";
 import {
@@ -147,6 +146,18 @@ export default function WeeklyPlanner({
       setBusy(false);
     }
   }
+  async function goToCredits() {
+    setBusy(true);
+    setError("");
+    try {
+      const draft = await api("planner/profile-draft", p);
+      const returnTo = `/planner?input=${draft.id}`;
+      location.href = `/credits?returnTo=${encodeURIComponent(returnTo)}`;
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
   return (
     <div className="container planner-page page">
       <div className="page-intro">
@@ -156,7 +167,7 @@ export default function WeeklyPlanner({
           thực đơn đầu tiên miễn phí cho tối đa 7 ngày.
         </p>
       </div>
-      <CreditStrip balance={balance} />
+      <CreditStrip balance={balance} onNavigateToCredits={goToCredits} />
       <div className="planner-layout">
         <div>
           <ol
@@ -725,8 +736,15 @@ export default function WeeklyPlanner({
                 {!hasQuota && (
                   <Notice error>
                     Bạn đã hết lượt tạo tuần.{" "}
-                    <Link href="/credits">Mua gói lượt hoặc nạp mã</Link> rồi
-                    quay lại tạo.
+                    <button
+                      type="button"
+                      className="inline-link"
+                      disabled={busy}
+                      onClick={goToCredits}
+                    >
+                      Mua gói lượt hoặc nạp mã
+                    </button>{" "}
+                    rồi quay lại tạo.
                   </Notice>
                 )}
               </>

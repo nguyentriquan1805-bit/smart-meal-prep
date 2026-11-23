@@ -3,7 +3,8 @@
     "argv": [
       "C:\\Program Files\\nodejs\\node.exe",
       "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\node_modules\\@playwright\\test\\cli.js",
-      "test"
+      "test",
+      "tests/e2e/flows.spec.ts"
     ],
     "configFile": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\playwright.config.ts",
     "rootDir": "C:/Users/DELL/Documents/Codex/2026-11-22/files-pasted-by-the-user-prompt/outputs/smart-meal-prep/tests/e2e",
@@ -107,184 +108,6 @@
   },
   "suites": [
     {
-      "title": "credits.spec.ts",
-      "file": "credits.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "Mỗi tài khoản chỉ một tuần miễn phí, lỗi không mất lượt, hai yêu cầu tranh free chỉ một thành công",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 90000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "",
-              "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2183,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-22T14:58:34.665Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "4b8be3bb3b93a27e0f0c-a7b95f5050c7c59a92c6",
-          "file": "credits.spec.ts",
-          "line": 33,
-          "column": 1
-        },
-        {
-          "title": "Mua mã và nạp không trùng, mã gắn tài khoản, tạo lại/đổi món trừ đúng loại lượt",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 90000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "",
-              "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 1721,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-22T14:58:36.875Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "4b8be3bb3b93a27e0f0c-2be763da535b5ec26710",
-          "file": "credits.spec.ts",
-          "line": 102,
-          "column": 1
-        },
-        {
-          "title": "Đơn meal kit nhận đúng một mã tặng, nạp được cả lượt tuần và đổi món",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 90000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "",
-              "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 398,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-22T14:58:38.676Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "4b8be3bb3b93a27e0f0c-2d60b3fb03af126d468e",
-          "file": "credits.spec.ts",
-          "line": 188,
-          "column": 1
-        },
-        {
-          "title": "Quiz áp dụng thuần chay và kỹ năng vào danh sách món, điều kiện không có món không mất free",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 90000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "",
-              "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 181,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-22T14:58:39.079Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "4b8be3bb3b93a27e0f0c-cce47dd5f30725a18315",
-          "file": "credits.spec.ts",
-          "line": 226,
-          "column": 1
-        },
-        {
-          "title": "Khách điền quiz rồi đăng ký giữ hồ sơ, tạo 14 bữa/7 ngày, mua và nạp mã trên UI",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 120000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "",
-              "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 8980,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-22T14:58:39.267Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "4b8be3bb3b93a27e0f0c-313ee98cf28b052fe521",
-          "file": "credits.spec.ts",
-          "line": 266,
-          "column": 1
-        }
-      ]
-    },
-    {
       "title": "flows.spec.ts",
       "file": "flows.spec.ts",
       "column": 0,
@@ -306,12 +129,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 5629,
+                  "duration": 3201,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T14:58:48.325Z",
+                  "startTime": "2026-11-22T16:16:32.424Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -340,12 +163,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 696,
+                  "duration": 245,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T14:58:53.980Z",
+                  "startTime": "2026-11-22T16:16:35.697Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -374,12 +197,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 498,
+                  "duration": 207,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T14:58:54.700Z",
+                  "startTime": "2026-11-22T16:16:35.949Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -408,12 +231,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1853,
+                  "duration": 913,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T14:58:55.217Z",
+                  "startTime": "2026-11-22T16:16:36.163Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -442,12 +265,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 5365,
+                  "duration": 3418,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T14:58:57.099Z",
+                  "startTime": "2026-11-22T16:16:37.083Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -476,12 +299,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2050,
+                  "duration": 1255,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T14:59:02.504Z",
+                  "startTime": "2026-11-22T16:16:40.510Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -510,12 +333,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 740,
+                  "duration": 315,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T14:59:04.583Z",
+                  "startTime": "2026-11-22T16:16:41.772Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -544,12 +367,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 30838,
+                  "duration": 226,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T14:59:05.344Z",
+                  "startTime": "2026-11-22T16:16:42.093Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -578,12 +401,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 42048,
+                  "duration": 21488,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-22T14:59:36.201Z",
+                  "startTime": "2026-11-22T16:16:42.325Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -601,9 +424,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-22T14:58:33.350Z",
-    "duration": 105140.724,
-    "expected": 14,
+    "startTime": "2026-11-22T16:16:32.056Z",
+    "duration": 31965.345,
+    "expected": 9,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

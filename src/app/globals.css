@@ -483,6 +483,29 @@ td:first-child {
   white-space: nowrap;
   color: var(--olive);
 }
+.inline-link {
+  display: inline;
+  min-height: unset;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.inline-link:hover {
+  color: var(--olive-hover);
+}
+.credit-strip button.text-link {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+}
 .kit-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

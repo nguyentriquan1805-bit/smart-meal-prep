@@ -4,7 +4,13 @@ import { useState } from "react";
 import type { Wallet, CreditOverview, CreditCode } from "@/lib/types";
 import { currency } from "@/lib/domain";
 import { api, errorText, Notice, Field, Drawer } from "./ui";
-export function CreditStrip({ balance }: { balance?: Wallet }) {
+export function CreditStrip({
+  balance,
+  onNavigateToCredits,
+}: {
+  balance?: Wallet;
+  onNavigateToCredits?: () => void;
+}) {
   return (
     <div className="credit-strip">
       <div>
@@ -19,9 +25,19 @@ export function CreditStrip({ balance }: { balance?: Wallet }) {
             : "Đăng nhập để nhận một thực đơn tuần miễn phí"}
         </span>
       </div>
-      <Link className="text-link" href="/credits">
-        Nạp & xem lượt
-      </Link>
+      {onNavigateToCredits ? (
+        <button
+          type="button"
+          className="text-link"
+          onClick={onNavigateToCredits}
+        >
+          Nạp & xem lượt
+        </button>
+      ) : (
+        <Link className="text-link" href="/credits">
+          Nạp & xem lượt
+        </Link>
+      )}
     </div>
   );
 }
@@ -98,7 +114,13 @@ export function CodeCard({
     </article>
   );
 }
-export default function Credits({ initial }: { initial: CreditOverview }) {
+export default function Credits({
+  initial,
+  returnTo,
+}: {
+  initial: CreditOverview;
+  returnTo?: string;
+}) {
   const [state, setState] = useState(initial);
   const [code, setCode] = useState("");
   const [message, setMessage] = useState("");
@@ -118,6 +140,12 @@ export default function Credits({ initial }: { initial: CreditOverview }) {
         <p>Tạo một thực đơn cho tuần mới hoặc đổi riêng bữa bạn muốn chỉnh.</p>
       </div>
       <CreditStrip balance={state.balance} />
+      {returnTo && (
+        <Notice>
+          Bạn đang có bản nháp thực đơn đang tạo dở. Sau khi nạp thêm lượt, hãy{" "}
+          <Link href={returnTo}>tiếp tục tạo thực đơn</Link>.
+        </Notice>
+      )}
       <div className="credit-policy">
         <h2>Mỗi lượt được dùng thế nào?</h2>
         <dl>
@@ -143,7 +171,18 @@ export default function Credits({ initial }: { initial: CreditOverview }) {
         Bản demo: thanh toán mô phỏng, không thu tiền thật. Giá và số lượt là
         cấu hình mẫu. AI chưa cấu hình sẽ hiển thị “Gợi ý theo tiêu chí”.
       </Notice>
-      {message && <Notice>{message}</Notice>}
+      {message && (
+        <div>
+          <Notice>{message}</Notice>
+          {returnTo && (state.balance?.plan_credits || 0) > 0 && (
+            <div style={{ marginTop: "12px", marginBottom: "16px" }}>
+              <Link className="btn" href={returnTo}>
+                Tiếp tục tạo thực đơn
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
       {error && <Notice error>{error}</Notice>}
       <div className="commerce-grid credits-layout">
         <div>
@@ -224,7 +263,18 @@ export default function Credits({ initial }: { initial: CreditOverview }) {
             <h2>Mã của bạn</h2>
             {state.codes.length ? (
               state.codes.map((c) => (
-                <CodeCard key={c.id} code={c} onRedeem={refresh} />
+                <CodeCard
+                  key={c.id}
+                  code={c}
+                  onRedeem={async () => {
+                    await refresh();
+                    if (returnTo) {
+                      setMessage(
+                        "Đã nạp mã thành công! Bạn có thể tiếp tục tạo thực đơn.",
+                      );
+                    }
+                  }}
+                />
               ))
             ) : (
               <p>Bạn chưa có mã. Mua gói lượt hoặc đặt meal kit để nhận mã.</p>
@@ -252,8 +302,8 @@ export default function Credits({ initial }: { initial: CreditOverview }) {
               Thực đơn đầu tiên sẽ được lưu ở đây sau khi tạo.
             </p>
           )}
-          <Link className="btn full" href="/planner">
-            Tạo thực đơn tuần
+          <Link className="btn full" href={returnTo || "/planner"}>
+            {returnTo ? "Tiếp tục tạo thực đơn" : "Tạo thực đơn tuần"}
           </Link>
           <h3>Lịch sử lượt gần đây</h3>
           {state.history.length ? (
