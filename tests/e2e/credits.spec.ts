@@ -1,7 +1,15 @@
 import { walkQuiz } from "./quiz-helpers";
+import { approvedCatalogFixture } from "./approved-catalog-fixture";
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { today, addDays } from "../../src/lib/domain";
+let restoreCatalog: (() => Promise<void>) | undefined;
+test.beforeAll(async () => {
+  restoreCatalog = await approvedCatalogFixture();
+});
+test.afterAll(async () => {
+  await restoreCatalog?.();
+});
 const profile = () => ({
   age: 30,
   sex: "female",

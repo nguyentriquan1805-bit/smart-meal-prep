@@ -1,0 +1,22 @@
+[
+  {
+    "width": 1440,
+    "view": "calendar",
+    "overflow": false
+  },
+  {
+    "width": 768,
+    "view": "calendar",
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "view": "calendar",
+    "overflow": false
+  },
+  {
+    "width": 360,
+    "view": "calendar",
+    "overflow": false
+  }
+]

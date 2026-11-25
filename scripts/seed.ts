@@ -46,7 +46,7 @@ function recipe(
   return {
     id,
     name,
-    status: "SELLING",
+    status: "DRAFT",
     version: 1,
     data: {
       image: `/images/${image}.png`,

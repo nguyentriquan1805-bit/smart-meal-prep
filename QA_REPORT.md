@@ -1,4 +1,6 @@
-> **Cập nhật 23/11/2026:** khảo sát đã thay thành 38 màn theo Eatr. Bản production mới qua 16 E2E,16 unit, build/types/lint; 76 ảnh riêng khảo sát và 60 route/viewport. Lỗi P2 giữ form khi nạp đã được sửa và kiểm lại. Xem [báo cáo mới](qa/quiz-redesign-report.md) và [review](qa/eatr-design-review.md). Phần bên dưới là lịch sử nghiệm thu bản 22/11.
+> **Cập nhật luồng bếp 23/11/2026:** một tuần, 14 bữa × 3 món để bếp duyệt; khách thấy một đề xuất và chỉ mở hai món còn lại khi bấm Đổi món. Excel nhập vào kho dùng chung cả tuần, có ràng buộc tồn/giá/kcal/thời gian/kiểu ăn/dị ứng. 21 unit và toàn bộ 19 E2E đã qua; kiểm lại 3 ca bếp production cùng build/types/lint. Xem [báo cáo bếp](qa/kitchen-flow/verification.md) và [hướng dẫn](docs/kitchen-workflow.md). Chỉ chạy local, chưa push GitHub.
+
+> **Cập nhật khảo sát 23/11/2026:** khảo sát đã thay thành 38 màn theo Eatr. Bản production trước đó qua 16 E2E,16 unit, build/types/lint; 76 ảnh riêng khảo sát và 60 route/viewport. Lỗi P2 giữ form khi nạp đã được sửa và kiểm lại. Xem [báo cáo khảo sát](qa/quiz-redesign-report.md) và [review](qa/eatr-design-review.md). Phần bên dưới là lịch sử nghiệm thu bản 22/11.
 
 # Báo cáo nghiệm thu Smart Meal-Prep
 
@@ -73,3 +75,10 @@ Documenter độc lập chỉ đọc đã đối chiếu palette, font, radius, 
 
 Bàn giao việc còn lại và quy tắc tiếp tục tại [ANTIGRAVITY_HANDOFF.txt](ANTIGRAVITY_HANDOFF.txt).
 
+> **Nguồn trực tiếp / món bếp ưu tiên:** bản hiện tại kéo HTTP khi tạo menu, không lưu cache nguồn; chọn đạm/rau, có bún/phở, xét tổ hợp đa dạng và tổng thời gian khách chuẩn bị+nấu. Bếp chọn món đứng đầu từng bữa; AI bổ sung hai món sau. 30 unit và build/types/lint qua. Bằng chứng hiện tại: [kiểm chứng nguồn](qa/recipe-source/verification.md); các số liệu bên dưới là các mốc trước.
+
+
+
+## Kitchen daily inventory update — 25/11/2026
+
+Current verification is recorded in qa/daily-inventory/verification.md: dated weekly forecasts, prepared daily receipt proposals, explicit confirmation, optional editing, pantry carryover, actual-only sales, and daily staff publication. Production build, lint and 35 unit tests passed. Two isolated database tests and the scoped browser flows passed; this is not a claim that every historical weekly-pool E2E fixture has been migrated. Local data and API keys remain excluded from Git.

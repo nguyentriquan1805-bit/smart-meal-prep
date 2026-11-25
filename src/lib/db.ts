@@ -6,9 +6,11 @@ export const pool =
     connectionString:
       process.env.DATABASE_URL ||
       "postgresql://mealprep:mealprep_local@127.0.0.1:54329/mealprep",
-    max: 10,
+    max: 5,
   });
-if (process.env.NODE_ENV !== "production") globalDb.mealPool = pool;
+// Route and page bundles share one pool, including production. The local
+// PGlite socket has ten connections total; leave room for migrations and QA.
+globalDb.mealPool = pool;
 export type DB = Pick<PoolClient, "query">;
 export async function transaction<T>(
   fn: (db: PoolClient) => Promise<T>,

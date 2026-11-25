@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import type { ViewData, Stock } from "@/lib/view";
+import type { ViewData } from "@/lib/view";
 import type { Recipe, Kit, Order, Ingredient, RecipePart } from "@/lib/types";
 import {
   currency,
@@ -10,16 +10,11 @@ import {
   statusLabels,
   demands,
   today,
+  addDays,
 } from "@/lib/domain";
-import {
-  api,
-  errorText,
-  Notice,
-  Drawer,
-  Field,
-  MealDetail,
-  tabKeys,
-} from "./ui";
+import { api, errorText, Notice, Drawer, Field, MealDetail } from "./ui";
+import DailyInventory from "./DailyInventory";
+import KitchenMenu from "./KitchenMenu";
 export default function Kitchen({
   route,
   data,
@@ -28,26 +23,25 @@ export default function Kitchen({
   data: ViewData;
 }) {
   const [state, setState] = useState(data);
-  const dates = [...new Set(state.stock.map((s) => s.day))].sort();
-  const [day, setDay] = useState(dates[0] || today());
+  const dates = [
+    ...new Set([
+      ...state.shifts.map((s) => s.day),
+      ...Array.from({ length: 29 }, (_, i) => addDays(today(), i)),
+    ]),
+  ].sort();
+  const [day, setDay] = useState(
+    dates.includes(today())
+      ? today()
+      : dates.find((d) => d >= today()) || today(),
+  );
   const [shift, setShift] = useState("ALL");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("recipes");
   const [editRecipe, setEditRecipe] = useState<Recipe | null>(null);
   const [editKit, setEditKit] = useState<Kit | null>(null);
   const [newIngredient, setNewIngredient] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
-  const [ideas, setIdeas] = useState<
-    {
-      name: string;
-      ingredientIds: string[];
-      method: string;
-      missingIngredients: string[];
-    }[]
-  >([]);
-  const [aiStatus, setAIStatus] = useState("");
   const titles: Record<string, string> = {
     "/kitchen": "Tổng quan ca bếp",
     "/kitchen/ingredients": "Nguyên liệu & tồn kho",
@@ -63,9 +57,25 @@ export default function Kitchen({
       (m) => m.deliveryDay === d.day && m.shift === d.shift,
     ),
   );
-  const shortage = state.stock.filter(
-    (s) => s.day === day && Number(s.actual ?? s.expected) < Number(s.reserved),
-  );
+  const shortage = (state.inventory ?? [])
+    .filter(
+      (s) =>
+        s.day === day &&
+        Number(s.received) - Number(s.consumed) <
+          (state.inventoryAllocations ?? [])
+            .filter((a) => a.day === day && a.ingredient_id === s.ingredient_id)
+            .reduce((sum, a) => sum + Number(a.quantity), 0),
+    )
+    .map((s) => ({
+      ...s,
+      expected: s.planned,
+      actual: String(Number(s.received) - Number(s.consumed)),
+      reserved: String(
+        (state.inventoryAllocations ?? [])
+          .filter((a) => a.day === day && a.ingredient_id === s.ingredient_id)
+          .reduce((sum, a) => sum + Number(a.quantity), 0),
+      ),
+    }));
   async function refresh() {
     setState(await api("kitchen/state"));
   }
@@ -166,31 +176,33 @@ export default function Kitchen({
       </aside>
       <main id="main" className="kitchen-main" tabIndex={-1}>
         <h1>{titles[route]}</h1>
-        <div className="kitchen-toolbar">
-          <Field label="Ngày khả dụng / giao">
-            <select value={day} onChange={(e) => setDay(e.target.value)}>
-              {dates.map((d) => (
-                <option key={d} value={d}>
-                  {dateLabel(d)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Ca giao">
-            <select value={shift} onChange={(e) => setShift(e.target.value)}>
-              <option value="ALL">Tất cả ca</option>
-              <option value="LUNCH">10:00–12:00</option>
-              <option value="EVENING">16:00–18:00</option>
-            </select>
-          </Field>
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() => act("kitchen/state", {}, "Đã tải dữ liệu mới.")}
-          >
-            Tải lại dữ liệu
-          </button>
-        </div>
+        {route !== "/kitchen/recipes" && route !== "/kitchen/ingredients" && (
+          <div className="kitchen-toolbar">
+            <Field label="Ngày khả dụng / giao">
+              <select value={day} onChange={(e) => setDay(e.target.value)}>
+                {dates.map((d) => (
+                  <option key={d} value={d}>
+                    {dateLabel(d)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Ca giao">
+              <select value={shift} onChange={(e) => setShift(e.target.value)}>
+                <option value="ALL">Tất cả ca</option>
+                <option value="LUNCH">10:00–12:00</option>
+                <option value="EVENING">16:00–18:00</option>
+              </select>
+            </Field>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => act("kitchen/state", {}, "Đã tải dữ liệu mới.")}
+            >
+              Tải lại dữ liệu
+            </button>
+          </div>
+        )}
         {message && <Notice>{message}</Notice>}
         {error && <Notice error>{error}</Notice>}
         {shortage.length > 0 && (
@@ -253,302 +265,53 @@ export default function Kitchen({
           </>
         )}
         {route === "/kitchen/ingredients" && (
-          <>
-            <div className="section-head compact">
-              <div>
-                <h2>Lượng nguyên liệu trong ngày</h2>
-                <p className="small">
-                  Đơn vị g / ml theo nguyên liệu. Khi chưa có thực tế, lượng dự
-                  kiến được phép mở bán.
-                </p>
-              </div>
-              <button
-                className="secondary"
-                onClick={() => setNewIngredient(true)}
-              >
-                Thêm nguyên liệu
-              </button>
-            </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nguyên liệu</th>
-                    <th>Dự kiến</th>
-                    <th>Thực tế</th>
-                    <th>Đã dành</th>
-                    <th>Khả dụng</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.stock
-                    .filter((s) => s.day === day)
-                    .map((s) => (
-                      <StockRow
-                        key={`${s.day}-${s.ingredient_id}-${s.expected}-${s.actual}`}
-                        stock={s}
-                        busy={busy}
-                        save={(expected, actual) =>
-                          act(
-                            "kitchen/stock",
-                            {
-                              day: s.day,
-                              ingredientId: s.ingredient_id,
-                              expected,
-                              actual,
-                            },
-                            `Đã lưu tồn ${s.name}. Khách kiểm tra lại sẽ thấy lượng mới.`,
-                          )
-                        }
-                      />
-                    ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="small">
-              Để trống Thực tế khi chưa nhập kho. Số khả dụng âm báo thiếu cho
-              các đơn đã xác nhận; đơn cũ vẫn giữ công thức và giá lúc đặt.
-            </p>
-          </>
+          <DailyInventory
+            data={state}
+            refresh={refresh}
+            newIngredient={() => setNewIngredient(true)}
+          />
         )}
         {route === "/kitchen/recipes" && (
-          <>
-            <div
-              className="tabs"
-              role="tablist"
-              onKeyDown={tabKeys}
-              aria-label="Quản lý thực đơn"
-            >
-              {[
-                ["recipes", "Công thức"],
-                ["kits", "Gói có sẵn"],
-              ].map(([id, label]) => (
-                <button
-                  role="tab"
-                  key={id}
-                  tabIndex={tab === id ? 0 : -1}
-                  aria-selected={tab === id}
-                  onClick={() => setTab(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {tab === "recipes" ? (
-              <>
-                <div className="button-row kitchen-actions">
-                  <button
-                    onClick={() =>
-                      setEditRecipe({
-                        id: "",
-                        name: "",
-                        status: "DRAFT",
-                        version: 1,
-                        data: {
-                          description: "",
-                          image: "/images/kit-open.png",
-                          price: 70000,
-                          minutes: 20,
-                          tools: ["Chảo"],
-                          parts: [],
-                          steps: [],
-                          tags: [],
-                          openDays: dates,
-                        },
-                      })
-                    }
-                  >
-                    Thêm công thức
-                  </button>
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      setError("");
-                      try {
-                        const r = await api("ai/kitchen/recipe-ideas", { day });
-                        setIdeas(r.ideas);
-                        setAIStatus(r.status);
-                      } catch (e) {
-                        setError(errorText(e));
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    {busy ? "Đang lấy gợi ý…" : "AI gợi ý từ nguyên liệu"}
-                  </button>
-                </div>
-                {ideas.length > 0 && (
-                  <section className="recipe-ideas">
-                    <h2>Gợi ý bản nháp</h2>
-                    <p className="small">
-                      {aiStatus}. Bếp cần điền và duyệt định lượng trước khi mở
-                      bán.
-                    </p>
-                    {ideas.map((idea, i) => (
-                      <div key={i}>
-                        <h3>{idea.name}</h3>
-                        <p>{idea.method}</p>
-                        <p className="small">
-                          Nguyên liệu:{" "}
-                          {idea.ingredientIds
-                            .map(
-                              (id) =>
-                                state.ingredients.find((x) => x.id === id)
-                                  ?.name,
-                            )
-                            .join(", ")}
-                          .{" "}
-                          {idea.missingIngredients.length
-                            ? `Cần kiểm tra thêm: ${idea.missingIngredients.join(", ")}`
-                            : "Không có nguyên liệu thiếu do AI báo."}
-                        </p>
-                        <button
-                          className="secondary"
-                          onClick={() =>
-                            setEditRecipe({
-                              id: "",
-                              name: idea.name,
-                              status: "DRAFT",
-                              version: 1,
-                              data: {
-                                description: idea.method,
-                                image: "/images/kit-open.png",
-                                price: 70000,
-                                minutes: 20,
-                                tools: ["Chảo"],
-                                parts: idea.ingredientIds.map((id) => ({
-                                  ingredientId: id,
-                                  quantity:
-                                    state.ingredients.find((x) => x.id === id)
-                                      ?.step || 5,
-                                  min:
-                                    state.ingredients.find((x) => x.id === id)
-                                      ?.step || 5,
-                                  max:
-                                    state.ingredients.find((x) => x.id === id)
-                                      ?.step || 5,
-                                  prep: "Bếp cần điền quy cách",
-                                })),
-                                steps: [idea.method],
-                                tags: [],
-                                openDays: dates,
-                              },
-                            })
-                          }
-                        >
-                          Mở để lưu bản nháp
-                        </button>
-                      </div>
-                    ))}
-                  </section>
-                )}
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Công thức</th>
-                        <th>Giá / phần</th>
-                        <th>Nấu</th>
-                        <th>Trạng thái</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {state.recipes.map((r) => (
-                        <tr key={r.id}>
-                          <td>
-                            {r.name}
-                            <small>
-                              Phiên bản {r.version} · {r.data.parts.length}{" "}
-                              thành phần
-                            </small>
-                          </td>
-                          <td>{currency(r.data.price)}</td>
-                          <td>{r.data.minutes} phút</td>
-                          <td>
-                            {r.status === "SELLING"
-                              ? "Đang bán"
-                              : r.status === "APPROVED"
-                                ? "Đã duyệt"
-                                : "Bản nháp"}
-                          </td>
-                          <td>
-                            <button
-                              className="text-button"
-                              onClick={() => setEditRecipe(r)}
-                            >
-                              Chỉnh / duyệt
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="kitchen-actions">
-                  <button
-                    onClick={() =>
-                      setEditKit({
-                        id: "",
-                        name: "",
-                        active: false,
-                        data: {
-                          description: "",
-                          image: "/images/kit-three.png",
-                          recipes: [],
-                          price1: 219000,
-                          price2: 399000,
-                          openDays: dates.slice(0, 21),
-                        },
-                      })
-                    }
-                  >
-                    Tạo gói có sẵn
-                  </button>
-                </div>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Gói</th>
-                        <th>Kit</th>
-                        <th>Giá 1 phần</th>
-                        <th>Giá 2 phần</th>
-                        <th>Mở bán</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {state.kits.map((k) => (
-                        <tr key={k.id}>
-                          <td>{k.name}</td>
-                          <td>{k.data.recipes.length}</td>
-                          <td>{currency(k.data.price1)}</td>
-                          <td>{currency(k.data.price2)}</td>
-                          <td>{k.active ? "Có" : "Tạm dừng"}</td>
-                          <td>
-                            <button
-                              className="text-button"
-                              onClick={() => setEditKit(k)}
-                            >
-                              Chỉnh gói
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </>
+          <KitchenMenu
+            data={state}
+            refresh={refresh}
+            editRecipe={setEditRecipe}
+            editKit={setEditKit}
+            newRecipe={() =>
+              setEditRecipe({
+                id: "",
+                name: "",
+                status: "DRAFT",
+                version: 1,
+                data: {
+                  description: "",
+                  image: "/images/kit-open.png",
+                  price: 70000,
+                  minutes: 25,
+                  tools: ["Chảo"],
+                  parts: [],
+                  steps: [],
+                  tags: [],
+                  openDays: dates,
+                },
+              })
+            }
+            newKit={() =>
+              setEditKit({
+                id: "",
+                name: "",
+                active: false,
+                data: {
+                  description: "",
+                  image: "/images/kit-three.png",
+                  recipes: [],
+                  price1: 219000,
+                  price2: 399000,
+                  openDays: dates.slice(0, 21),
+                },
+              })
+            }
+          />
         )}
         {route === "/kitchen/orders" && (
           <>
@@ -556,7 +319,30 @@ export default function Kitchen({
               Cùng bảng vận hành cho gói chuẩn và cá nhân hóa. Bấm mã đơn để xem
               kit và người nhận.
             </p>
+            <div className="button-row">
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() =>
+                  act(
+                    "kitchen/archive-demo-orders",
+                    {},
+                    "Đã dọn đơn demo/kiểm thử khỏi vận hành bếp và hoàn lại lượng kho đã dành. Đơn khách khác được giữ lại.",
+                  )
+                }
+              >
+                Dọn đơn demo / kiểm thử
+              </button>
+            </div>
             {rows}
+            {!state.orders.length && (
+              <div className="kitchen-empty">
+                <h2>Chưa có đơn cần chuẩn bị</h2>
+                <p>
+                  Đơn khách xác nhận sẽ xuất hiện tại đây theo ngày và ca giao.
+                </p>
+              </div>
+            )}
             <h2>Tất cả đơn đã nhận</h2>
             <div className="table-wrap">
               <table>
@@ -750,6 +536,15 @@ export default function Kitchen({
           >
             <RecipeForm
               recipe={editRecipe}
+              menuPublished={
+                state.menus?.some(
+                  (c) =>
+                    c.id === editRecipe.data.menuSlot?.cycleId &&
+                    c.published_days?.includes(
+                      editRecipe.data.menuSlot?.day ?? "",
+                    ),
+                ) ?? false
+              }
               ingredients={state.ingredients}
               dates={dates}
               save={async (value) => {
@@ -826,73 +621,14 @@ export default function Kitchen({
     </div>
   );
 }
-function StockRow({
-  stock: s,
-  busy,
-  save,
-}: {
-  stock: Stock;
-  busy: boolean;
-  save: (a: number, b: number | null) => Promise<boolean>;
-}) {
-  const [expected, setExpected] = useState(s.expected);
-  const [actual, setActual] = useState(s.actual ?? "");
-  return (
-    <tr>
-      <td>
-        {s.name}
-        <small>{s.unit}</small>
-      </td>
-      <td>
-        <input
-          className="table-input"
-          type="number"
-          min={0}
-          aria-label={`Dự kiến ${s.name}`}
-          value={expected}
-          onChange={(e) => setExpected(e.target.value)}
-        />
-      </td>
-      <td>
-        <input
-          className="table-input"
-          type="number"
-          min={0}
-          placeholder="Chưa nhập"
-          aria-label={`Thực tế ${s.name}`}
-          value={actual}
-          onChange={(e) => setActual(e.target.value)}
-        />
-      </td>
-      <td className="num">
-        {Number(s.reserved)} {s.unit}
-      </td>
-      <td
-        className={`num ${Number(s.actual ?? s.expected) < Number(s.reserved) ? "error-text" : ""}`}
-      >
-        {Number(s.actual ?? s.expected) - Number(s.reserved)} {s.unit}
-      </td>
-      <td>
-        <button
-          className="secondary small-btn"
-          disabled={busy}
-          onClick={() =>
-            save(Number(expected), actual === "" ? null : Number(actual))
-          }
-          aria-label={`Lưu tồn ${s.name}`}
-        >
-          Lưu
-        </button>
-      </td>
-    </tr>
-  );
-}
 function RecipeForm({
+  menuPublished = false,
   recipe,
   ingredients,
   dates,
   save,
 }: {
+  menuPublished?: boolean;
   recipe: Recipe;
   ingredients: Ingredient[];
   dates: string[];
@@ -901,8 +637,15 @@ function RecipeForm({
   const [r, setR] = useState(structuredClone(recipe));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const update = (value: Partial<Recipe["data"]>) =>
+  const [review, setReview] = useState({
+    quantities: false,
+    instructions: false,
+  });
+  const [showAllIngredients, setShowAllIngredients] = useState(false);
+  const update = (value: Partial<Recipe["data"]>) => {
+    setReview({ quantities: false, instructions: false });
     setR({ ...r, data: { ...r.data, ...value } });
+  };
   const partUpdate = (id: string, values: Partial<RecipePart>) =>
     update({
       parts: r.data.parts.map((p) =>
@@ -914,7 +657,10 @@ function RecipeForm({
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
-        const ok = await save({ ...r, id: r.id || undefined });
+        const action = (e.nativeEvent as SubmitEvent)
+          .submitter as HTMLButtonElement | null;
+        const status = action?.value || "DRAFT";
+        const ok = await save({ ...r, status, review, id: r.id || undefined });
         if (!ok)
           setError(
             "Chưa lưu được. Kiểm tra định lượng, giới hạn, bước cân và các trường bắt buộc.",
@@ -922,6 +668,50 @@ function RecipeForm({
         setBusy(false);
       }}
     >
+      <nav className="recipe-editor-nav" aria-label="Phần công thức">
+        {[
+          ["recipe-portions", "Định lượng"],
+          ["recipe-instructions", "Hướng dẫn"],
+          ["recipe-approval", "Duyệt món"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className="secondary"
+            onClick={() =>
+              document.getElementById(id)?.scrollIntoView({ block: "start" })
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {r.data.source && (
+        <section className="recipe-review">
+          <h3>Nguồn công thức</h3>
+          <p>
+            <a href={r.data.source.url} target="_blank" rel="noreferrer">
+              {r.data.source.provider} · xem công thức gốc
+            </a>
+          </p>
+          <p className="small">
+            Bản gốc cho {r.data.source.servings} người. Định lượng dưới đây cho
+            một phần, đã làm tròn theo bước cân. Bếp cần kiểm tra lại trước khi
+            duyệt.
+          </p>
+          <details>
+            <summary>Nguyên liệu gốc & lượng đã quy đổi</summary>
+            <ul>
+              {r.data.source.ingredients.map((line, index) => (
+                <li key={index}>
+                  {line.text} → {line.batchQuantity} {line.unit} cho{" "}
+                  {r.data.source!.servings} người
+                </li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
       <Field label="Tên món">
         <input
           required
@@ -945,7 +735,10 @@ function RecipeForm({
             onChange={(e) => update({ price: Number(e.target.value) })}
           />
         </Field>
-        <Field label="Thời gian nấu (phút)">
+        <Field
+          label="Tổng thời gian khách chuẩn bị + nấu (phút)"
+          hint="Gồm sơ chế khách còn phải làm và nấu hoàn thiện tại nhà. Nếu kit có nước dùng/thành phần bếp làm sẵn, kiểm tra lại tổng thời gian và hướng dẫn tương ứng."
+        >
           <input
             type="number"
             required
@@ -989,81 +782,101 @@ function RecipeForm({
           ))}
         </select>
       </Field>
-      <h3>Định lượng mỗi phần</h3>
+      <h3 id="recipe-portions">Định lượng mỗi phần</h3>
       <p className="small">
         Bật nguyên liệu cần dùng. Lượng chuẩn nằm giữa giới hạn min/max và theo
         bước cân. Gói gia vị cố định nên đặt min = chuẩn = max.
       </p>
-      {ingredients.map((i) => {
-        const p = r.data.parts.find((p) => p.ingredientId === i.id);
-        return (
-          <div className="recipe-part" key={i.id}>
-            <label className="check-line">
-              <input
-                type="checkbox"
-                checked={!!p}
-                onChange={(e) =>
-                  update({
-                    parts: e.target.checked
-                      ? [
-                          ...r.data.parts,
-                          {
-                            ingredientId: i.id,
-                            quantity: i.step,
-                            min: i.step,
-                            max: i.step,
-                            prep: "Chia sẵn",
-                          },
-                        ]
-                      : r.data.parts.filter((p) => p.ingredientId !== i.id),
-                  })
-                }
-              />
-              {i.name} ({i.unit}, bước {i.step})
-            </label>
-            {p && (
-              <>
-                <div className="form-grid three">
-                  {[
-                    ["quantity", "Lượng chuẩn"],
-                    ["min", "Tối thiểu"],
-                    ["max", "Tối đa"],
-                  ].map(([key, label]) => (
-                    <Field key={key} label={`${label} · ${i.name}`}>
-                      <input
-                        type="number"
-                        required
-                        step={i.step}
-                        min={i.step}
-                        value={p[key as "quantity" | "min" | "max"]}
-                        onChange={(e) =>
-                          partUpdate(i.id, { [key]: Number(e.target.value) })
-                        }
-                      />
-                    </Field>
-                  ))}
-                </div>
-                <Field label={`Sơ chế · ${i.name}`}>
-                  <input
-                    required
-                    value={p.prep}
-                    onChange={(e) => partUpdate(i.id, { prep: e.target.value })}
-                  />
-                </Field>
-                <Field label={`Ký hiệu gói gia vị · ${i.name} (tùy chọn)`}>
-                  <input
-                    value={p.packet || ""}
-                    maxLength={10}
-                    onChange={(e) =>
-                      partUpdate(i.id, { packet: e.target.value || undefined })
-                    }
-                  />
-                </Field>
-              </>
-            )}
-          </div>
-        );
-      })}
+      <button
+        type="button"
+        className="secondary"
+        aria-expanded={showAllIngredients}
+        onClick={() => setShowAllIngredients(!showAllIngredients)}
+      >
+        {showAllIngredients
+          ? "Chỉ hiện nguyên liệu đã chọn"
+          : "Thêm / bỏ nguyên liệu"}
+      </button>
+      {ingredients
+        .filter(
+          (i) =>
+            showAllIngredients ||
+            r.data.parts.some((p) => p.ingredientId === i.id),
+        )
+        .map((i) => {
+          const p = r.data.parts.find((p) => p.ingredientId === i.id);
+          return (
+            <div className="recipe-part" key={i.id}>
+              <label className="check-line">
+                <input
+                  type="checkbox"
+                  checked={!!p}
+                  onChange={(e) =>
+                    update({
+                      parts: e.target.checked
+                        ? [
+                            ...r.data.parts,
+                            {
+                              ingredientId: i.id,
+                              quantity: i.step,
+                              min: i.step,
+                              max: i.step,
+                              prep: "Chia sẵn",
+                            },
+                          ]
+                        : r.data.parts.filter((p) => p.ingredientId !== i.id),
+                    })
+                  }
+                />
+                {i.name} ({i.unit}, bước {i.step})
+              </label>
+              {p && (
+                <>
+                  <div className="form-grid three">
+                    {[
+                      ["quantity", "Lượng chuẩn"],
+                      ["min", "Tối thiểu"],
+                      ["max", "Tối đa"],
+                    ].map(([key, label]) => (
+                      <Field key={key} label={`${label} · ${i.name}`}>
+                        <input
+                          type="number"
+                          required
+                          step={i.step}
+                          min={i.step}
+                          value={p[key as "quantity" | "min" | "max"]}
+                          onChange={(e) =>
+                            partUpdate(i.id, { [key]: Number(e.target.value) })
+                          }
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                  <Field label={`Sơ chế · ${i.name}`}>
+                    <input
+                      required
+                      value={p.prep}
+                      onChange={(e) =>
+                        partUpdate(i.id, { prep: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label={`Ký hiệu gói gia vị · ${i.name} (tùy chọn)`}>
+                    <input
+                      value={p.packet || ""}
+                      maxLength={10}
+                      onChange={(e) =>
+                        partUpdate(i.id, {
+                          packet: e.target.value || undefined,
+                        })
+                      }
+                    />
+                  </Field>
+                </>
+              )}
+            </div>
+          );
+        })}
       <Field label="Dụng cụ, phân cách bằng dấu phẩy">
         <input
           value={r.data.tools.join(", ")}
@@ -1085,35 +898,80 @@ function RecipeForm({
           }
         />
       </Field>
-      <Field
-        label="Hướng dẫn nấu · mỗi dòng một bước"
-        hint="Công thức duyệt cần ít nhất 3 bước. Ghi rõ cách dùng từng gói gia vị."
-      >
-        <textarea
-          rows={7}
-          value={r.data.steps.join("\n")}
-          onChange={(e) => update({ steps: e.target.value.split("\n") })}
-        />
-      </Field>
-      <DateChoices
-        dates={dates}
-        selected={r.data.openDays}
-        onChange={(openDays) => update({ openDays })}
-      />
-      <Field label="Trạng thái">
-        <select
-          value={r.status}
-          onChange={(e) => setR({ ...r, status: e.target.value })}
+      <div id="recipe-instructions">
+        <Field
+          label="Hướng dẫn nấu · mỗi dòng một bước"
+          hint="Công thức duyệt cần ít nhất 3 bước. Ghi rõ cách dùng từng gói gia vị."
         >
-          <option value="DRAFT">Bản nháp · chưa hiện cho khách</option>
-          <option value="APPROVED">Đã duyệt · chưa mở bán</option>
-          <option value="SELLING">Đang bán</option>
-        </select>
-      </Field>
+          <textarea
+            rows={7}
+            value={r.data.steps.join("\n")}
+            onChange={(e) => update({ steps: e.target.value.split("\n") })}
+          />
+        </Field>
+      </div>
+      {r.data.menuSlot ? (
+        <p className="small">
+          Lịch đã xếp: {dateLabel(r.data.menuSlot.day)} ·{" "}
+          {r.data.menuSlot.meal === "LUNCH" ? "Bữa trưa" : "Bữa tối"}. Lịch này
+          thuộc thực đơn tuần đang duyệt.
+        </p>
+      ) : (
+        <DateChoices
+          dates={dates}
+          selected={r.data.openDays}
+          onChange={(openDays) => update({ openDays })}
+        />
+      )}
+      <section className="recipe-review" id="recipe-approval">
+        <h3>Nhân viên bếp duyệt lại</h3>
+        <p className="small">
+          Kiểm tra hoặc nấu thử công thức trước khi xác nhận. Chỉnh nguyên liệu
+          hoặc hướng dẫn sẽ yêu cầu duyệt lại.
+        </p>
+        <label className="check-line">
+          <input
+            type="checkbox"
+            checked={review.quantities}
+            onChange={(e) =>
+              setReview({ ...review, quantities: e.target.checked })
+            }
+          />
+          Tôi đã kiểm tra định lượng, nguyên liệu và dị ứng.
+        </label>
+        <label className="check-line">
+          <input
+            type="checkbox"
+            checked={review.instructions}
+            onChange={(e) =>
+              setReview({ ...review, instructions: e.target.checked })
+            }
+          />
+          Tôi đã kiểm tra hướng dẫn, dụng cụ và tổng thời gian khách chuẩn bị +
+          nấu tại nhà.
+        </label>
+      </section>
       {error && <Notice error>{error}</Notice>}
-      <button className="full" disabled={busy}>
-        {busy ? "Đang lưu…" : "Lưu công thức"}
-      </button>
+      <div className="recipe-save-actions">
+        <button className="secondary" value="DRAFT" disabled={busy}>
+          Lưu bản nháp
+        </button>
+        <button
+          value="APPROVED"
+          disabled={busy || !review.quantities || !review.instructions}
+        >
+          {busy ? "Đang lưu…" : "Duyệt công thức"}
+        </button>
+        {(!r.data.menuSlot || menuPublished) && (
+          <button
+            className="secondary"
+            value="SELLING"
+            disabled={busy || !review.quantities || !review.instructions}
+          >
+            Duyệt và mở bán
+          </button>
+        )}
+      </div>
     </form>
   );
 }
@@ -1220,7 +1078,14 @@ function KitForm({
       </Field>
       <h3>Lịch món theo ngày</h3>
       {k.data.recipes.map((id, i) => (
-        <Field key={i} label={`Bữa tối ngày ${i + 1}`}>
+        <Field
+          key={i}
+          label={
+            k.data.schedule
+              ? `${k.data.schedule[i].meal === "LUNCH" ? "Trưa" : "Tối"} ngày ${k.data.schedule[i].dayOffset + 1}`
+              : `Bữa tối ngày ${i + 1}`
+          }
+        >
           <select
             value={id}
             onChange={(e) =>
@@ -1245,12 +1110,12 @@ function KitForm({
         <button
           type="button"
           className="secondary"
-          disabled={k.data.recipes.length >= 5}
+          disabled={k.data.recipes.length >= 14 || !!k.data.schedule}
           onClick={() =>
             update({
               recipes: [
                 ...k.data.recipes,
-                recipes.find((r) => r.status === "SELLING")!.id,
+                recipes.find((r) => r.status !== "DRAFT")?.id || "",
               ],
             })
           }
@@ -1260,7 +1125,7 @@ function KitForm({
         <button
           type="button"
           className="text-button"
-          disabled={!k.data.recipes.length}
+          disabled={!k.data.recipes.length || !!k.data.schedule}
           onClick={() => update({ recipes: k.data.recipes.slice(0, -1) })}
         >
           Bỏ bữa cuối
@@ -1302,6 +1167,7 @@ function IngredientForm({
     source: "Dữ liệu do bếp nhập",
     dataStatus: "UNKNOWN",
     dietaryClass: "UNKNOWN",
+    inventoryMode: "DAILY",
     packSize: 25,
     packUnit: "g",
   });
@@ -1347,6 +1213,15 @@ function IngredientForm({
           value={v.name}
           onChange={(e) => setV({ ...v, name: e.target.value })}
         />
+      </Field>
+      <Field label="Cách lưu kho">
+        <select
+          value={v.inventoryMode}
+          onChange={(e) => setV({ ...v, inventoryMode: e.target.value })}
+        >
+          <option value="DAILY">Dùng đúng ngày · thực phẩm tươi</option>
+          <option value="PANTRY">Dùng dần · gia vị, hàng khô</option>
+        </select>
       </Field>
       <div className="form-grid">
         <Field label="Đơn vị chuẩn">

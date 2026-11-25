@@ -5,8 +5,8 @@ const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine(
-    (d) => d > today() && d <= addDays(today(), 28),
-    "Chọn ngày từ ngày mai trong 28 ngày tới.",
+    (d) => d >= today() && d <= addDays(today(), 28),
+    "Chọn ngày từ hôm nay trong 28 ngày tới.",
   );
 export const profileSchema = z
   .object({
@@ -104,6 +104,7 @@ export const standardSchema = z.object({
   kitId: z.string().max(100),
   servings: z.union([z.literal(1), z.literal(2)]),
   startDay: date,
+  selections: z.array(z.string().max(100)).min(1).max(14).optional(),
 });
 export const addressSchema = z.object({
   name: z.string().trim().min(2, "Nhập họ tên người nhận.").max(100),

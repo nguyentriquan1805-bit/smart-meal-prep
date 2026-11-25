@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { Session, Meal } from "@/lib/types";
 import type { ViewData, AvailableKit } from "@/lib/view";
-import { currency, dateLabel, calculateMeal } from "@/lib/domain";
+import { currency, dateLabel, calculateMeal, addDays } from "@/lib/domain";
 import {
   api,
   errorText,
@@ -218,7 +218,10 @@ function KitCard({ kit }: { kit: AvailableKit }) {
         />
       </Link>
       <div className="kit-meta">
-        <span>{kit.data.recipes.length} bữa tối · 1 hoặc 2 phần</span>
+        <span>
+          {kit.data.recipes.length} bữa{" "}
+          {kit.data.schedule ? "trưa / tối" : "tối"} · 1 hoặc 2 phần
+        </span>
         <span>Đặt từng lần</span>
       </div>
       <h3>
@@ -369,26 +372,29 @@ function KitList({ data }: { data: ViewData }) {
       <div className="page-intro">
         <h1>Gói meal kit có sẵn</h1>
         <p>
-          Chọn vài bữa tối cho tuần. Bếp lo phần sơ chế, bạn giữ niềm vui tự
-          nấu.
+          Chọn bữa ăn cho tuần. Bếp lo phần sơ chế, bạn giữ niềm vui tự nấu.
         </p>
       </div>
       <div className="filter-row">
         <Field label="Số bữa">
           <select value={count} onChange={(e) => setCount(e.target.value)}>
             <option value="all">Tất cả gói</option>
+            <option value="2">2 bữa · trong ngày</option>
             <option value="3">3 bữa</option>
             <option value="5">5 bữa</option>
+            <option value="14">14 bữa · trọn tuần</option>
           </select>
         </Field>
         <Field label="Ngày bắt đầu">
           <select value={day} onChange={(e) => setDay(e.target.value)}>
             <option value="">Tất cả lịch mở bán</option>
-            {data.kits[0]?.data.openDays.map((d) => (
-              <option key={d} value={d}>
-                {dateLabel(d)}
-              </option>
-            ))}
+            {[...new Set(data.kits.flatMap((k) => k.data.openDays))]
+              .sort()
+              .map((d) => (
+                <option key={d} value={d}>
+                  {dateLabel(d)}
+                </option>
+              ))}
           </select>
         </Field>
       </div>
@@ -427,6 +433,42 @@ function Product({ kit, data }: { kit: AvailableKit; data: ViewData }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [detail, setDetail] = useState<Meal | null>(null);
+  const [selections, setSelections] = useState(kit.data.recipes);
+  const [changingSlot, setChangingSlot] = useState<number | null>(null);
+  const [alternatives, setAlternatives] = useState<
+    { meal: Meal; subtotal: number }[]
+  >([]);
+  const [loadingOptions, setLoadingOptions] = useState(false);
+  const [optionError, setOptionError] = useState("");
+  const delta =
+    selections.reduce(
+      (n, id, i) =>
+        n +
+        (data.recipes.find((r) => r.id === id)?.data.price ?? 0) -
+        (data.recipes.find((r) => r.id === kit.data.recipes[i])?.data.price ??
+          0),
+      0,
+    ) * servings;
+  async function openKitReplacement(index: number) {
+    setChangingSlot(index);
+    setAlternatives([]);
+    setOptionError("");
+    setLoadingOptions(true);
+    try {
+      const result = await api("kits/replacement-options", {
+        kitId: kit.id,
+        servings,
+        startDay: day,
+        selections,
+        slotIndex: index,
+      });
+      setAlternatives(result.options);
+    } catch (error) {
+      setOptionError(errorText(error));
+    } finally {
+      setLoadingOptions(false);
+    }
+  }
   const selected = days.find((d) => d.day === day);
   async function buy() {
     setBusy(true);
@@ -436,6 +478,7 @@ function Product({ kit, data }: { kit: AvailableKit; data: ViewData }) {
         kitId: kit.id,
         servings,
         startDay: day,
+        selections,
       });
       location.href = `/checkout/${r.id}`;
     } catch (e) {
@@ -463,11 +506,14 @@ function Product({ kit, data }: { kit: AvailableKit; data: ViewData }) {
           <h1>{kit.name}</h1>
           <p>{kit.data.description}</p>
           <div className="product-price">
-            {currency(servings === 1 ? kit.data.price1 : kit.data.price2)}
+            {currency(
+              (servings === 1 ? kit.data.price1 : kit.data.price2) + delta,
+            )}
           </div>
           <p className="small">
-            {kit.data.recipes.length} bữa tối · đặt một lần · phí giao tính
-            riêng
+            {kit.data.recipes.length} bữa{" "}
+            {kit.data.schedule ? "trưa / tối" : "tối"} · đặt một lần · phí giao
+            tính riêng
           </p>
           <fieldset>
             <legend>Số phần mỗi bữa</legend>
@@ -490,7 +536,11 @@ function Product({ kit, data }: { kit: AvailableKit; data: ViewData }) {
           </fieldset>
           <Field
             label="Ngày bắt đầu nấu / nhận kit"
-            hint="Mỗi kit được giao cùng ngày dự kiến nấu, ca 16:00–18:00. Có thể chuyển sang ca trưa tại checkout."
+            hint={
+              kit.data.recipeOptions
+                ? "Bữa trưa giao ca 10:00–12:00; bữa tối giao ca 16:00–18:00 đúng ngày nấu."
+                : "Mỗi kit được giao cùng ngày dự kiến nấu, ca 16:00–18:00. Có thể chuyển sang ca trưa tại checkout."
+            }
           >
             <select value={day} onChange={(e) => setDay(e.target.value)}>
               <option value="" disabled>
@@ -530,45 +580,115 @@ function Product({ kit, data }: { kit: AvailableKit; data: ViewData }) {
           Mỗi kit gồm nguyên liệu, gói gia vị và hướng dẫn nấu. Định lượng bên
           dưới là tổng cho {servings} phần.
         </p>
-        {kit.data.recipes.map((id, i) => {
-          const r = data.recipes.find((r) => r.id === id);
-          if (!r)
+        <div className={kit.data.schedule ? "kit-meal-grid" : undefined}>
+          {selections.map((id, i) => {
+            const r = data.recipes.find((r) => r.id === id);
+            if (!r)
+              return (
+                <Notice key={id} error>
+                  Món thứ {i + 1} tạm ngừng bán. Chọn gói khác hoặc lịch khác.
+                </Notice>
+              );
+            const meal = calculateMeal(r, data.ingredients, servings, {
+              day: addDays(
+                day || kit.data.openDays[0],
+                kit.data.schedule?.[i]?.dayOffset ?? i,
+              ),
+              meal: kit.data.schedule?.[i]?.meal ?? "DINNER",
+            });
             return (
-              <Notice key={id} error>
-                Món thứ {i + 1} tạm ngừng bán. Chọn gói khác hoặc lịch khác.
-              </Notice>
+              <article className="meal-row" key={`${id}-${i}`}>
+                <img
+                  src={r.data.image}
+                  alt={`Thành phẩm ${r.name.toLowerCase()}`}
+                  loading="lazy"
+                />
+                <div>
+                  <span className="small meal-slot-label">
+                    {kit.data.schedule
+                      ? `${kit.data.schedule[i].meal === "LUNCH" ? "Bữa trưa" : "Bữa tối"} · ngày ${kit.data.schedule[i].dayOffset + 1}`
+                      : `Bữa tối ngày ${i + 1}`}
+                  </span>
+                  <h3>{r.name}</h3>
+                  <p>{r.data.description}</p>
+                  <span className="small">
+                    {meal.kcal} kcal / phần ước tính · {r.data.minutes} phút ·{" "}
+                    {meal.totalWeight} g / kit
+                  </span>
+                </div>
+                <div className="meal-row-actions">
+                  <button
+                    className="text-button"
+                    onClick={() => setDetail(meal)}
+                    aria-label={`Xem chi tiết ${r.name}`}
+                  >
+                    Xem chi tiết
+                  </button>
+                  {kit.data.recipeOptions && (
+                    <button
+                      className="text-button"
+                      disabled={!day || loadingOptions}
+                      onClick={() => void openKitReplacement(i)}
+                      aria-label={"Đổi món bữa " + (i + 1)}
+                    >
+                      Đổi món
+                    </button>
+                  )}
+                </div>
+              </article>
             );
-          const meal = calculateMeal(r, data.ingredients, servings, {
-            day: day || kit.data.openDays[0],
-            meal: "DINNER",
-          });
-          return (
-            <article className="meal-row" key={`${id}-${i}`}>
-              <img
-                src={r.data.image}
-                alt={`Thành phẩm ${r.name.toLowerCase()}`}
-                loading="lazy"
-              />
-              <div>
-                <span className="small">Bữa tối ngày {i + 1}</span>
-                <h3>{r.name}</h3>
-                <p>{r.data.description}</p>
-                <span className="small">
-                  {meal.kcal} kcal / phần ước tính · {r.data.minutes} phút ·{" "}
-                  {meal.totalWeight} g / kit
-                </span>
-              </div>
-              <button
-                className="text-button"
-                onClick={() => setDetail(meal)}
-                aria-label={`Xem chi tiết ${r.name}`}
-              >
-                Xem chi tiết
-              </button>
-            </article>
-          );
-        })}
+          })}
+        </div>
       </section>
+      {changingSlot !== null && (
+        <Drawer
+          title="Hai món thay thế cho bữa này"
+          onClose={() => setChangingSlot(null)}
+        >
+          {loadingOptions ? (
+            <p>Đang kiểm tra kho và các điều kiện…</p>
+          ) : (
+            <>
+              {optionError && <Notice error>{optionError}</Notice>}
+              {!optionError && !alternatives.length && (
+                <Notice>
+                  Hai món còn lại hiện không đủ kho hoặc không còn mở bán cho
+                  lịch này. Giữ món hiện tại hoặc chọn lịch khác.
+                </Notice>
+              )}
+              {alternatives.map((option) => (
+                <article
+                  className="replacement-option"
+                  key={option.meal.recipeId}
+                >
+                  <h3>{option.meal.name}</h3>
+                  <p>
+                    {option.meal.kcal} kcal/phần · {option.meal.minutes} phút ·{" "}
+                    {currency(option.meal.price)}
+                  </p>
+                  <p>Tổng tiền kit sau đổi: {currency(option.subtotal)}</p>
+                  <button
+                    onClick={() => {
+                      setSelections((current) =>
+                        current.map((id, i) =>
+                          i === changingSlot ? option.meal.recipeId : id,
+                        ),
+                      );
+                      setChangingSlot(null);
+                    }}
+                  >
+                    Chọn món này
+                  </button>
+                </article>
+              ))}
+              <p className="small">
+                Chỉ thay đúng bữa đang chọn. Kho được kiểm tra lại khi xác nhận
+                đơn.
+              </p>
+            </>
+          )}
+        </Drawer>
+      )}
       {detail && (
         <Drawer title={detail.name} onClose={() => setDetail(null)}>
           <MealDetail meal={detail} />

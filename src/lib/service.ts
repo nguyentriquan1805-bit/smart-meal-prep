@@ -1,3 +1,4 @@
+import { inventoryBudget } from "./inventory-budget";
 import { randomUUID } from "node:crypto";
 import { pool, transaction, type DB } from "./db";
 import { AppError } from "./errors";
@@ -12,7 +13,19 @@ import {
   sameQuote,
   dateLabel,
   recipeMatches,
+  weekStart,
 } from "./domain";
+import {
+  inventoryFailures,
+  lockInventory,
+  reserveInventory,
+  inventoryRows,
+  inventorySnapshot,
+  inventoryAllocations,
+  menuStock,
+} from "./inventory";
+import { menuCandidatesForSlot } from "./weekly-menu";
+import { sourceIngredientIssues } from "./ingredient-match";
 import { callAI, validSelections, planOutputSchema } from "./ai";
 import { mealEnergyShare, quizPlanNotes } from "./quiz";
 import type {
@@ -30,11 +43,13 @@ import type {
 export async function catalog(db: DB = pool, all = false, lock = false) {
   const recipes = (
     await db.query(
-      `SELECT * FROM recipes ${all ? "" : "WHERE status='SELLING'"} ORDER BY id ${lock ? "FOR SHARE" : ""}`,
+      `SELECT * FROM recipes WHERE COALESCE(data->>'retiredMenu','false')!='true' ${all ? "" : "AND status='SELLING' AND reviewed_at IS NOT NULL AND reviewed_by IS NOT NULL AND (NOT(data ? 'menuSlot') OR EXISTS (SELECT 1 FROM kitchen_menu_cycles c WHERE c.id=recipes.data->'menuSlot'->>'cycleId' AND EXISTS(SELECT 1 FROM kitchen_menu_days md WHERE md.cycle_id=c.id AND md.day=recipes.data->'menuSlot'->>'day')))"} ORDER BY id ${lock ? "FOR SHARE" : ""}`,
     )
   ).rows as Recipe[];
   const ingredients = (
-    await db.query("SELECT * FROM ingredients ORDER BY id")
+    await db.query(
+      "SELECT * FROM ingredients WHERE archived_at IS NULL ORDER BY id",
+    )
   ).rows.map((i) => ({
     ...i,
     kcal_100: Number(i.kcal_100),
@@ -42,41 +57,68 @@ export async function catalog(db: DB = pool, all = false, lock = false) {
   })) as Ingredient[];
   const kits = (
     await db.query(
-      `SELECT * FROM meal_kits ${all ? "" : "WHERE active=true"} ORDER BY id ${lock ? "FOR SHARE" : ""}`,
+      `SELECT * FROM meal_kits ${all ? "" : "WHERE active=true AND (NOT(data ? 'recipeOptions') OR EXISTS(SELECT 1 FROM kitchen_menu_days md WHERE meal_kits.id=md.cycle_id||'-'||md.day AND md.day=meal_kits.data->>'inventoryDay'))"} ORDER BY id ${lock ? "FOR SHARE" : ""}`,
     )
   ).rows as Kit[];
-  return { recipes, ingredients, kits };
+  const publishedSlots = (
+    await db.query(
+      "SELECT DISTINCT (e->>'day')||'-'||(e->>'meal') AS slot FROM kitchen_menu_cycles c CROSS JOIN LATERAL jsonb_array_elements(c.data->'entries') e WHERE EXISTS(SELECT 1 FROM kitchen_menu_days md WHERE md.cycle_id=c.id AND md.day=e->>'day') AND c.data->>'version'='2'",
+    )
+  ).rows.map((r) => r.slot as string);
+  const visibleRecipes = all
+    ? recipes
+    : recipes.filter(
+        (r) =>
+          sourceIngredientIssues(r, ingredients).length === 0 &&
+          r.data.parts.every((p) =>
+            ingredients.some((i) => i.id === p.ingredientId),
+          ),
+      );
+  const visibleIds = new Set(visibleRecipes.map((r) => r.id));
+  const visibleKits = all
+    ? kits
+    : kits.filter((k) =>
+        [...k.data.recipes, ...(k.data.recipeOptions ?? []).flat()].every(
+          (id) => visibleIds.has(id),
+        ),
+      );
+  return {
+    recipes: visibleRecipes,
+    ingredients,
+    kits: visibleKits,
+    publishedSlots,
+  };
 }
 export async function availability(db: DB, meals: Meal[], lock = false) {
-  const failures: string[] = [];
+  if (lock) await lockInventory(db);
+  const failures = await inventoryFailures(db, meals);
+  for (const meal of meals) {
+    const scheduled = meal.stockDay;
+    if (scheduled && scheduled !== meal.deliveryDay)
+      failures.push(
+        `${meal.name}: món chỉ dùng nguyên liệu của ngày ${scheduled}.`,
+      );
+  }
   for (const key of [
-    ...new Set(meals.map((m) => `${m.deliveryDay}|${m.shift}`)),
+    ...new Set(meals.map((m) => m.deliveryDay + "|" + m.shift)),
   ].sort()) {
     const [day, shift] = key.split("|");
     const r = await db.query(
       `SELECT * FROM delivery_shifts WHERE day=$1 AND shift=$2 ${lock ? "FOR UPDATE" : ""}`,
       [day, shift],
     );
-    if (day <= today() || !r.rowCount || r.rows[0].booked >= r.rows[0].capacity)
-      failures.push(
-        `${dateLabel(day)}: ca ${shift === "LUNCH" ? "trưa" : "chiều"} đã hết chỗ.`,
-      );
-  }
-  for (const d of demands(meals)) {
-    const r = await db.query(
-      `SELECT s.*,i.name,i.unit FROM ingredient_stock s JOIN ingredients i ON i.id=s.ingredient_id WHERE s.day=$1 AND s.ingredient_id=$2 ${lock ? "FOR UPDATE OF s" : ""}`,
-      [d.day, d.ingredientId],
-    );
-    const s = r.rows[0];
-    if (!s || Number(s.actual ?? s.expected) - Number(s.reserved) < d.quantity)
-      failures.push(
-        `${dateLabel(d.day)}: không đủ ${s?.name || d.ingredientId} cho ${d.names.join(", ")}.`,
-      );
+    if (day < today() || !r.rowCount || r.rows[0].booked >= r.rows[0].capacity)
+      failures.push(`${dateLabel(day)}: ca giao đã hết chỗ.`);
   }
   return failures;
 }
 export async function standardQuote(
-  input: { kitId: string; servings: number; startDay: string },
+  input: {
+    kitId: string;
+    servings: number;
+    startDay: string;
+    selections?: string[];
+  },
   db: DB = pool,
   lock = false,
 ) {
@@ -88,9 +130,30 @@ export async function standardQuote(
       "Ngày bắt đầu không nằm trong lịch mở bán của gói.",
       409,
     );
-  const price = input.servings === 1 ? k.data.price1 : k.data.price2;
-  const meals = k.data.recipes.map((id, i) => {
-    const day = addDays(input.startDay, i);
+  const selected = input.selections ?? k.data.recipes;
+  if (
+    selected.length !== k.data.recipes.length ||
+    selected.some(
+      (id, i) =>
+        !(k.data.recipeOptions?.[i] ?? [k.data.recipes[i]]).includes(id),
+    )
+  )
+    throw new AppError(
+      "Món đổi không thuộc các lựa chọn đã duyệt của đúng bữa.",
+      422,
+    );
+  let price = input.servings === 1 ? k.data.price1 : k.data.price2;
+  if (k.data.recipeOptions)
+    price +=
+      selected.reduce(
+        (delta, id, i) =>
+          delta +
+          (c.recipes.find((r) => r.id === id)?.data.price ?? 0) -
+          (c.recipes.find((r) => r.id === k.data.recipes[i])?.data.price ?? 0),
+        0,
+      ) * input.servings;
+  const meals = selected.map((id, i) => {
+    const day = addDays(input.startDay, k.data.schedule?.[i]?.dayOffset ?? i);
     const r = c.recipes.find(
       (r) => r.id === id && r.data.openDays.includes(day),
     );
@@ -101,7 +164,7 @@ export async function standardQuote(
       );
     const meal = calculateMeal(r, c.ingredients, input.servings, {
       day,
-      meal: "DINNER",
+      meal: k.data.schedule?.[i]?.meal ?? "DINNER",
     });
     meal.price =
       Math.floor(price / k.data.recipes.length) +
@@ -121,18 +184,17 @@ export async function standardQuote(
 }
 export async function publicCatalog() {
   const c = await catalog();
-  const stock = (
-    await pool.query("SELECT * FROM ingredient_stock WHERE day>$1", [today()])
-  ).rows;
+  const rows = await inventoryRows(),
+    allocations = await inventoryAllocations();
   const shifts = (
-    await pool.query("SELECT * FROM delivery_shifts WHERE day>$1", [today()])
+    await pool.query("SELECT * FROM delivery_shifts WHERE day>=$1", [today()])
   ).rows;
   const kits = c.kits.map((k) => ({
     ...k,
     availability: [1, 2].map((servings) => ({
       servings,
       days: k.data.openDays
-        .filter((d) => d > today())
+        .filter((d) => d >= today())
         .map((day) => {
           let reason = "";
           if (
@@ -140,11 +202,15 @@ export async function publicCatalog() {
               (id, i) =>
                 !c.recipes.some(
                   (r) =>
-                    r.id === id && r.data.openDays.includes(addDays(day, i)),
+                    r.id === id &&
+                    r.data.openDays.includes(
+                      addDays(day, k.data.schedule?.[i]?.dayOffset ?? i),
+                    ),
                 ),
             )
           )
             reason = "Một món trong gói đã ngừng bán";
+          const used = new Map<string, number>();
           for (let i = 0; i < k.data.recipes.length && !reason; i++) {
             const r = c.recipes.find((r) => r.id === k.data.recipes[i]);
             if (!r) {
@@ -152,21 +218,23 @@ export async function publicCatalog() {
               break;
             }
             const m = calculateMeal(r, c.ingredients, servings, {
-              day: addDays(day, i),
-              meal: "DINNER",
+              day: addDays(day, k.data.schedule?.[i]?.dayOffset ?? i),
+              meal: k.data.schedule?.[i]?.meal ?? "DINNER",
             });
             const shift = shifts.find(
-              (s) => s.day === m.day && s.shift === "EVENING",
+              (s) => s.day === m.day && s.shift === m.shift,
             );
             if (!shift || shift.booked >= shift.capacity)
               reason = `Hết ca giao ${dateLabel(m.day)}`;
             for (const p of m.parts) {
-              const s = stock.find(
-                (s) => s.day === m.day && s.ingredient_id === p.id,
-              );
+              const pantry = p.inventory_mode === "PANTRY";
+              const key = (pantry ? "pantry" : m.day) + "|" + p.id;
+              const required = (used.get(key) || 0) + p.quantity;
+              used.set(key, required);
               if (
-                !s ||
-                Number(s.actual ?? s.expected) - Number(s.reserved) < p.quantity
+                (inventoryBudget(rows, allocations, m.day).get(p.id) ?? 0) +
+                  1e-8 <
+                required
               ) {
                 reason = `Thiếu ${p.name.toLowerCase()} ngày ${dateLabel(m.day)}`;
                 break;
@@ -227,6 +295,7 @@ export async function refreshQuote(
         kitId: data.kitId!,
         servings: data.servings,
         startDay: data.meals[0].day,
+        selections: data.meals.map((m) => m.recipeId),
       },
       db,
       lock,
@@ -312,7 +381,12 @@ export async function createPlan(s: Session, p: Profile, db: DB = pool) {
   );
   const candidates: { slotId: string; recipes: Meal[] }[] = [];
   for (const slot of slots) {
-    const possible = c.recipes
+    const possible = menuCandidatesForSlot(
+      c.recipes,
+      slot.day,
+      slot.meal,
+      c.publishedSlots,
+    )
       .filter(
         (r) =>
           fitsProfile(r, p, c.ingredients) &&
@@ -322,7 +396,11 @@ export async function createPlan(s: Session, p: Profile, db: DB = pool) {
     const valid: Meal[] = [];
     for (const m of possible)
       if (!(await availability(db, [m])).length) valid.push(m);
-    valid.sort((a, b) => score(a, p, target) - score(b, p, target));
+    valid.sort(
+      (a, b) =>
+        Number(b.menuOrigin === "CHEF") - Number(a.menuOrigin === "CHEF") ||
+        score(a, p, target) - score(b, p, target),
+    );
     if (!valid.length)
       throw new AppError(
         `${dateLabel(slot.day)} không còn món phù hợp khẩu vị, thành phần tránh, thời gian nấu hoặc ca giao. Hãy sửa điều kiện hoặc lịch.`,
@@ -351,6 +429,7 @@ export async function createPlan(s: Session, p: Profile, db: DB = pool) {
           kcal: m.kcal,
           price: m.price,
           minutes: m.minutes,
+          menuOrigin: m.menuOrigin,
         })),
       })),
     },
@@ -364,12 +443,14 @@ export async function createPlan(s: Session, p: Profile, db: DB = pool) {
     })),
   );
   let meals: Meal[] | null =
-    validated?.map((v) => ({
-      ...candidates
-        .find((c) => c.slotId === v.slotId)!
-        .recipes.find((m) => m.recipeId === v.recipeVariantId)!,
-      reason: v.reason,
-    })) || null;
+    validated?.map((v) => {
+      const choices = candidates.find((c) => c.slotId === v.slotId)!.recipes;
+      const chef = choices.find((m) => m.menuOrigin === "CHEF");
+      return {
+        ...(chef ?? choices.find((m) => m.recipeId === v.recipeVariantId)!),
+        reason: chef ? "Món bếp đề xuất, đáp ứng điều kiện của bạn." : v.reason,
+      };
+    }) || null;
   let aiStatus = ai.status;
   if (
     meals &&
@@ -379,11 +460,8 @@ export async function createPlan(s: Session, p: Profile, db: DB = pool) {
     meals = null;
   if (!meals) {
     if (ai.value) aiStatus = "Gợi ý theo tiêu chí · kết quả AI không hợp lệ";
-    const stock = (
-      await db.query("SELECT * FROM ingredient_stock WHERE day=ANY($1)", [
-        [...new Set(slots.map((s) => s.day))],
-      ])
-    ).rows;
+    const stockRows = await inventoryRows(db),
+      stockAllocations = await inventoryAllocations(db);
     let attempts = 0;
     const search = (i: number, chosen: Meal[], cost: number): Meal[] | null => {
       if (++attempts > 20000) return null;
@@ -402,15 +480,26 @@ export async function createPlan(s: Session, p: Profile, db: DB = pool) {
           { ...m, reason: "Phù hợp lịch, khẩu vị và ngân sách đã chọn." },
         ];
         if (
-          demands(next).some((d) => {
-            const s = stock.find(
-              (s) => s.day === d.day && s.ingredient_id === d.ingredientId,
-            );
-            return (
-              !s ||
-              Number(s.actual ?? s.expected) - Number(s.reserved) < d.quantity
-            );
-          })
+          (() => {
+            const used = new Map<string, number>();
+            return demands(next)
+              .sort((a, b) => a.day.localeCompare(b.day))
+              .some((d) => {
+                const pantry =
+                  stockRows.find((r) => r.ingredient_id === d.ingredientId)
+                    ?.inventory_mode === "PANTRY";
+                const required =
+                  d.quantity + (pantry ? (used.get(d.ingredientId) ?? 0) : 0);
+                if (pantry) used.set(d.ingredientId, required);
+                return (
+                  (inventoryBudget(stockRows, stockAllocations, d.day).get(
+                    d.ingredientId,
+                  ) ?? 0) +
+                    1e-8 <
+                  required
+                );
+              });
+          })()
         )
           continue;
         const found = search(i + 1, next, cost + m.price);
@@ -479,7 +568,12 @@ export async function replacementOptions(
   const c = await catalog();
   const p = data.preferences || data.profile;
   const options = [];
-  for (const r of c.recipes) {
+  for (const r of menuCandidatesForSlot(
+    c.recipes,
+    slot.day,
+    slot.meal,
+    c.publishedSlots,
+  )) {
     if (
       r.id === slot.recipeId ||
       !r.data.openDays.includes(slot.day) ||
@@ -538,7 +632,7 @@ export async function replacementOptions(
           Number(a.meal.recipeId === selected[0].recipeVariantId),
       );
   }
-  return { options: options.slice(0, 3), revision: plan.revision, status };
+  return { options: options.slice(0, 2), revision: plan.revision, status };
 }
 export async function replaceMeal(
   s: Session,
@@ -560,7 +654,14 @@ export async function replaceMeal(
     if (!slot) throw new AppError("Không tìm thấy bữa ăn.");
     const c = await catalog(db);
     const r = c.recipes.find(
-      (r) => r.id === recipeId && r.data.openDays.includes(slot.day),
+      (r) =>
+        r.id === recipeId &&
+        menuCandidatesForSlot(
+          c.recipes,
+          slot.day,
+          slot.meal,
+          c.publishedSlots,
+        ).some((candidate) => candidate.id === r.id),
     );
     const preferences = data.preferences || data.profile;
     if (!r || (preferences && !fitsProfile(r, preferences, c.ingredients)))
@@ -609,6 +710,7 @@ export async function confirmOrder(s: Session, id: string, address: unknown) {
     );
     if (again.rowCount) return { id: again.rows[0].id, reused: true };
     const data = draft.data as DraftData;
+    await lockInventory(db);
     const fresh = await refreshQuote(data, db, true);
     const failures = await availability(db, fresh.meals, true);
     if (failures.length)
@@ -636,18 +738,7 @@ export async function confirmOrder(s: Session, id: string, address: unknown) {
         snapshot,
       ],
     );
-    for (const d of demands(fresh.meals)) {
-      await db.query(
-        "UPDATE ingredient_stock SET reserved=reserved+$1 WHERE day=$2 AND ingredient_id=$3",
-        [d.quantity, d.day, d.ingredientId],
-      );
-      await db.query("INSERT INTO reservations VALUES($1,$2,$3,$4)", [
-        orderId,
-        d.day,
-        d.ingredientId,
-        d.quantity,
-      ]);
-    }
+    await reserveInventory(db, orderId, fresh.meals);
     for (const key of [
       ...new Set(fresh.meals.map((m) => `${m.deliveryDay}|${m.shift}`)),
     ]) {
@@ -679,7 +770,7 @@ export async function confirmOrder(s: Session, id: string, address: unknown) {
 }
 export async function getOrders(s: Session, kitchen = false) {
   const r = await pool.query(
-    `SELECT o.*,COALESCE((SELECT jsonb_agg(d ORDER BY d.day,CASE WHEN d.shift='LUNCH' THEN 0 ELSE 1 END) FROM deliveries d WHERE d.order_id=o.id),'[]') AS deliveries FROM orders o ${kitchen ? "" : "WHERE user_id=$1"} ORDER BY created_at DESC`,
+    `SELECT o.*,COALESCE((SELECT jsonb_agg(d ORDER BY d.day,CASE WHEN d.shift='LUNCH' THEN 0 ELSE 1 END) FROM deliveries d WHERE d.order_id=o.id),'[]') AS deliveries FROM orders o ${kitchen ? "WHERE NOT kitchen_archived" : "WHERE user_id=$1"} ORDER BY created_at DESC`,
     kitchen ? [] : [s.user?.id || ""],
   );
   return r.rows as Order[];
@@ -687,17 +778,50 @@ export async function getOrders(s: Session, kitchen = false) {
 export async function kitchenData(s: Session) {
   if (s.user?.role !== "KITCHEN")
     throw new AppError("Bạn không có quyền truy cập khu bếp.", 403);
-  const [c, stock, orders, shifts] = await Promise.all([
+  const [
+    c,
+    stock,
+    orders,
+    shifts,
+    menus,
+    imports,
+    weeklyStock,
+    inventoryEvents,
+  ] = await Promise.all([
     catalog(pool, true),
-    pool.query(
-      "SELECT s.*,i.name,i.unit FROM ingredient_stock s JOIN ingredients i ON i.id=s.ingredient_id WHERE s.day>=$1 ORDER BY s.day,i.name",
-      [today()],
-    ),
+    inventorySnapshot(),
     getOrders(s, true),
     pool.query(
       "SELECT * FROM delivery_shifts WHERE day>=$1 ORDER BY day,shift",
       [today()],
     ),
+    pool.query(
+      "SELECT c.*,(SELECT COALESCE(jsonb_agg(md.day),'[]') FROM kitchen_menu_days md WHERE md.cycle_id=c.id) AS published_days FROM kitchen_menu_cycles c WHERE status!='ARCHIVED' AND data->>'version'='2' ORDER BY created_at DESC LIMIT 10",
+    ),
+    pool.query(
+      "SELECT id,filename,week_start,created_at,jsonb_array_length(rows) AS count FROM stock_imports ORDER BY created_at DESC LIMIT 8",
+    ),
+    Promise.all(
+      Array.from({ length: 9 }, (_, i) =>
+        menuStock(pool, addDays(weekStart(today()), i * 7)),
+      ),
+    ).then((rows) => rows.flat()),
+    pool.query(
+      "SELECT e.*,u.name AS actor_name FROM inventory_events e JOIN users u ON u.id=e.actor ORDER BY created_at DESC LIMIT 20",
+    ),
   ]);
-  return { ...c, stock: stock.rows, orders, shifts: shifts.rows };
+  return {
+    ...c,
+    inventory: stock.rows,
+    inventoryRevision: stock.revision,
+    inventoryDays: stock.days,
+    stock: [],
+    inventoryAllocations: stock.allocations,
+    inventoryEvents: inventoryEvents.rows,
+    orders,
+    shifts: shifts.rows,
+    menus: menus.rows,
+    imports: imports.rows,
+    weeklyStock,
+  };
 }

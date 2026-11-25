@@ -11,7 +11,8 @@
     "db:local": "pglite-server --db=.local/pglite --host=127.0.0.1 --port=54329 --max-connections=10",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "test": "tsx --test tests/domain.test.ts",
+    "test": "tsx --test tests/domain.test.ts tests/weekly-menu.test.ts tests/recipe-source.test.ts tests/inventory.test.ts",
+    "test:inventory-db": "tsx --test tests/inventory-db.test.ts tests/inventory-reconcile-db.test.ts",
     "test:e2e": "playwright test",
     "ai:smoke": "tsx scripts/ai-smoke.ts",
     "db:native": "node scripts/postgres.mjs",
@@ -20,6 +21,7 @@
   "dependencies": {
     "@fontsource/be-vietnam-pro": "5.2.8",
     "@fontsource/lora": "5.2.8",
+    "exceljs": "4.4.0",
     "next": "16.4.6",
     "pg": "8.23.1",
     "react": "19.3.1",
@@ -42,6 +44,9 @@
     "typescript": "5.9.3"
   },
   "type": "module",
+  "overrides": {
+    "exceljs": { "uuid": "11.1.1" }
+  },
   "engines": {
     "node": ">=20.9.0"
   }

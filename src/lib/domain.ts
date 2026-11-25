@@ -77,6 +77,10 @@ export function addDays(day: string, n: number) {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+export function weekStart(day: string) {
+  const weekday = new Date(day + "T12:00:00Z").getUTCDay();
+  return addDays(day, -(weekday === 0 ? 6 : weekday - 1));
+}
 export function dateLabel(day: string) {
   return new Intl.DateTimeFormat("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -169,6 +173,13 @@ export function calculateMeal(
   );
   return {
     id: `${slot.day}-${slot.meal}`,
+    menuOrigin: recipe.data.menuOrigin,
+    ...(recipe.data.menuSlot
+      ? {
+          stockWeek: weekStart(recipe.data.menuSlot.day),
+          stockDay: recipe.data.menuSlot.day,
+        }
+      : {}),
     recipeId: recipe.id,
     name: recipe.name,
     image: recipe.data.image,

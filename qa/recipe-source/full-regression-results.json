@@ -1,0 +1,910 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\node_modules\\@playwright\\test\\cli.js",
+      "test"
+    ],
+    "configFile": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\playwright.config.ts",
+    "rootDir": "C:/Users/DELL/Documents/Codex/2026-11-22/files-pasted-by-the-user-prompt/outputs/smart-meal-prep/tests/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/Users/DELL/Documents/Codex/2026-11-22/files-pasted-by-the-user-prompt/outputs/smart-meal-prep/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "C:/Users/DELL/Documents/Codex/2026-11-22/files-pasted-by-the-user-prompt/outputs/smart-meal-prep/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 90000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "",
+        "testDir": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\tests\\e2e",
+        "snapshotDir": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\tests\\e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 90000,
+        "use": {
+          "baseURL": "http://127.0.0.1:3000",
+          "headless": true,
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "trace": "retain-on-failure",
+          "screenshot": "only-on-failure"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": ""
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "html",
+        {
+          "open": "never"
+        }
+      ],
+      [
+        "json",
+        {
+          "outputFile": "qa/playwright-results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.65.1",
+    "workers": 1,
+    "webServer": {
+      "command": "npm run dev",
+      "url": "http://127.0.0.1:3000",
+      "reuseExistingServer": true,
+      "timeout": 120000
+    }
+  },
+  "suites": [
+    {
+      "title": "credits.spec.ts",
+      "file": "credits.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Mỗi tài khoản chỉ một tuần miễn phí, lỗi không mất lượt, hai yêu cầu tranh free chỉ một thành công",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 510,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:06.237Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-a7b95f5050c7c59a92c6",
+          "file": "credits.spec.ts",
+          "line": 34,
+          "column": 1
+        },
+        {
+          "title": "Mua mã và nạp không trùng, mã gắn tài khoản, tạo lại/đổi món trừ đúng loại lượt",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 764,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:06.769Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-2be763da535b5ec26710",
+          "file": "credits.spec.ts",
+          "line": 103,
+          "column": 1
+        },
+        {
+          "title": "Đơn meal kit nhận đúng một mã tặng, nạp được cả lượt tuần và đổi món",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 131,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:07.588Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-2d60b3fb03af126d468e",
+          "file": "credits.spec.ts",
+          "line": 189,
+          "column": 1
+        },
+        {
+          "title": "Quiz áp dụng thuần chay và kỹ năng vào danh sách món, điều kiện không có món không mất free",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 96,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:07.725Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-cce47dd5f30725a18315",
+          "file": "credits.spec.ts",
+          "line": 227,
+          "column": 1
+        },
+        {
+          "title": "Khách điền quiz rồi đăng ký giữ hồ sơ, tạo 14 bữa/7 ngày, mua và nạp mã trên UI",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 14263,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:07.826Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-313ee98cf28b052fe521",
+          "file": "credits.spec.ts",
+          "line": 267,
+          "column": 1
+        },
+        {
+          "title": "Khách hết lượt tạo tuần, điền khác mặc định sang nạp, mua và nạp mã, trở về đúng khảo sát và tạo thành công trừ một lượt",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 10119,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:22.102Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4b8be3bb3b93a27e0f0c-e5a51127c4b1a39c79b3",
+          "file": "credits.spec.ts",
+          "line": 356,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "flows.spec.ts",
+      "file": "flows.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Mua nhanh 2 phần → đăng nhập về checkout → ba kit → bếp → trạng thái khách",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3449,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:32.251Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "86d6a544053f1eb9f224-8bc921ad51bf6754cc80",
+          "file": "flows.spec.ts",
+          "line": 95,
+          "column": 1
+        },
+        {
+          "title": "Hai draft tranh lượng cuối cùng chỉ một đơn được giữ kho",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 301,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:35.710Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "86d6a544053f1eb9f224-9986c90c771b1e779411",
+          "file": "flows.spec.ts",
+          "line": 191,
+          "column": 1
+        },
+        {
+          "title": "Bếp tạo nguyên liệu và công thức nháp, duyệt mở bán thì khách mới được gợi ý",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 269,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:36.019Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "86d6a544053f1eb9f224-f7c093bf68fe8be82561",
+          "file": "flows.spec.ts",
+          "line": 248,
+          "column": 1
+        },
+        {
+          "title": "Bàn phím, tab, menu 60 px, focus drawer và các màu thiết kế",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1512,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:36.296Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "86d6a544053f1eb9f224-a8dc530fe933b65ea046",
+          "file": "flows.spec.ts",
+          "line": 349,
+          "column": 1
+        },
+        {
+          "title": "Planner 3 ngày / 4 bữa, đổi đúng bún bò sang cơm bò và đặt cá nhân hóa",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8749,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:37.816Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "86d6a544053f1eb9f224-5e7232533e091dbb6a24",
+          "file": "flows.spec.ts",
+          "line": 410,
+          "column": 1
+        },
+        {
+          "title": "Tồn kho dùng chung, checkout hết hàng, lịch sử bất biến, ngừng bán và phân quyền",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1101,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:46.575Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "86d6a544053f1eb9f224-ef27eb45c5205131cb99",
+          "file": "flows.spec.ts",
+          "line": 476,
+          "column": 1
+        },
+        {
+          "title": "Confirm đồng thời chỉ tạo một đơn, báo giá đổi cần chấp nhận lại",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 20441,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:40:47.684Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "86d6a544053f1eb9f224-5e9cd00f89622592f943",
+          "file": "flows.spec.ts",
+          "line": 632,
+          "column": 1
+        },
+        {
+          "title": "Ngân sách thấp và dị ứng trong sốt không tạo plan giả; tổng nhu cầu trong cùng ngày",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 297,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:41:08.132Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "86d6a544053f1eb9f224-fb1d811976b4abc81d04",
+          "file": "flows.spec.ts",
+          "line": 676,
+          "column": 1
+        },
+        {
+          "title": "Ảnh QA 15 route, 4 viewport, góc vuông, font, không tràn ngang và trạng thái lỗi",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 19652,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:41:08.438Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "86d6a544053f1eb9f224-dea4527d6461ef50aeac",
+          "file": "flows.spec.ts",
+          "line": 752,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "kitchen.spec.ts",
+      "file": "kitchen.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Excel: quyền bếp, đổi đơn vị, xem trước không ghi, nhập nguyên khối và chống lặp",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 366,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:41:28.935Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d4d362cd6b52f3b95067-2723ca9c8ab40fa30b31",
+          "file": "kitchen.spec.ts",
+          "line": 85,
+          "column": 1
+        },
+        {
+          "title": "Menu: một tuần, 14 bữa x 3 món, duyệt đủ công thức và mở một gói tuần",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 90161,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 90000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 90000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 90000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\tests\\e2e\\kitchen.spec.ts",
+                        "column": 6,
+                        "line": 346
+                      },
+                      "message": "Error: locator.check: Test timeout of 90000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('Tôi đã kiểm tra hướng dẫn, dụng cụ và thời gian nấu.')\u001b[22m\n\n\n  344 |   await page\n  345 |     .getByLabel(\"Tôi đã kiểm tra hướng dẫn, dụng cụ và thời gian nấu.\")\n> 346 |     .check();\n      |      ^\n  347 |   await page\n  348 |     .getByRole(\"button\", { name: \"Duyệt công thức\", exact: true })\n  349 |     .click();\n    at C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\tests\\e2e\\kitchen.spec.ts:346:6"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:41:29.327Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\test-results\\kitchen-Menu-một-tuần-14-b-4daa9-ông-thức-và-mở-một-gói-tuần\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\test-results\\kitchen-Menu-một-tuần-14-b-4daa9-ông-thức-và-mở-một-gói-tuần\\error-context.md"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\test-results\\kitchen-Menu-một-tuần-14-b-4daa9-ông-thức-và-mở-một-gói-tuần\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\test-results\\kitchen-Menu-một-tuần-14-b-4daa9-ông-thức-và-mở-một-gói-tuần\\trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "d4d362cd6b52f3b95067-1ea3815474e6db8e4b91",
+          "file": "kitchen.spec.ts",
+          "line": 182,
+          "column": 1
+        },
+        {
+          "title": "Bếp: mẫu tải được, nhập kho và gói hiển thị đúng trên desktop/mobile",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1125,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:43:00.785Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "d4d362cd6b52f3b95067-7fca5c53844d4560207e",
+          "file": "kitchen.spec.ts",
+          "line": 592,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "quiz.spec.ts",
+      "file": "quiz.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Khảo sát từng câu: đổi đơn vị, reload giữ bước, đáp án Không có loại trừ nhau và chỉnh một câu từ tổng kết",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6770,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:43:02.031Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b28a81d7079595d0160f-3f064f5c8af8bd671201",
+          "file": "quiz.spec.ts",
+          "line": 4,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "recipe-source.spec.ts",
+      "file": "recipe-source.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Nguồn: phân quyền, đủ mapping, chia định lượng, chống nhập lặp và giữ xuất xứ khi bếp sửa",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 275,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:43:08.915Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "19d2087b059746194ce2-3c87c2d560828b9f08e6",
+          "file": "recipe-source.spec.ts",
+          "line": 23,
+          "column": 1
+        },
+        {
+          "title": "Nguồn: kéo HTTP trực tiếp, xem tạm và khớp nguyên liệu trên desktop/mobile",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3048,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-23T16:43:09.198Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "19d2087b059746194ce2-998db62ed28cffe43952",
+          "file": "recipe-source.spec.ts",
+          "line": 165,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-23T16:40:04.807Z",
+    "duration": 187590.734,
+    "expected": 20,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

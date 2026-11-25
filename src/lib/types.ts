@@ -1,4 +1,5 @@
 export type Ingredient = {
+  inventory_mode?: "DAILY" | "PANTRY";
   id: string;
   name: string;
   unit: string;
@@ -28,6 +29,30 @@ export type RecipePart = {
   packet?: string;
 };
 export type RecipeData = {
+  menuOrigin?: "CHEF" | "WEB";
+  proteinGroup?: string;
+  cookingMethod?: string;
+  source?: {
+    id: string;
+    url: string;
+    provider: string;
+    fetchedAt: string;
+    hash: string;
+    servings: number;
+    ingredients: {
+      text: string;
+      ingredientId: string;
+      batchQuantity: number;
+      unit: string;
+    }[];
+  };
+  menuSlot?: {
+    cycleId: string;
+    day: string;
+    meal: "LUNCH" | "DINNER";
+    option: number;
+  };
+  retiredMenu?: boolean;
   difficulty?: "EASY" | "MEDIUM" | "ADVANCED";
   image: string;
   minutes: number;
@@ -44,15 +69,20 @@ export type Recipe = {
   name: string;
   status: string;
   version: number;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
   data: RecipeData;
 };
 export type KitData = {
+  inventoryDay?: string;
   description: string;
   image: string;
   recipes: string[];
   price1: number;
   price2: number;
   openDays: string[];
+  schedule?: { dayOffset: number; meal: "LUNCH" | "DINNER" }[];
+  recipeOptions?: string[][];
 };
 export type Kit = { id: string; name: string; active: boolean; data: KitData };
 export type Part = Ingredient & {
@@ -61,6 +91,9 @@ export type Part = Ingredient & {
   packet?: string;
 };
 export type Meal = {
+  menuOrigin?: "CHEF" | "WEB";
+  stockWeek?: string;
+  stockDay?: string;
   id: string;
   recipeId: string;
   name: string;

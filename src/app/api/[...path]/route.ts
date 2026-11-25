@@ -1,3 +1,9 @@
+import {
+  inventoryAction,
+  lockInventory,
+  consumeDelivery,
+  menuStock,
+} from "@/lib/inventory";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { randomUUID } from "node:crypto";
@@ -34,8 +40,15 @@ import {
   personalize,
 } from "@/lib/credits";
 import { callAI } from "@/lib/ai";
-import { totals, today, addDays } from "@/lib/domain";
+import { totals, weekStart } from "@/lib/domain";
 import type { DraftData } from "@/lib/types";
+import { kitchenAction } from "@/lib/kitchen-service";
+import { sourceIngredientIssues } from "@/lib/ingredient-match";
+import { recipeSourceAction } from "@/lib/recipe-source-service";
+import {
+  kitchenConstraintsSchema,
+  validKitchenRecipe,
+} from "@/lib/weekly-menu";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const recipeSchema = z.object({
@@ -155,6 +168,35 @@ async function handle(
       const s = await requireSession();
       const data = await standardQuote(standardSchema.parse(body));
       return NextResponse.json(await createDraft(s, data));
+    }
+    if (path === "kits/replacement-options") {
+      await requireSession();
+      const input = standardSchema
+        .extend({ slotIndex: z.number().int().min(0).max(13) })
+        .parse(body);
+      const c = await catalog(),
+        kit = c.kits.find((k) => k.id === input.kitId);
+      if (!kit) throw new AppError("Gói đã ngừng mở bán.", 409);
+      const current = await standardQuote(input),
+        allowed = kit.data.recipeOptions?.[input.slotIndex] ?? [];
+      const options = [];
+      for (const id of allowed.filter(
+        (id) => id !== current.meals[input.slotIndex]?.recipeId,
+      )) {
+        const selections = current.meals.map((m, i) =>
+          i === input.slotIndex ? id : m.recipeId,
+        );
+        try {
+          const quote = await standardQuote({ ...input, selections });
+          if (!(await availability(pool, quote.meals)).length)
+            options.push({
+              meal: quote.meals[input.slotIndex],
+              total: quote.total,
+              subtotal: quote.subtotal,
+            });
+        } catch {}
+      }
+      return NextResponse.json({ options: options.slice(0, 2) });
     }
     if (path === "planner/profile-draft") {
       const s = await requireSession();
@@ -305,23 +347,27 @@ async function handle(
       const s = await requireUser("KITCHEN");
       if (path === "kitchen/state")
         return NextResponse.json(await kitchenData(s));
-      if (path === "kitchen/stock") {
-        const v = z
-          .object({
-            day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-            ingredientId: z.string(),
-            expected: z.number().min(0).max(10000000),
-            actual: z.number().min(0).max(10000000).nullable(),
-          })
-          .parse(body);
-        if (v.day < today() || v.day > addDays(today(), 60))
-          throw new AppError("Ngày kho ngoài phạm vi.");
-        await pool.query(
-          "INSERT INTO ingredient_stock(day,ingredient_id,expected,actual) VALUES($1,$2,$3,$4) ON CONFLICT(day,ingredient_id) DO UPDATE SET expected=$3,actual=$4",
-          [v.day, v.ingredientId, v.expected, v.actual],
+      if (path.startsWith("kitchen/inventory-"))
+        return NextResponse.json(await inventoryAction(path, body, s));
+      if (path === "kitchen/weekly-stock")
+        throw new AppError(
+          "Nhập dự kiến bằng Excel hoặc ghi nhận thực nhập theo ngày.",
+          410,
         );
-        return NextResponse.json({ ok: true });
-      }
+      if (
+        [
+          "kitchen/menu-generate",
+          "kitchen/menu-portions",
+          "kitchen/menu-publish",
+          "kitchen/archive-demo-orders",
+        ].includes(path)
+      )
+        return NextResponse.json(await kitchenAction(path, body, s));
+      if (path === "kitchen/stock")
+        throw new AppError(
+          "Ghi nhận thực nhập bằng chức năng Nhập hàng trong lịch kho.",
+          410,
+        );
       if (path === "kitchen/ingredients") {
         const v = z
           .object({
@@ -334,6 +380,7 @@ async function handle(
             constituents: z.array(z.string().max(80)).max(20),
             source: z.string().min(5).max(300),
             dataStatus: z.enum(["KNOWN", "UNKNOWN"]),
+            inventoryMode: z.enum(["DAILY", "PANTRY"]).default("DAILY"),
             dietaryClass: z
               .enum([
                 "PLANT",
@@ -355,7 +402,7 @@ async function handle(
           );
         await transaction(async (db) => {
           await db.query(
-            "INSERT INTO ingredients(id,name,unit,kcal_100,allergens,constituents,data_status,source,step,pack_size,pack_unit,dietary_class) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+            "INSERT INTO ingredients(id,name,unit,kcal_100,allergens,constituents,data_status,source,step,pack_size,pack_unit,dietary_class,inventory_mode) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
             [
               v.id,
               v.name,
@@ -369,6 +416,7 @@ async function handle(
               v.unit === "gói" ? v.packSize : null,
               v.unit === "gói" ? v.packUnit : null,
               v.dietaryClass,
+              v.inventoryMode,
             ],
           );
           await db.query(
@@ -378,8 +426,88 @@ async function handle(
         });
         return NextResponse.json({ ok: true });
       }
+      if (
+        [
+          "kitchen/source-library",
+          "kitchen/source-search",
+          "kitchen/source-preview",
+          "kitchen/source-import",
+        ].includes(path)
+      )
+        return NextResponse.json(await recipeSourceAction(path, body, s));
       if (path === "kitchen/recipes") {
         const v = recipeSchema.parse(body);
+        const existing =
+          typeof body.id === "string"
+            ? (
+                await pool.query("SELECT data FROM recipes WHERE id=$1", [
+                  body.id,
+                ])
+              ).rows[0]
+            : null;
+        const recipeData = {
+          ...v.data,
+          ...(existing?.data.source ? { source: existing.data.source } : {}),
+          ...(existing?.data.menuOrigin
+            ? { menuOrigin: existing.data.menuOrigin }
+            : {}),
+          ...(existing?.data.menuSlot
+            ? { menuSlot: existing.data.menuSlot }
+            : {}),
+        };
+        if (existing?.data.menuSlot && v.status !== "DRAFT") {
+          const cycle = (
+            await pool.query("SELECT * FROM kitchen_menu_cycles WHERE id=$1", [
+              existing.data.menuSlot.cycleId,
+            ])
+          ).rows[0];
+          const c = await catalog(pool, true);
+          if (
+            v.status === "SELLING" &&
+            !(
+              await pool.query(
+                "SELECT 1 FROM kitchen_menu_days WHERE cycle_id=$1 AND day=$2",
+                [existing.data.menuSlot.cycleId, existing.data.menuSlot.day],
+              )
+            ).rowCount
+          )
+            throw new AppError(
+              "Menu chưa được nhân viên bếp duyệt và công bố. Duyệt công thức rồi công bố ngày sau khi đủ thực nhập.",
+              422,
+            );
+          if (
+            !cycle ||
+            cycle.status === "ARCHIVED" ||
+            !validKitchenRecipe(
+              {
+                id: body.id,
+                name: v.name,
+                status: v.status,
+                version: 1,
+                data: recipeData,
+              },
+              c.ingredients,
+              kitchenConstraintsSchema.parse(cycle.data.constraints),
+            )
+          )
+            throw new AppError(
+              "Món chưa đáp ứng ràng buộc tuần về nguyên liệu, dị ứng, kiểu ăn, giá, kcal hoặc thời gian.",
+              422,
+            );
+        }
+        if (v.status !== "DRAFT") {
+          const review = z
+            .object({
+              quantities: z.literal(true),
+              instructions: z.literal(true),
+            })
+            .safeParse(body.review);
+          if (!review.success)
+            throw new AppError(
+              "Nhân viên bếp cần xác nhận đã kiểm tra định lượng và hướng dẫn nấu trước khi duyệt.",
+              422,
+            );
+        }
         if (
           v.status !== "DRAFT" &&
           (v.data.parts.length < 2 ||
@@ -396,6 +524,19 @@ async function handle(
         )
           throw new AppError("Không được lặp nguyên liệu trong công thức.");
         const c = await catalog(pool, true);
+        if (v.status !== "DRAFT") {
+          const issues = sourceIngredientIssues(
+            {
+              id: body.id ?? "",
+              name: v.name,
+              status: v.status,
+              version: 1,
+              data: recipeData,
+            },
+            c.ingredients,
+          );
+          if (issues.length) throw new AppError(issues.join(" "), 422);
+        }
         for (const p of v.data.parts) {
           const i = c.ingredients.find((i) => i.id === p.ingredientId);
           if (
@@ -413,8 +554,15 @@ async function handle(
         }
         const id = typeof body.id === "string" ? body.id : randomUUID();
         await pool.query(
-          "INSERT INTO recipes(id,name,status,data) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET name=$2,status=$3,data=$4,version=recipes.version+1",
-          [id, v.name, v.status, v.data],
+          "INSERT INTO recipes(id,name,status,data,reviewed_by,reviewed_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO UPDATE SET name=$2,status=$3,data=$4,version=recipes.version+1,reviewed_by=$5,reviewed_at=$6",
+          [
+            id,
+            v.name,
+            v.status,
+            recipeData,
+            v.status === "DRAFT" ? null : s.user!.id,
+            v.status === "DRAFT" ? null : new Date(),
+          ],
         );
         return NextResponse.json({ id });
       }
@@ -427,7 +575,20 @@ async function handle(
             data: z.object({
               description: z.string().max(500),
               image: z.string().regex(/^\/images\/[a-z0-9-]+\.png$/),
-              recipes: z.array(z.string()).min(1).max(5),
+              recipes: z.array(z.string()).min(1).max(14),
+              recipeOptions: z
+                .array(z.array(z.string()).length(3))
+                .max(14)
+                .optional(),
+              schedule: z
+                .array(
+                  z.object({
+                    dayOffset: z.number().int().min(0).max(6),
+                    meal: z.enum(["LUNCH", "DINNER"]),
+                  }),
+                )
+                .max(14)
+                .optional(),
               price1: z.number().int().positive(),
               price2: z.number().int().positive(),
               openDays: z
@@ -437,9 +598,27 @@ async function handle(
             }),
           })
           .parse(body);
+        if (
+          v.data.schedule &&
+          (v.data.schedule.length !== v.data.recipes.length ||
+            new Set(v.data.schedule.map((x) => x.dayOffset + x.meal)).size !==
+              v.data.schedule.length)
+        )
+          throw new AppError("Lịch gói cần khớp từng món và không trùng bữa.");
         const c = await catalog(pool, true);
         if (
-          v.data.recipes.some(
+          v.data.recipeOptions &&
+          (v.data.recipeOptions.length !== v.data.recipes.length ||
+            v.data.recipeOptions.some(
+              (ids, i) =>
+                new Set(ids).size !== 3 || !ids.includes(v.data.recipes[i]),
+            ))
+        )
+          throw new AppError(
+            "Mỗi bữa cần đúng ba món khác nhau và món đề xuất phải thuộc nhóm đó.",
+          );
+        if (
+          [...v.data.recipes, ...(v.data.recipeOptions?.flat() ?? [])].some(
             (id) => !c.recipes.some((r) => r.id === id && r.status !== "DRAFT"),
           )
         )
@@ -466,8 +645,9 @@ async function handle(
           "DELIVERED",
         ];
         await transaction(async (db) => {
+          await lockInventory(db);
           const r = await db.query(
-            "SELECT * FROM deliveries WHERE id=$1 FOR UPDATE",
+            "SELECT d.* FROM deliveries d JOIN orders o ON o.id=d.order_id WHERE d.id=$1 AND NOT o.kitchen_archived FOR UPDATE OF d,o",
             [v.deliveryId],
           );
           if (!r.rowCount) throw new AppError("Không tìm thấy lượt giao.", 404);
@@ -476,6 +656,8 @@ async function handle(
             throw new AppError(
               "Cần chuyển lần lượt các bước chuẩn bị, đóng gói, bàn giao và đã giao.",
             );
+          if (v.status === "PACKED")
+            await consumeDelivery(db, d.order_id, d.day, d.shift);
           await db.query("UPDATE deliveries SET status=$1 WHERE id=$2", [
             v.status,
             d.id,
@@ -500,12 +682,9 @@ async function handle(
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .parse(body.day);
-        const stock = (
-          await pool.query(
-            "SELECT ingredient_id FROM ingredient_stock WHERE day=$1 AND COALESCE(actual,expected)-reserved>0",
-            [day],
-          )
-        ).rows;
+        const stock = (await menuStock(pool, weekStart(day))).filter(
+          (r) => r.day === day && Number(r.expected) > 0,
+        );
         const available = c.ingredients.filter(
           (i) =>
             stock.some((x) => x.ingredient_id === i.id) &&

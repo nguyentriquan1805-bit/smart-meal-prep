@@ -1,4 +1,5 @@
 import { walkQuiz } from "./quiz-helpers";
+import { approvedCatalogFixture } from "./approved-catalog-fixture";
 import {
   test,
   expect,
@@ -6,7 +7,14 @@ import {
   type Page,
 } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
-import { today, addDays } from "../../src/lib/domain";
+import { today, addDays, weekStart } from "../../src/lib/domain";
+let restoreCatalog: (() => Promise<void>) | undefined;
+test.beforeAll(async () => {
+  restoreCatalog = await approvedCatalogFixture();
+});
+test.afterAll(async () => {
+  await restoreCatalog?.();
+});
 const address = {
   name: "An demo",
   phone: "0901234567",
@@ -15,6 +23,14 @@ const address = {
   note: "Dữ liệu giả lập kiểm thử",
 };
 async function post(r: APIRequestContext, path: string, data: unknown = {}) {
+  if (
+    path === "kitchen/recipes" &&
+    (data as { status?: string }).status !== "DRAFT"
+  )
+    data = {
+      ...(data as object),
+      review: { quantities: true, instructions: true },
+    };
   if (path === "ai/plans" || /^plans\/[^/]+\/replace$/.test(path))
     data = { ...(data as object), requestId: crypto.randomUUID() };
   return r.post(`/api/${path}`, { data });
@@ -479,7 +495,22 @@ test("Tồn kho dùng chung, checkout hết hàng, lịch sử bất biến, ng�
   await login(kitchen.request, true);
   await login(other.request, false, true);
   expect((await post(customer.request, "kitchen/state")).status()).toBe(403);
-  const state = await (await post(kitchen.request, "kitchen/state")).json();
+  let state = await (await post(kitchen.request, "kitchen/state")).json();
+  if (!state.orders.length) {
+    const fixture = await (
+      await post(customer.request, "drafts/standard", {
+        kitId: "ba-bua-toi",
+        servings: 1,
+        startDay: addDays(today(), 2),
+      })
+    ).json();
+    expect(
+      (
+        await post(customer.request, `drafts/${fixture.id}/confirm`, address)
+      ).status(),
+    ).toBe(200);
+    state = await (await post(kitchen.request, "kitchen/state")).json();
+  }
   const oldOrder = state.orders[0];
   expect(oldOrder).toBeTruthy();
   expect((await other.request.get(`/orders/${oldOrder.id}`)).status()).toBe(
@@ -498,6 +529,21 @@ test("Tồn kho dùng chung, checkout hết hàng, lịch sử bất biến, ng�
     (s: { day: string; ingredient_id: string }) =>
       s.day === day && s.ingredient_id === "beef",
   );
+  const weekly = state.weeklyStock?.find(
+    (s: { week_start: string; ingredient_id: string }) =>
+      s.week_start === weekStart(day) && s.ingredient_id === "beef",
+  );
+  if (weekly)
+    expect(
+      (
+        await post(kitchen.request, "kitchen/weekly-stock", {
+          day: weekStart(day),
+          ingredientId: "beef",
+          expected: Number(weekly.expected),
+          actual: 0,
+        })
+      ).status(),
+    ).toBe(200);
   await post(kitchen.request, "kitchen/stock", {
     day,
     ingredientId: "beef",
@@ -517,6 +563,13 @@ test("Tồn kho dùng chung, checkout hết hàng, lịch sử bất biến, ng�
       after.orders.some((o: { draft_id: string }) => o.draft_id === draft.id),
     ).toBeFalsy();
   } finally {
+    if (weekly)
+      await post(kitchen.request, "kitchen/weekly-stock", {
+        day: weekStart(day),
+        ingredientId: "beef",
+        expected: Number(weekly.expected),
+        actual: weekly.actual === null ? null : Number(weekly.actual),
+      });
     await post(kitchen.request, "kitchen/stock", {
       day,
       ingredientId: "beef",
@@ -641,13 +694,14 @@ test("Ngân sách thấp và dị ứng trong sốt không tạo plan giả; t�
   const shortageDay = addDays(today(), 6);
   const kitchen = await browser.newContext();
   await login(kitchen.request, true);
-  const stock = (
-    await (await post(kitchen.request, "kitchen/state")).json()
-  ).stock.find(
+  const kitchenState=await (await post(kitchen.request,'kitchen/state')).json();
+  const weeklyForShortage=kitchenState.weeklyStock?.find((s:{week_start:string;ingredient_id:string})=>s.week_start===weekStart(shortageDay)&&s.ingredient_id==='beef');
+  const stock = kitchenState.stock.find(
     (s: { day: string; ingredient_id: string }) =>
       s.day === shortageDay && s.ingredient_id === "beef",
   );
   expect(stock).toBeTruthy();
+  if(weeklyForShortage)expect((await post(kitchen.request,'kitchen/weekly-stock',{day:weekStart(shortageDay),ingredientId:'beef',expected:Number(weeklyForShortage.expected),actual:Number(weeklyForShortage.reserved)+250})).status()).toBe(200);
   await post(kitchen.request, "kitchen/stock", {
     day: shortageDay,
     ingredientId: "beef",
@@ -695,6 +749,7 @@ test("Ngân sách thấp và dị ứng trong sốt không tạo plan giả; t�
       expect(rest + added).toBeLessThanOrEqual(250);
     }
   } finally {
+    if(weeklyForShortage)await post(kitchen.request,'kitchen/weekly-stock',{day:weekStart(shortageDay),ingredientId:'beef',expected:Number(weeklyForShortage.expected),actual:weeklyForShortage.actual===null?null:Number(weeklyForShortage.actual)});
     await post(kitchen.request, "kitchen/stock", {
       day: shortageDay,
       ingredientId: "beef",

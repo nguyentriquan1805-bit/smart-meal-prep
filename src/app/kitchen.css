@@ -1,0 +1,908 @@
+.stock-import,
+.menu-generator {
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin: 24px 0 32px;
+}
+.stock-import h2,
+.menu-generator h2 {
+  margin: 0 0 12px;
+}
+.stock-import .section-head {
+  align-items: start;
+}
+.stock-import .section-head > div {
+  max-width: 66ch;
+}
+.import-upload {
+  display: flex;
+  align-items: end;
+  gap: 20px;
+  margin: 24px 0 12px;
+}
+.import-upload label {
+  flex: 1;
+  min-width: 0;
+}
+.import-upload input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  max-width: 100%;
+  padding: 12px;
+  background: var(--paper);
+}
+.import-preview {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.import-preview .button-row {
+  margin-top: 20px;
+}
+.import-history {
+  padding-left: 24px;
+}
+.import-history li {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.kitchen-view-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 24px;
+}
+.menu-generator > div {
+  max-width: 72ch;
+}
+.menu-generator form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 20px;
+  align-items: end;
+  margin-top: 24px;
+}
+.menu-generator form .field {
+  margin: 0;
+}
+.menu-generator > p {
+  margin-bottom: 0;
+}
+.menu-toolbar {
+  display: flex;
+  align-items: end;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin: 24px 0;
+}
+.menu-toolbar .field {
+  flex: 1;
+  min-width: 200px;
+  margin: 0;
+}
+.menu-toolbar .kitchen-view-tabs {
+  margin: 0;
+}
+.menu-week-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 24px 0;
+}
+.menu-week-nav small {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: inherit;
+}
+.menu-week-nav button {
+  flex-direction: column;
+}
+.menu-generator > .small {
+  margin-top: 16px;
+}
+.kitchen-main .small {
+  font-size: 14px;
+}
+@media (min-width: 1280px) {
+  .kitchen-main .menu-calendar {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+.menu-review-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  background: var(--leaf);
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+.menu-review-bar span {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.menu-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(180px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  align-items: start;
+  padding-bottom: 16px;
+  margin-top: 24px;
+  scrollbar-color: var(--olive) var(--leaf);
+}
+.menu-day {
+  min-width: 0;
+}
+.menu-day > h2 {
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 12px;
+  margin: 0;
+  background: var(--leaf);
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+}
+.menu-meal {
+  background: var(--surface);
+  padding: 16px;
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.menu-slot {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--olive);
+}
+.menu-meal h3 {
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 12px 0;
+  min-height: 76px;
+  overflow-wrap: normal;
+}
+.menu-meal .full {
+  font-size: 14px;
+  padding: 12px 8px;
+}
+.recipe-state {
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 4px 8px;
+  display: inline-block;
+  background: var(--leaf);
+  color: var(--olive);
+}
+.recipe-state.pending {
+  border: 1px solid var(--input);
+  background: var(--paper);
+  color: var(--ink);
+}
+.portion-line {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0;
+}
+.portion-line strong {
+  font-size: 16px;
+}
+.menu-meal details {
+  font-size: 14px;
+  margin: 16px 0 0;
+}
+.menu-meal summary {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.portion-parts {
+  margin: 16px 0;
+}
+.portion-parts > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.portion-parts dt {
+  font-weight: 500;
+}
+.portion-parts dd {
+  margin: 4px 0 0;
+  line-height: 1.6;
+}
+.stock-shortage {
+  display: block;
+  color: var(--error);
+}
+.portion-form label {
+  display: block;
+}
+.portion-form input {
+  width: 100%;
+  margin: 8px 0;
+}
+.portion-form button {
+  width: 100%;
+}
+.menu-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 24px;
+}
+.menu-card-grid .menu-meal h3 {
+  min-height: 0;
+}
+.recipe-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 24px 0;
+}
+.recipe-library-card {
+  border: 1px solid var(--line);
+  padding: 24px;
+  background: var(--surface);
+  display: flex;
+  align-items: start;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.recipe-library-card h2 {
+  font-size: 22px;
+  line-height: 1.4;
+  margin: 0;
+}
+.recipe-library-card p {
+  margin: 0;
+  font-size: 16px;
+}
+.recipe-library-card > button {
+  margin-top: auto;
+  width: 100%;
+}
+.recipe-library-card details {
+  width: 100%;
+  font-size: 14px;
+}
+.recipe-library-card li {
+  margin: 8px 0;
+}
+.recipe-library-card .small {
+  font-size: 14px;
+}
+.kitchen-empty {
+  padding: 40px 24px;
+  border: 1px dashed var(--input);
+  margin: 24px 0;
+  max-width: 76ch;
+}
+.kitchen-empty h3,
+.kitchen-empty h2 {
+  margin-top: 0;
+}
+.recipe-review {
+  background: var(--leaf);
+  padding: 20px;
+  margin: 24px 0;
+}
+.recipe-editor-nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.menu-constraints {
+  grid-column: 1/-1;
+  width: 100%;
+  margin-top: 4px;
+}
+.menu-constraints summary {
+  font-size: 14px;
+  line-height: 1.7;
+  font-weight: 600;
+}
+.menu-constraints .form-grid {
+  margin-top: 20px;
+}
+.weekly-slot {
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin: 0 0 12px;
+  min-width: 0;
+}
+.weekly-day-nav {
+  display: none;
+}
+.weekly-slot > h3 {
+  font-size: 18px;
+  line-height: 1.5;
+  margin: 0 0 8px;
+}
+.weekly-slot > h3 span {
+  font-size: 14px;
+  font-weight: 400;
+  display: block;
+  color: var(--muted);
+}
+.weekly-menu-option {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.menu-option-label {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+.recipe-name-button {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  font-size: 16px;
+  line-height: 1.5;
+  width: 100%;
+  padding: 0 0 8px;
+  overflow-wrap: break-word;
+}
+.weekly-menu-option .small {
+  margin: 8px 0;
+  font-size: 14px;
+}
+.weekly-menu-option details,
+.slot-portions {
+  font-size: 14px;
+  margin: 12px 0 0;
+}
+.weekly-menu-option summary,
+.slot-portions summary {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.weekly-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.weekly-slots-grid > div > h2 {
+  font-size: 18px;
+  margin: 12px 0;
+}
+.weekly-slots-grid .weekly-slot {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.weekly-slots-grid .weekly-slot > h3,
+.weekly-slots-grid .weekly-slot > p,
+.weekly-slots-grid .slot-portions {
+  grid-column: 1/-1;
+}
+.replacement-option {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.replacement-option h3 {
+  margin-top: 0;
+}
+@media (max-width: 1000px) {
+  .weekly-slots-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .weekly-calendar .menu-day {
+    display: none;
+  }
+  .weekly-calendar .menu-day.is-selected {
+    display: block;
+  }
+  .weekly-day-nav {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    margin: 20px 0 12px;
+  }
+  .weekly-day-nav button {
+    padding: 10px 2px;
+    font-size: 14px;
+    display: flex;
+    flex-direction: column;
+  }
+  .weekly-day-nav button span {
+    font-size: 14px;
+  }
+  .weekly-calendar .menu-day > h2 {
+    margin-bottom: 8px;
+  }
+  .weekly-slots-grid .weekly-slot {
+    display: block;
+  }
+  .weekly-menu-option {
+    padding: 16px 0;
+  }
+  .recipe-name-button {
+    font-size: 18px;
+  }
+  .menu-constraints .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.recipe-editor-nav button {
+  font-size: 14px;
+  padding: 10px 12px;
+  flex: 1;
+}
+#recipe-portions,
+#recipe-instructions,
+#recipe-approval {
+  scroll-margin-top: 24px;
+}
+.recipe-review h3 {
+  margin-top: 0;
+}
+.recipe-save-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+.kit-meal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.source-library > h2 {
+  font-family: inherit;
+}
+.source-library .menu-generation {
+  margin-block: 24px;
+}
+.source-library .recipe-card-grid {
+  margin-top: 24px;
+}
+.source-review {
+  margin-top: 32px;
+  max-width: 960px;
+}
+.source-ingredient {
+  margin: 20px 0;
+  padding: 16px;
+  min-width: 0;
+  border: 1px solid var(--line);
+}
+.source-ingredient legend {
+  padding-inline: 8px;
+}
+.source-library a,
+.source-ingredient p {
+  overflow-wrap: anywhere;
+}
+.kitchen-view-tabs {
+  flex-wrap: wrap;
+}
+.kit-meal-grid .meal-row {
+  display: block;
+  padding: 20px;
+  border: 1px solid var(--line);
+}
+.kit-meal-grid .meal-row > img {
+  display: none;
+}
+.meal-row > .meal-row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.kit-meal-grid .meal-row > div {
+  width: auto;
+}
+.kit-meal-grid .meal-row > .meal-row-actions {
+  margin: 12px 0 0;
+}
+.kit-meal-grid .meal-row details {
+  margin-top: 12px;
+}
+.kit-meal-grid .meal-row h3 {
+  font-size: 24px;
+}
+.kit-meal-grid .meal-row .meal-slot-label {
+  color: var(--olive);
+  font-weight: 600;
+}
+@media (min-width: 1700px) {
+  .menu-calendar {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1200px) {
+  .recipe-card-grid,
+  .menu-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .menu-generator form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .menu-generator form > button {
+    grid-column: 1/-1;
+  }
+  .menu-calendar {
+    grid-template-columns: repeat(7, 210px);
+  }
+}
+@media (max-width: 650px) {
+  .stock-import,
+  .menu-generator {
+    padding: 20px 16px;
+  }
+  .stock-import .section-head {
+    display: block;
+  }
+  .stock-import .button {
+    display: inline-flex;
+    margin-top: 12px;
+  }
+  .import-upload {
+    display: block;
+  }
+  .import-upload > button {
+    margin-top: 16px;
+    width: 100%;
+  }
+  .menu-generator form {
+    grid-template-columns: 1fr;
+  }
+  .menu-week-nav {
+    gap: 6px;
+  }
+  .menu-week-nav button {
+    padding: 12px 6px;
+  }
+  .menu-week-nav small {
+    font-size: 13px;
+  }
+  .menu-review-bar {
+    display: block;
+    padding: 16px;
+  }
+  .menu-review-bar > button {
+    width: 100%;
+    margin-top: 12px;
+  }
+  .recipe-card-grid,
+  .menu-card-grid,
+  .kit-meal-grid {
+    grid-template-columns: 1fr;
+  }
+  .kitchen-view-tabs > button {
+    flex: 1;
+    font-size: 14px;
+    padding: 12px 10px;
+  }
+  .menu-toolbar {
+    display: block;
+  }
+  .menu-toolbar .field {
+    margin-bottom: 16px;
+  }
+  .menu-toolbar > button {
+    width: 100%;
+  }
+  .menu-calendar {
+    grid-template-columns: 1fr;
+    overflow: visible;
+  }
+  .menu-day {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .menu-day > h2 {
+    grid-column: 1/-1;
+    min-height: 0;
+  }
+  .menu-meal {
+    padding: 12px;
+  }
+  .menu-meal h3 {
+    font-size: 16px;
+    min-height: 90px;
+  }
+  .menu-meal .small,
+  .menu-meal summary {
+    font-size: 14px;
+  }
+  .menu-card-grid .menu-day {
+    display: block;
+  }
+  .menu-card-grid .menu-meal {
+    padding: 20px;
+  }
+  .menu-card-grid .menu-meal h3 {
+    font-size: 20px;
+  }
+}
+.inventory-intro {
+  max-width: 70ch;
+}
+.inventory-toolbar,
+.inventory-footer,
+.inventory-clear {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 24px 0;
+}
+.inventory-toolbar .field {
+  margin: 0;
+  max-width: 320px;
+}
+.inventory-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  margin: 24px 0 32px;
+}
+.inventory-day-cell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-inline-end: 1px solid var(--line);
+  background: var(--surface);
+}
+.inventory-day-cell:last-child {
+  border-inline-end: 0;
+}
+.inventory-day-cell > .inventory-day {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+.inventory-day-action {
+  margin: 12px;
+  padding: 10px 6px;
+  min-height: 44px;
+  font-size: 13px;
+}
+@media (max-width: 1000px) {
+  .inventory-day-action {
+    margin: 8px 2px;
+    padding: 8px 0;
+    width: auto;
+  }
+}
+.inventory-calendar .inventory-day {
+  align-content: start;
+  padding: 16px 12px;
+  border: 0;
+  border-radius: 0;
+  border-inline-end: 1px solid var(--line);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  color: var(--ink);
+  background: var(--surface);
+  min-width: 0;
+  font-weight: 400;
+  align-self: stretch;
+}
+.inventory-calendar .inventory-day:last-child {
+  border-inline-end: 0;
+}
+.inventory-calendar .inventory-day.selected {
+  background: var(--paper);
+  outline: 2px solid var(--olive);
+  outline-offset: -2px;
+}
+.inventory-day-date {
+  display: block;
+  margin-bottom: 20px;
+}
+.inventory-day-date strong {
+  display: block;
+  margin-top: 8px;
+}
+.inventory-day-content {
+  display: grid;
+  gap: 14px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.inventory-day-content small,
+.inventory-table small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.inventory-received {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.inventory-selected-head {
+  align-items: center;
+  margin-top: 32px;
+}
+.inventory-proposal {
+  padding: 24px;
+  margin: 24px 0;
+  background: var(--leaf);
+}
+.inventory-proposal h3 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+.inventory-proposal > p {
+  max-width: 70ch;
+}
+.inventory-proposal-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 32px;
+  margin: 24px 0;
+}
+.inventory-proposal-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.inventory-proposal-list dt {
+  overflow-wrap: anywhere;
+}
+.inventory-proposal-list dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.inventory-proposal .button-row {
+  justify-content: flex-start;
+}
+@media (max-width: 600px) {
+  .inventory-proposal-list {
+    grid-template-columns: 1fr;
+  }
+  .inventory-proposal .button-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.inventory-table th {
+  text-align: left;
+}
+.inventory-table select {
+  min-width: 155px;
+}
+.inventory-table td {
+  font-variant-numeric: tabular-nums;
+}
+.inventory-history {
+  margin: 32px 0;
+  padding: 24px 0;
+  border-block: 1px solid var(--line);
+}
+.inventory-history li {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.inventory-history li span {
+  display: block;
+  margin-top: 6px;
+}
+.inventory-clear {
+  margin-top: 40px;
+}
+.inventory-clear p {
+  max-width: 60ch;
+}
+.inventory-receipt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px auto;
+  align-items: end;
+  gap: 12px;
+  margin: 20px 0;
+}
+.inventory-receipt-row .field {
+  margin: 0;
+}
+.inventory-clear-form > button {
+  margin: 12px 0;
+}
+@media (max-width: 1000px) {
+  .inventory-calendar {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .inventory-calendar .inventory-day {
+    padding: 12px 4px;
+    text-align: center;
+    font-size: 13px;
+  }
+  .inventory-day-date {
+    margin: 0;
+  }
+  .inventory-day-content {
+    display: none;
+  }
+  .inventory-toolbar,
+  .inventory-footer,
+  .inventory-clear {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .inventory-selected-head {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}
+@media (max-width: 500px) {
+  .kitchen-main .table-wrap .inventory-table {
+    min-width: 0;
+  }
+  .inventory-table,
+  .inventory-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .inventory-table thead {
+    display: none;
+  }
+  .inventory-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--line);
+    margin-bottom: 16px;
+  }
+  .inventory-table th,
+  .inventory-table td {
+    display: block;
+    min-width: 0;
+    border: 0;
+    padding: 16px;
+    text-align: left;
+  }
+  .inventory-table th,
+  .inventory-table td:last-child {
+    grid-column: 1/-1;
+  }
+  .inventory-table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+  .inventory-table select {
+    min-width: 0;
+    width: 100%;
+    padding: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  .inventory-receipt-row {
+    grid-template-columns: minmax(0, 1fr) 100px;
+  }
+  .inventory-receipt-row > button {
+    grid-column: 1/-1;
+    justify-self: end;
+  }
+  .inventory-calendar .inventory-day {
+    font-size: 13px;
+    padding: 14px 2px;
+  }
+  .inventory-day-date strong {
+    font-size: 13px;
+  }
+}

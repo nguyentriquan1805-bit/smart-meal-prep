@@ -36,7 +36,7 @@ function initialProfile(initial: Profile | undefined, days: string[]): Profile {
       ? days
       : Array.from({ length: 7 }, (_, i) => addDays(today(), i + 1))
   )
-    .filter((d) => d > today())
+    .filter((d) => d >= today())
     .slice(0, 7);
   return {
     age: 28,

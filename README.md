@@ -1,5 +1,11 @@
 # Smart Meal-Prep
 
+**Luồng bếp hiện tại:** tải dự kiến tuần để có sẵn phiếu nhập cho từng ngày. Đến ngày, bếp **Xác nhận nhập theo dự kiến**; có thể thêm/bớt trước hoặc sau khi nhập. Gia vị dùng dần chuyển tồn. Soạn menu nháp theo dự kiến/nguồn công thức; chỉ công bố từng ngày khi đủ thực nhập và nhân viên đã duyệt sáu công thức của ngày đó. Xem [luồng hiện hành](docs/kitchen-workflow.md) và [kiểm chứng kho theo ngày](qa/daily-inventory/verification.md).
+
+**Nguồn công thức mới:** AI kéo HTTP trực tiếp từ Món Ngon Mỗi Ngày theo nhóm đạm/rau, có bún/phở, không lưu thư viện nguồn local. Bếp tự thêm công thức và chọn món ưu tiên từng bữa; AI bổ sung sau. Thời gian là tổng khách chuẩn bị+nấu. Xem [luồng bếp](docs/kitchen-workflow.md) và [kiểm chứng nguồn](qa/recipe-source/verification.md).
+
+Trang `/kitchen/recipes` có lịch/ô cho **một tuần, 14 bữa × 3 món** để bếp duyệt. Khách thấy một đề xuất mỗi bữa; bấm **Đổi món** mới thấy hai món còn lại. `/kitchen/ingredients` có lịch nguyên liệu, mẫu Excel dự kiến, phiếu nhập từng ngày, tùy chọn xóa và lịch sử nhập/xuất. Gói mở bán theo ngày có hai bữa. Migrations 005–013 nâng cấp từ bản khảo sát trước đó; lịch sử đơn được giữ nguyên.
+
 Website B2C tiếng Việt bán bộ nguyên liệu sơ chế để khách tự nấu. Next.js App Router, TypeScript, PostgreSQL, session lưu phía server, CSS thuần. Một bếp tại TP.HCM, múi giờ `Asia/Ho_Chi_Minh`, VND. Đặt từng lần, 1 hoặc 2 phần, hai gói chuẩn và planner cá nhân hóa.
 
 **Thanh toán và giao nhận đều mô phỏng.** Xác nhận vẫn tạo đơn, dành nguyên liệu và phiếu sơ chế trong cơ sở dữ liệu. Không thu tiền và không gửi đơn ra dịch vụ giao hàng.
@@ -9,6 +15,8 @@ Website B2C tiếng Việt bán bộ nguyên liệu sơ chế để khách tự 
 Clone repo, mở thư mục `smart-meal-prep` trong Antigravity rồi dán nội dung [ANTIGRAVITY_HANDOFF.txt](ANTIGRAVITY_HANDOFF.txt) vào agent. Prompt ghi trạng thái đã kiểm chứng và các việc còn lại, gồm kiểm chứng AI/thanh toán thật và bổ sung món; lỗi giữ khảo sát khi nạp đã được sửa và giữ lại. Máy mới cần Node.js 20.9+; chạy hai lệnh dưới đây để tạo database demo mới. Dữ liệu local, tài khoản đăng nhập GitHub và khóa API không nằm trong repo.
 
 ## Chạy nhanh
+
+Trên Windows đã cài dependency: bấm đúp **CHAY-LOCAL.cmd** ở thư mục gốc repository. File tự mở database và web, áp dụng migration, rồi mở trình duyệt. Giữ cửa sổ dòng lệnh mở trong lúc dùng. Nếu đang chạy bản cũ, dừng cửa sổ đó trước khi mở lại file. Máy mới cần `npm ci` trước.
 
 Yêu cầu Node.js 20.9+ và npm; bản bàn giao đã kiểm tra với Node 24.13.1 trên Windows.
 

@@ -1,0 +1,16 @@
+{
+  "checkedAt": "2026-11-23T16:26:08.440Z",
+  "method": "HTTP GET + Recipe JSON-LD + visible ingredient list",
+  "url": "https://monngonmoingay.com/lau-ga/",
+  "name": "Lẩu Gà",
+  "originalServings": 4,
+  "minutes": 20,
+  "ingredientLines": 18,
+  "steps": 3,
+  "instructionsComplete": true,
+  "matched": 1,
+  "sourceHash": "c28ec3d3a65084a9da88b6f70363a9950246dfe13b10be7d60c76aa525a35c61",
+  "aiCalls": 0,
+  "importedRecipe": false,
+  "status": "Fresh HTTP preview only; no source cache, recipe approval or publication"
+}
