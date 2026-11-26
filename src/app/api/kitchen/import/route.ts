@@ -2,12 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser, rateLimit } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { parseStockFile, importStock } from "@/lib/stock-import";
+import {
+  parseStockFile,
+  importStock,
+  stockPlanChanges,
+} from "@/lib/stock-import";
+import { requireKitchenPermission } from "@/lib/kitchen-permissions";
+import { inventorySnapshot } from "@/lib/inventory";
 import { weekStart, today, addDays } from "@/lib/domain";
 export const runtime = "nodejs";
 export async function POST(req: NextRequest) {
   try {
     const s = await requireUser("KITCHEN");
+    await requireKitchenPermission(pool, s, "RECEIVE");
     if (
       req.headers.get("origin") &&
       req.headers.get("origin") !==
@@ -41,6 +48,12 @@ export async function POST(req: NextRequest) {
         .rows,
     );
     if (form.get("mode") === "commit") {
+      const revision = Number(form.get("revision"));
+      if (!form.has("revision") || !Number.isInteger(revision))
+        throw new AppError(
+          "Xem trước chênh lệch trước khi thay kế hoạch.",
+          422,
+        );
       if (parsed.errors.length)
         throw new AppError("Sửa các dòng lỗi trước khi nhập kho.", 422);
       return NextResponse.json(
@@ -50,6 +63,8 @@ export async function POST(req: NextRequest) {
           file.name,
           s.user!.id,
           week,
+          undefined,
+          revision,
         ),
       );
     }
@@ -65,8 +80,14 @@ export async function POST(req: NextRequest) {
           row: row.row,
           message: "Ngày nhập phải nằm trong tuần đã chọn.",
         });
+    const snapshot = await inventorySnapshot();
     return NextResponse.json({
       ...parsed,
+      revision: snapshot.revision,
+      changes: stockPlanChanges(
+        parsed.rows,
+        snapshot.rows.filter((r) => r.day >= week && r.day <= addDays(week, 6)),
+      ),
       weekStart: week,
       alreadyImported: !!previous,
     });

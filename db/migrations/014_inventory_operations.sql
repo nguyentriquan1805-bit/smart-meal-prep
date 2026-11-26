@@ -1,0 +1,26 @@
+ALTER TABLE users ADD COLUMN kitchen_permissions text[] NOT NULL DEFAULT '{}';
+UPDATE users SET kitchen_permissions=ARRAY['RECEIVE','RECIPE','MENU','PREP','DISPATCH','MANAGE'] WHERE role='KITCHEN';
+ALTER TABLE ingredients ADD COLUMN version integer NOT NULL DEFAULT 1;
+ALTER TABLE ingredients ADD COLUMN category text NOT NULL DEFAULT 'Chưa phân nhóm';
+ALTER TABLE ingredients ADD COLUMN weight_basis text NOT NULL DEFAULT 'UNCONFIRMED' CHECK(weight_basis IN ('RAW','PREPPED','UNCONFIRMED'));
+ALTER TABLE ingredients ADD COLUMN conversions jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE inventory_stock ADD COLUMN adjustment numeric NOT NULL DEFAULT 0;
+ALTER TABLE inventory_stock ADD COLUMN blocked numeric NOT NULL DEFAULT 0 CHECK(blocked>=0);
+ALTER TABLE inventory_stock ADD COLUMN disposed numeric NOT NULL DEFAULT 0 CHECK(disposed>=0);
+DO $$ DECLARE c record; BEGIN FOR c IN SELECT conname FROM pg_constraint WHERE conrelid='inventory_stock'::regclass AND pg_get_constraintdef(oid) LIKE '%consumed <= received%' LOOP EXECUTE format('ALTER TABLE inventory_stock DROP CONSTRAINT %I',c.conname); END LOOP; END $$;
+ALTER TABLE inventory_stock ADD CONSTRAINT inventory_consumed_nonnegative CHECK(consumed>=0);
+ALTER TABLE inventory_stock ADD CONSTRAINT inventory_physical_balance CHECK(received+adjustment>=consumed+blocked+disposed);
+CREATE TABLE inventory_receipts(id text PRIMARY KEY,day text NOT NULL,kind text NOT NULL CHECK(kind IN ('INITIAL','SUPPLEMENT','CORRECTION','BASELINE')),actor text REFERENCES users,reason text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE inventory_receipt_lines(receipt_id text REFERENCES inventory_receipts,ingredient_id text REFERENCES ingredients,quantity numeric NOT NULL,before_quantity numeric NOT NULL,after_quantity numeric NOT NULL,PRIMARY KEY(receipt_id,ingredient_id));
+-- Baseline documents existing balances; it does not increase inventory.
+INSERT INTO inventory_receipts(id,day,kind,reason) SELECT 'baseline-'||day,day,'BASELINE','Số dư chuyển đổi, không phải lần giao hàng mới' FROM inventory_stock GROUP BY day HAVING SUM(received)>0;
+INSERT INTO inventory_receipt_lines SELECT 'baseline-'||day,ingredient_id,received,0,received FROM inventory_stock WHERE received>0;
+CREATE TABLE inventory_movements(id text PRIMARY KEY,day text NOT NULL,ingredient_id text REFERENCES ingredients,kind text NOT NULL,quantity numeric NOT NULL CHECK(quantity>0),reason text NOT NULL,actor text NOT NULL REFERENCES users,order_id text REFERENCES orders,request_id text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(request_id,day,ingredient_id,kind));
+CREATE TABLE kitchen_day_closures(day text PRIMARY KEY,actor text NOT NULL REFERENCES users,note text NOT NULL,summary jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE recipe_revisions(recipe_id text REFERENCES recipes,version integer NOT NULL,name text NOT NULL,status text NOT NULL,data jsonb NOT NULL,reviewed_by text REFERENCES users,reviewed_at timestamptz,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(recipe_id,version));
+INSERT INTO recipe_revisions(recipe_id,version,name,status,data,reviewed_by,reviewed_at) SELECT id,version,name,status,data,reviewed_by,reviewed_at FROM recipes;
+CREATE TABLE kitchen_order_issues(id text PRIMARY KEY,order_id text NOT NULL REFERENCES orders,day text,kind text NOT NULL,details jsonb NOT NULL,status text NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','RESOLVED')),actor text REFERENCES users,created_at timestamptz NOT NULL DEFAULT now(),resolved_at timestamptz);
+CREATE TABLE kitchen_audit(id text PRIMARY KEY,request_id text UNIQUE,kind text NOT NULL,actor text NOT NULL REFERENCES users,entity text NOT NULL,before_data jsonb,after_data jsonb,reason text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX inventory_receipts_day ON inventory_receipts(day,created_at);
+CREATE INDEX inventory_movements_day ON inventory_movements(day,ingredient_id);
+CREATE INDEX kitchen_issues_open ON kitchen_order_issues(order_id,status);

@@ -2,7 +2,6 @@
 import { useState } from "react";
 import type { ViewData } from "@/lib/view";
 import type { Recipe, Kit } from "@/lib/types";
-import type { MenuCycle } from "@/lib/kitchen-menu";
 import {
   today,
   addDays,
@@ -17,13 +16,18 @@ import {
   type KitchenConstraints,
 } from "@/lib/weekly-menu";
 import { api, errorText, Field, Notice } from "./ui";
+import MenuMealPanel from "./MenuMealPanel";
 import SourceRecipes, { type SourcePreview } from "./SourceRecipes";
 const status = (r: Recipe) =>
   r.status === "SELLING"
     ? "Đang bán"
-    : r.status === "APPROVED"
-      ? "Đã duyệt"
-      : "Chờ bếp duyệt";
+    : r.status === "RETIRED"
+      ? "Đã ngừng dùng"
+      : r.status === "PENDING"
+        ? "Chờ duyệt"
+        : r.status === "APPROVED"
+          ? "Đã duyệt"
+          : "Chờ bếp duyệt";
 export default function KitchenMenu({
   data,
   refresh,
@@ -56,8 +60,6 @@ export default function KitchenMenu({
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState("ALL");
   const [sourcePreviews, setSourcePreviews] = useState<SourcePreview[]>([]);
-  const [reviewedMenuKey, setReviewedMenuKey] = useState("");
-  const [publishDay, setPublishDay] = useState(today());
   const [draftPrice, setDraftPrice] = useState(75000);
   const [chefSelections, setChefSelections] = useState<Record<string, string>>(
     {},
@@ -74,28 +76,6 @@ export default function KitchenMenu({
         cycle.start_day,
       )
     : [];
-  const approved = cycle
-    ? cycle.data.entries
-        .filter((e) => e.day === publishDay)
-        .filter((e) => {
-          const r = data.recipes.find((r) => r.id === e.recipeId);
-          return r?.reviewed_at && r.reviewed_by && r.status !== "DRAFT";
-        }).length
-    : 0;
-  const total =
-    cycle?.data.entries.filter((e) => e.day === publishDay).length ?? 6;
-  const publicationKey = cycle
-    ? JSON.stringify([
-        cycle.id,
-        publishDay,
-        cycle.data,
-        data.recipes.map((r) => [r.id, r.version, r.reviewed_at]),
-        data.weeklyStock?.filter((s) => s.week_start === cycle.start_day),
-        data.ingredients,
-        data.inventory,
-        data.inventoryAllocations,
-      ])
-    : "";
   const proposedNames =
     cycle?.data.entries
       .filter((e) => e.option === 1)
@@ -207,22 +187,6 @@ export default function KitchenMenu({
             </div>
           );
         })}
-        <details className="slot-portions">
-          <summary>Chỉnh số phần của bữa</summary>
-          <PortionForm
-            key={group[0].portions}
-            cycle={cycle!}
-            entry={group[0]}
-            busy={busy}
-            save={(n) =>
-              act(
-                "kitchen/menu-portions",
-                { id: cycle!.id, day, meal, portions: n },
-                "Đã cập nhật số phần cho cả nhóm ba món của bữa.",
-              )
-            }
-          />
-        </details>
       </section>
     );
   }
@@ -583,93 +547,12 @@ export default function KitchenMenu({
                   </button>
                 </div>
               </div>
-              <section
-                className="recipe-review"
-                aria-label="Nhân viên bếp duyệt menu ngày"
-              >
-                <h2>Duyệt công thức, mở bán theo thực nhập</h2>
-                <p>
-                  Menu tuần dùng kế hoạch nhập để soạn nháp. Chỉ công bố từng
-                  ngày sau khi đã nhận đủ nguyên liệu và duyệt cả 6 công thức
-                  của ngày đó.
-                </p>
-                <Field label="Ngày muốn công bố">
-                  <select
-                    value={
-                      Array.from({ length: 7 }, (_, i) =>
-                        addDays(cycle.start_day, i),
-                      ).includes(publishDay)
-                        ? publishDay
-                        : ""
-                    }
-                    onChange={(e) => {
-                      setPublishDay(e.target.value);
-                      setReviewedMenuKey("");
-                    }}
-                  >
-                    <option value="" disabled>
-                      Chọn ngày
-                    </option>
-                    {Array.from({ length: 7 }, (_, i) =>
-                      addDays(cycle.start_day, i),
-                    ).map((d) => (
-                      <option key={d} value={d}>
-                        {dateLabel(d)}
-                        {cycle.published_days?.includes(d)
-                          ? " · đã công bố"
-                          : ""}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <p>
-                  <strong>
-                    {approved}/{total} công thức ngày đã duyệt
-                  </strong>{" "}
-                  · {cycle.published_days?.length ?? 0}/7 ngày đã công bố
-                </p>
-                <label className="check-line">
-                  <input
-                    type="checkbox"
-                    disabled={
-                      busy ||
-                      approved !== 6 ||
-                      cycle.published_days?.includes(publishDay)
-                    }
-                    checked={
-                      !!cycle.published_days?.includes(publishDay) ||
-                      reviewedMenuKey === publicationKey
-                    }
-                    onChange={(e) =>
-                      setReviewedMenuKey(e.target.checked ? publicationKey : "")
-                    }
-                  />
-                  Tôi đã kiểm tra công thức, hướng dẫn và thực nhập của ngày
-                  được chọn.
-                </label>
-                <button
-                  disabled={
-                    busy ||
-                    approved !== 6 ||
-                    publishDay < today() ||
-                    cycle.published_days?.includes(publishDay) ||
-                    reviewedMenuKey !== publicationKey
-                  }
-                  onClick={() =>
-                    void act(
-                      "kitchen/menu-publish",
-                      { id: cycle.id, day: publishDay, reviewConfirmed: true },
-                      "Đã công bố menu ngày " +
-                        dateLabel(publishDay) +
-                        ". Khách chỉ thấy món đề xuất; đổi món mới hiện hai món còn lại.",
-                    )
-                  }
-                >
-                  {cycle.published_days?.includes(publishDay)
-                    ? "Ngày đã mở bán"
-                    : "Duyệt & công bố ngày"}
-                </button>
-              </section>
+              <MenuMealPanel
+                key={cycle.id}
+                data={data}
+                cycle={cycle}
+                refresh={refresh}
+              />
               <p className="small">
                 {cycle.data.aiStatus}. Bấm tên món để kiểm tra và duyệt. Nguyên
                 liệu tươi tính đúng ngày; gia vị dùng dần được chuyển tồn. Khách
@@ -860,46 +743,5 @@ export default function KitchenMenu({
         </>
       )}
     </>
-  );
-}
-function PortionForm({
-  cycle,
-  entry,
-  busy,
-  save,
-}: {
-  cycle: MenuCycle;
-  entry: { portions: number };
-  busy: boolean;
-  save: (n: number) => Promise<void>;
-}) {
-  const [count, setCount] = useState(entry.portions);
-  return (
-    <form
-      className="portion-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save(count);
-      }}
-    >
-      <label>
-        Số phần của bữa
-        <input
-          type="number"
-          min={1}
-          max={500}
-          required
-          value={count}
-          disabled={cycle.status !== "DRAFT"}
-          onChange={(e) => setCount(Number(e.target.value))}
-        />
-      </label>
-      <button
-        className="secondary"
-        disabled={busy || cycle.status !== "DRAFT" || count === entry.portions}
-      >
-        Lưu số phần
-      </button>
-    </form>
   );
 }

@@ -10,7 +10,7 @@ const children=[];
 let stopping=false;
 function run(args){const c=spawn(process.execPath,args,{cwd:root,stdio:'inherit',windowsHide:true});children.push(c);return c;}
 function done(c){return new Promise((resolve,reject)=>{c.once('error',reject);c.once('exit',code=>code===0?resolve():reject(new Error('Tien trinh dung voi ma '+code)));});}
-async function webReady(){try{const r=await fetch('http://127.0.0.1:3000/auth',{signal:AbortSignal.timeout(1500)});return r.ok;}catch{return false;}}
+async function webReady(){try{const r=await fetch('http://127.0.0.1:3000/api/health',{signal:AbortSignal.timeout(1500)});const status=await r.json();return r.ok&&status.service==='smart-meal-prep'&&status.ready===true;}catch{return false;}}
 async function waitFor(check,child,seconds){for(let i=0;i<seconds;i++){if(child?.exitCode!==null&&child?.exitCode!==undefined)throw new Error('Tien trinh khoi dong da dung. Xem loi o tren.');if(await check())return;await new Promise(r=>setTimeout(r,1000));}throw new Error('Khoi dong qua lau. Xem loi o tren.');}
 function open(){console.log('\nDA SAN SANG: '+url+'\nGiu cua so nay mo trong khi dung web. Ctrl+C de dung.\n');if(!noBrowser&&process.platform==='win32'){const b=spawn('cmd.exe',['/c','start','',url],{stdio:'ignore',windowsHide:true});b.on('error',()=>{});b.unref();}}
 function stop(){if(stopping)return;stopping=true;for(const c of children)if(c.exitCode===null)c.kill();}

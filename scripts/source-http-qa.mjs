@@ -31,6 +31,7 @@ globalThis.fetch = async (input, options) => {
         { headers: { "content-type": "text/html" } },
       );
     }
+    if(url.pathname==='/qa-source-large/')return new Response(`<script type="application/ld+json">${JSON.stringify({'@type':'Recipe',name:'Lẩu Gà · fixture QA',recipeYield:'4 người',totalTime:'PT25M',recipeIngredient:Array.from({length:18},(_,i)=>`Nguyên liệu kiểm thử ${i+1} 100g`),recipeInstructions:[{text:'Sơ chế đủ các thành phần kiểm thử.'},{text:'Nấu chín toàn bộ nguyên liệu kiểm thử.'},{text:'Chia phần và kiểm tra thành phẩm.'}]})}</script>`,{headers:{'content-type':'text/html'}});
     const match = url.pathname.match(/^\/qa-live-source-(\d)\/$/);
     if (match) {
       const index = Number(match[1]),
@@ -57,6 +58,8 @@ globalThis.fetch = async (input, options) => {
         { headers: { "content-type": "text/html" } },
       );
     }
+    return new Response("Nguồn QA không có fixture cho URL này",{status:503});
   }
+  if(!["localhost","127.0.0.1"].includes(url.hostname))throw new Error("QA blocked unexpected external request: "+url.hostname);
   return originalFetch(input, options);
 };

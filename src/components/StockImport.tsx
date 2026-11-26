@@ -2,9 +2,11 @@
 import { useState, useRef } from "react";
 import { Notice, Field } from "./ui";
 import { dateLabel, weekStart, today, addDays } from "@/lib/domain";
-import type { ImportRow } from "@/lib/stock-import";
+import type { ImportRow, PlanChange } from "@/lib/stock-import";
 import type { ViewData } from "@/lib/view";
 type Preview = {
+  revision: number;
+  changes: PlanChange[];
   rows: ImportRow[];
   errors: { row: number; message: string }[];
   alreadyImported: boolean;
@@ -36,6 +38,8 @@ export default function StockImport({
       form.set("file", file);
       form.set("mode", mode);
       form.set("weekStart", week);
+      if (mode === "commit" && preview)
+        form.set("revision", String(preview.revision));
       const response = await fetch("/api/kitchen/import", {
         method: "POST",
         body: form,
@@ -156,35 +160,78 @@ export default function StockImport({
             </Notice>
           )}
           <div className="table-wrap">
-            <table>
+            <table aria-label="Chênh lệch dự kiến theo ngày">
               <thead>
                 <tr>
-                  <th>Dòng</th>
-                  <th>Thực phẩm</th>
-                  <th>Ngày nhập</th>
-                  <th>Trong file</th>
-                  <th>Dự kiến theo ngày</th>
+                  <th>Ngày / nguyên liệu</th>
+                  <th>Dự kiến cũ</th>
+                  <th>Dự kiến mới</th>
+                  <th>Thay đổi</th>
                 </tr>
               </thead>
               <tbody>
-                {preview.rows.map((row) => (
-                  <tr key={row.row}>
-                    <td>{row.row}</td>
-                    <td>{row.name}</td>
-                    <td>{dateLabel(row.day)}</td>
+                {preview.changes.map((r) => (
+                  <tr key={r.day + r.ingredientId}>
                     <td>
-                      {row.originalQuantity} {row.originalUnit}
+                      {dateLabel(r.day)} · {r.name}
                     </td>
                     <td>
-                      <strong>
-                        {row.quantity} {row.unit}
-                      </strong>
+                      {r.before} {r.unit}
+                    </td>
+                    <td>
+                      {r.after} {r.unit}
+                    </td>
+                    <td>
+                      {
+                        {
+                          ADD: "Thêm",
+                          REMOVE: "Bỏ",
+                          INCREASE: "Tăng",
+                          DECREASE: "Giảm",
+                          UNCHANGED: "Giữ nguyên",
+                        }[r.kind]
+                      }{" "}
+                      · {r.delta > 0 ? "+" : ""}
+                      {r.delta} {r.unit}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <details>
+            <summary>Các dòng và quy đổi trong file</summary>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Dòng</th>
+                    <th>Thực phẩm</th>
+                    <th>Ngày nhập</th>
+                    <th>Trong file</th>
+                    <th>Dự kiến theo ngày</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.rows.map((row) => (
+                    <tr key={row.row}>
+                      <td>{row.row}</td>
+                      <td>{row.name}</td>
+                      <td>{dateLabel(row.day)}</td>
+                      <td>
+                        {row.originalQuantity} {row.originalUnit}
+                      </td>
+                      <td>
+                        <strong>
+                          {row.quantity} {row.unit}
+                        </strong>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
           <div className="button-row">
             <button
               disabled={

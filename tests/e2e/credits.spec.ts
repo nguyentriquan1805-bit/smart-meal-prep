@@ -1,5 +1,9 @@
 import { walkQuiz } from "./quiz-helpers";
-import { approvedCatalogFixture } from "./approved-catalog-fixture";
+import {
+  approvedCatalogFixture,
+  qaBaseURL,
+  qaKitId,
+} from "./approved-catalog-fixture";
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { today, addDays } from "../../src/lib/domain";
@@ -111,8 +115,8 @@ test("Mỗi tài khoản chỉ một tuần miễn phí, lỗi không mất lư�
 test("Mua mã và nạp không trùng, mã gắn tài khoản, tạo lại/đổi món trừ đúng loại lượt", async ({
   browser,
 }) => {
-  const c = await browser.newContext({ baseURL: "http://127.0.0.1:3000" });
-  const other = await browser.newContext({ baseURL: "http://127.0.0.1:3000" });
+  const c = await browser.newContext({ baseURL: qaBaseURL });
+  const other = await browser.newContext({ baseURL: qaBaseURL });
   await register(c.request);
   await register(other.request);
   const key = randomUUID();
@@ -200,9 +204,9 @@ test("Đơn meal kit nhận đúng một mã tặng, nạp được cả lượt
   await register(request);
   const d = await (
     await post(request, "drafts/standard", {
-      kitId: "ba-bua-toi",
+      kitId: qaKitId(),
       servings: 1,
-      startDay: addDays(today(), 11),
+      startDay: today(),
     })
   ).json();
   const address = {
@@ -217,7 +221,7 @@ test("Đơn meal kit nhận đúng một mã tặng, nạp được cả lượt
   ).json();
   expect(o.id).toBeTruthy();
   expect(o.bonusCode.plan_credits).toBe(1);
-  expect(o.bonusCode.swap_credits).toBe(3);
+  expect(o.bonusCode.swap_credits).toBe(1);
   await post(request, `drafts/${d.id}/confirm`, address);
   let state = await (await post(request, "credits/state")).json();
   expect(state.codes).toHaveLength(1);
@@ -229,7 +233,7 @@ test("Đơn meal kit nhận đúng một mã tặng, nạp được cả lượt
   expect(state.balance).toEqual({
     free_plan_used: false,
     plan_credits: 1,
-    swap_credits: 3,
+    swap_credits: 1,
   });
 });
 test("Quiz áp dụng thuần chay và kỹ năng vào danh sách món, điều kiện không có món không mất free", async ({

@@ -8,12 +8,12 @@ import {
   dateLabel,
   shiftLabel,
   statusLabels,
-  demands,
   today,
   addDays,
 } from "@/lib/domain";
 import { api, errorText, Notice, Drawer, Field, MealDetail } from "./ui";
 import DailyInventory from "./DailyInventory";
+import KitchenOperations from "./KitchenOperations";
 import KitchenMenu from "./KitchenMenu";
 export default function Kitchen({
   route,
@@ -26,6 +26,7 @@ export default function Kitchen({
   const dates = [
     ...new Set([
       ...state.shifts.map((s) => s.day),
+      ...state.orders.flatMap((o) => o.deliveries.map((d) => d.day)),
       ...Array.from({ length: 29 }, (_, i) => addDays(today(), i)),
     ]),
   ].sort();
@@ -57,24 +58,14 @@ export default function Kitchen({
       (m) => m.deliveryDay === d.day && m.shift === d.shift,
     ),
   );
-  const shortage = (state.inventory ?? [])
-    .filter(
-      (s) =>
-        s.day === day &&
-        Number(s.received) - Number(s.consumed) <
-          (state.inventoryAllocations ?? [])
-            .filter((a) => a.day === day && a.ingredient_id === s.ingredient_id)
-            .reduce((sum, a) => sum + Number(a.quantity), 0),
-    )
+  const shortage = (state.inventoryShortages ?? [])
+    .filter((s) => s.day === day)
     .map((s) => ({
       ...s,
-      expected: s.planned,
-      actual: String(Number(s.received) - Number(s.consumed)),
-      reserved: String(
-        (state.inventoryAllocations ?? [])
-          .filter((a) => a.day === day && a.ingredient_id === s.ingredient_id)
-          .reduce((sum, a) => sum + Number(a.quantity), 0),
-      ),
+      ingredient_id: s.ingredientId,
+      actual: String(s.usable),
+      expected: "0",
+      reserved: String(s.reserved),
     }));
   async function refresh() {
     setState(await api("kitchen/state"));
@@ -96,7 +87,7 @@ export default function Kitchen({
   }
   const rows = (
     <div className="table-wrap">
-      <table>
+      <table className="work-table">
         <thead>
           <tr>
             <th>Đơn / nguồn</th>
@@ -109,7 +100,7 @@ export default function Kitchen({
         <tbody>
           {deliveries.map((d) => (
             <tr key={d.id}>
-              <td>
+              <td data-label="Đơn / nguồn">
                 <button
                   className="text-button"
                   onClick={() => setOrder(d.order)}
@@ -120,18 +111,18 @@ export default function Kitchen({
                   {d.order.source === "STANDARD" ? "Gói có sẵn" : "Cá nhân hóa"}
                 </small>
               </td>
-              <td>{shiftLabel(d.shift)}</td>
-              <td className="num">
+              <td data-label="Ca giao">{shiftLabel(d.shift)}</td>
+              <td data-label="Kit">
                 {
                   d.order.snapshot.meals.filter(
                     (m) => m.deliveryDay === d.day && m.shift === d.shift,
                   ).length
                 }
               </td>
-              <td>
+              <td data-label="Trạng thái">
                 <span className="status">{statusLabels[d.status]}</span>
               </td>
-              <td>
+              <td data-label="Thao tác">
                 <Link href="/kitchen/prep" className="text-link">
                   Mở phiếu sơ chế
                 </Link>
@@ -190,8 +181,8 @@ export default function Kitchen({
             <Field label="Ca giao">
               <select value={shift} onChange={(e) => setShift(e.target.value)}>
                 <option value="ALL">Tất cả ca</option>
-                <option value="LUNCH">10:00–12:00</option>
-                <option value="EVENING">16:00–18:00</option>
+                <option value="LUNCH">Ca trưa</option>
+                <option value="EVENING">Ca tối</option>
               </select>
             </Field>
             <button
@@ -240,6 +231,62 @@ export default function Kitchen({
             <div className="kitchen-notes">
               <h2>Cần kiểm tra</h2>
               <ul>
+                <li>
+                  <Link href="/kitchen/ingredients">
+                    {
+                      (state.inventory ?? []).filter(
+                        (r) =>
+                          r.day === day &&
+                          Number(r.planned) > 0 &&
+                          !r.actual_confirmed,
+                      ).length
+                    }{" "}
+                    nguyên liệu dự kiến hôm nay cần xác nhận nhận hàng
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/kitchen/recipes">
+                    {
+                      (state.menuMeals ?? []).filter(
+                        (m) =>
+                          m.day === day &&
+                          (m.content_status !== "APPROVED" ||
+                            m.sale_status !== "OPEN"),
+                      ).length
+                    }{" "}
+                    bữa cần duyệt hoặc mở bán
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/kitchen/prep">
+                    {
+                      (state.kitchenKits ?? []).filter(
+                        (k) =>
+                          k.meal_data.day === day &&
+                          ![
+                            "PACKED",
+                            "HANDED_OFF",
+                            "DELIVERED",
+                            "CANCELLED",
+                          ].includes(k.status),
+                      ).length
+                    }{" "}
+                    kit đang chờ kiểm tra/đóng gói
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/kitchen/prep">
+                    {
+                      deliveries.filter(
+                        (d) =>
+                          !["HANDED_OFF", "DELIVERED", "CANCELLED"].includes(
+                            d.status,
+                          ),
+                      ).length
+                    }{" "}
+                    lượt giao chưa bàn giao
+                  </Link>
+                </li>
                 <li>
                   <Link href="/kitchen/orders">
                     {
@@ -313,219 +360,14 @@ export default function Kitchen({
             }
           />
         )}
-        {route === "/kitchen/orders" && (
-          <>
-            <p className="small">
-              Cùng bảng vận hành cho gói chuẩn và cá nhân hóa. Bấm mã đơn để xem
-              kit và người nhận.
-            </p>
-            <div className="button-row">
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() =>
-                  act(
-                    "kitchen/archive-demo-orders",
-                    {},
-                    "Đã dọn đơn demo/kiểm thử khỏi vận hành bếp và hoàn lại lượng kho đã dành. Đơn khách khác được giữ lại.",
-                  )
-                }
-              >
-                Dọn đơn demo / kiểm thử
-              </button>
-            </div>
-            {rows}
-            {!state.orders.length && (
-              <div className="kitchen-empty">
-                <h2>Chưa có đơn cần chuẩn bị</h2>
-                <p>
-                  Đơn khách xác nhận sẽ xuất hiện tại đây theo ngày và ca giao.
-                </p>
-              </div>
-            )}
-            <h2>Tất cả đơn đã nhận</h2>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Mã đơn</th>
-                    <th>Nguồn</th>
-                    <th>Kit</th>
-                    <th>Tổng</th>
-                    <th>Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.orders.map((o) => (
-                    <tr key={o.id}>
-                      <td>
-                        <button
-                          className="text-button"
-                          onClick={() => setOrder(o)}
-                        >
-                          {o.id}
-                        </button>
-                      </td>
-                      <td>
-                        {o.source === "STANDARD" ? "Gói có sẵn" : "Cá nhân hóa"}
-                      </td>
-                      <td>{o.snapshot.meals.length}</td>
-                      <td>{currency(o.total)}</td>
-                      <td>{statusLabels[o.status]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-        {route === "/kitchen/prep" && (
-          <>
-            <div className="section-head compact">
-              <div>
-                <h2>Tổng lượng cần chuẩn bị</h2>
-                <p className="small">
-                  Tổng hợp từ ảnh chụp kit của đơn đã xác nhận, theo ngày và ca
-                  đang chọn.
-                </p>
-              </div>
-              <button
-                className="secondary no-print"
-                onClick={() => window.print()}
-              >
-                In phiếu ca
-              </button>
-            </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nguyên liệu</th>
-                    <th>Tổng phải cân</th>
-                    <th>Dùng cho</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {demands(meals).map((d) => {
-                    const p = meals
-                      .flatMap((m) => m.parts)
-                      .find((p) => p.id === d.ingredientId)!;
-                    return (
-                      <tr key={`${d.day}-${d.ingredientId}`}>
-                        <td>{p.name}</td>
-                        <td className="num">
-                          <strong>
-                            {d.quantity} {p.unit}
-                          </strong>
-                        </td>
-                        <td>{d.names.join(", ")}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {!meals.length && (
-                <p className="empty-row">Chưa có kit trong ca này.</p>
-              )}
-            </div>
-            <h2>Phiếu cân chia từng kit</h2>
-            <Notice>
-              Giao nhận mô phỏng. Cập nhật “Đã giao” tại đây để khách xem trạng
-              thái sau khi tải lại.
-            </Notice>
-            {deliveries.map((d) => (
-              <section className="prep-ticket" key={d.id}>
-                <div className="section-head compact">
-                  <div>
-                    <h3>
-                      {d.order.id} · {shiftLabel(d.shift)}
-                    </h3>
-                    <span className="small">
-                      {d.order.source === "STANDARD"
-                        ? "Gói có sẵn"
-                        : "Cá nhân hóa"}{" "}
-                      · {statusLabels[d.status]}
-                    </span>
-                  </div>
-                  {d.status !== "DELIVERED" && (
-                    <button
-                      disabled={busy}
-                      onClick={() => {
-                        const states = [
-                          "CONFIRMED",
-                          "PREPARING",
-                          "PACKED",
-                          "HANDED_OFF",
-                          "DELIVERED",
-                        ];
-                        const next = states[states.indexOf(d.status) + 1];
-                        act(
-                          "kitchen/delivery-status",
-                          { deliveryId: d.id, status: next },
-                          `Đã cập nhật ${statusLabels[next].toLowerCase()}.`,
-                        );
-                      }}
-                    >
-                      {
-                        statusLabels[
-                          [
-                            "CONFIRMED",
-                            "PREPARING",
-                            "PACKED",
-                            "HANDED_OFF",
-                            "DELIVERED",
-                          ][
-                            [
-                              "CONFIRMED",
-                              "PREPARING",
-                              "PACKED",
-                              "HANDED_OFF",
-                              "DELIVERED",
-                            ].indexOf(d.status) + 1
-                          ]
-                        ]
-                      }
-                      {d.status === "HANDED_OFF" ? " · mô phỏng" : ""}
-                    </button>
-                  )}
-                </div>
-                {d.order.snapshot.meals
-                  .filter((m) => m.deliveryDay === d.day && m.shift === d.shift)
-                  .map((m, i) => (
-                    <div className="prep-kit" key={m.id}>
-                      <h3>
-                        {m.name} · {m.servings} phần
-                      </h3>
-                      <p className="small">
-                        Mã kit {d.order.id}-{i + 1} · {m.totalWeight} g cả kit ·
-                        hướng dẫn v{m.version}
-                      </p>
-                      <div className="prep-checks">
-                        {m.parts.map((p) => (
-                          <label className="check-line" key={p.id}>
-                            <input type="checkbox" />
-                            <span>
-                              {p.name}
-                              {p.packet ? ` · gói ${p.packet}` : ""}:{" "}
-                              <strong>
-                                {p.quantity} {p.unit}
-                              </strong>
-                              <small>{p.prep}</small>
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                      <p className="small">
-                        Đóng riêng từng thành phần, bịt kín gói gia vị A/B theo
-                        công thức. Đối chiếu mã kit, số phần và hướng dẫn trước
-                        khi bàn giao. Checklist dùng kiểm đếm tại ca; trạng thái
-                        lượt giao được lưu trên server.
-                      </p>
-                    </div>
-                  ))}
-              </section>
-            ))}
-          </>
+        {(route === "/kitchen/orders" || route === "/kitchen/prep") && (
+          <KitchenOperations
+            data={state}
+            day={day}
+            shift={shift}
+            refresh={refresh}
+            orders={route === "/kitchen/orders"}
+          />
         )}
         {editRecipe && (
           <Drawer
@@ -563,7 +405,7 @@ export default function Kitchen({
           <Drawer title="Biên soạn gói có sẵn" onClose={() => setEditKit(null)}>
             <KitForm
               kit={editKit}
-              recipes={state.recipes}
+              recipes={[...state.recipes, ...(state.menuOffers ?? [])]}
               dates={dates}
               save={async (value) => {
                 const ok = await act(
@@ -622,7 +464,6 @@ export default function Kitchen({
   );
 }
 function RecipeForm({
-  menuPublished = false,
   recipe,
   ingredients,
   dates,
@@ -953,6 +794,14 @@ function RecipeForm({
       </section>
       {error && <Notice error>{error}</Notice>}
       <div className="recipe-save-actions">
+        <button className="secondary" value="PENDING" disabled={busy}>
+          Gửi chờ duyệt
+        </button>
+        {r.id && (
+          <button className="secondary" value="RETIRED" disabled={busy}>
+            Ngừng dùng công thức
+          </button>
+        )}
         <button className="secondary" value="DRAFT" disabled={busy}>
           Lưu bản nháp
         </button>
@@ -962,15 +811,6 @@ function RecipeForm({
         >
           {busy ? "Đang lưu…" : "Duyệt công thức"}
         </button>
-        {(!r.data.menuSlot || menuPublished) && (
-          <button
-            className="secondary"
-            value="SELLING"
-            disabled={busy || !review.quantities || !review.instructions}
-          >
-            Duyệt và mở bán
-          </button>
-        )}
       </div>
     </form>
   );

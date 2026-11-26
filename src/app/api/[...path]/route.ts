@@ -1,9 +1,8 @@
-import {
-  inventoryAction,
-  lockInventory,
-  consumeDelivery,
-  menuStock,
-} from "@/lib/inventory";
+import { requireKitchenPermission } from "@/lib/kitchen-permissions";
+import { kitchenOperation } from "@/lib/kitchen-operations";
+import { saveRecipeVersion } from "@/lib/recipe-versions";
+import { updateIngredient } from "@/lib/ingredient-service";
+import { inventoryAction, menuStock } from "@/lib/inventory";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { randomUUID } from "node:crypto";
@@ -24,6 +23,7 @@ import {
   standardQuote,
   createDraft,
   createPlan,
+  savePreparedPlan,
   getOwned,
   replacementOptions,
   replaceMeal,
@@ -45,15 +45,11 @@ import type { DraftData } from "@/lib/types";
 import { kitchenAction } from "@/lib/kitchen-service";
 import { sourceIngredientIssues } from "@/lib/ingredient-match";
 import { recipeSourceAction } from "@/lib/recipe-source-service";
-import {
-  kitchenConstraintsSchema,
-  validKitchenRecipe,
-} from "@/lib/weekly-menu";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const recipeSchema = z.object({
   name: z.string().min(3).max(100),
-  status: z.enum(["DRAFT", "APPROVED", "SELLING"]),
+  status: z.enum(["DRAFT", "PENDING", "APPROVED", "SELLING", "RETIRED"]),
   data: z.object({
     image: z.string().regex(/^\/images\/[a-z0-9-]+\.png$/),
     description: z.string().max(500),
@@ -234,7 +230,19 @@ async function handle(
       const p = profileSchema.parse(body);
       const requestId = z.uuid().parse(body.requestId);
       return NextResponse.json(
-        await personalize(s, "PLAN", requestId, (db) => createPlan(s, p, db)),
+        await personalize(
+          s,
+          "PLAN",
+          requestId,
+          (db, prepared) =>
+            savePreparedPlan(
+              s,
+              prepared as Awaited<ReturnType<typeof createPlan>>,
+              db,
+              p.save,
+            ),
+          () => createPlan(s, p, pool, true),
+        ),
       );
     }
     if (segments[0] === "plans") {
@@ -275,12 +283,35 @@ async function handle(
       }
       if (segments[2] === "checkout") {
         const p = await getOwned("plans", id, s);
-        const data = await refreshQuote(p.data);
+        const input = z
+          .object({
+            mealIds: z.array(z.string()).min(1).max(14),
+            revision: z.number().int(),
+          })
+          .parse(body);
+        if (p.revision !== input.revision)
+          throw new AppError(
+            "Kế hoạch đã thay đổi; tải lại rồi chọn bữa.",
+            409,
+          );
+        const selected = (p.data as DraftData).meals.filter((m) =>
+          input.mealIds.includes(m.id),
+        );
+        if (
+          selected.length !== new Set(input.mealIds).size ||
+          selected.some((m) => !m.orderable)
+        )
+          throw new AppError(
+            "Chỉ mua các bữa đang mở bán và còn đủ hàng.",
+            409,
+          );
+        const data = await refreshQuote(totals({ ...p.data, meals: selected }));
         return NextResponse.json(
           await createDraft(s, { ...data, planId: id, revision: p.revision }),
         );
       }
     }
+
     if (segments[0] === "drafts" && segments[1]) {
       const s = await requireSession();
       const id = segments[1];
@@ -356,6 +387,9 @@ async function handle(
         );
       if (
         [
+          "kitchen/menu-regenerate",
+          "kitchen/menu-meal",
+          "kitchen/service-configure",
           "kitchen/menu-generate",
           "kitchen/menu-portions",
           "kitchen/menu-publish",
@@ -368,6 +402,8 @@ async function handle(
           "Ghi nhận thực nhập bằng chức năng Nhập hàng trong lịch kho.",
           410,
         );
+      if (path === "kitchen/ingredient-update")
+        return NextResponse.json(await updateIngredient(body, s));
       if (path === "kitchen/ingredients") {
         const v = z
           .object({
@@ -396,6 +432,11 @@ async function handle(
             packUnit: z.enum(["g", "ml"]).nullable().optional(),
           })
           .parse(body);
+        await requireKitchenPermission(
+          pool,
+          s,
+          v.dataStatus === "KNOWN" ? "RECIPE" : "RECEIVE",
+        );
         if (v.unit === "gói" && (!v.packSize || !v.packUnit || v.step !== 1))
           throw new AppError(
             "Nguyên liệu tính theo gói cần cỡ gói g/ml và bước chia 1 gói.",
@@ -446,6 +487,7 @@ async function handle(
               ).rows[0]
             : null;
         const recipeData = {
+          ...existing?.data,
           ...v.data,
           ...(existing?.data.source ? { source: existing.data.source } : {}),
           ...(existing?.data.menuOrigin
@@ -455,47 +497,7 @@ async function handle(
             ? { menuSlot: existing.data.menuSlot }
             : {}),
         };
-        if (existing?.data.menuSlot && v.status !== "DRAFT") {
-          const cycle = (
-            await pool.query("SELECT * FROM kitchen_menu_cycles WHERE id=$1", [
-              existing.data.menuSlot.cycleId,
-            ])
-          ).rows[0];
-          const c = await catalog(pool, true);
-          if (
-            v.status === "SELLING" &&
-            !(
-              await pool.query(
-                "SELECT 1 FROM kitchen_menu_days WHERE cycle_id=$1 AND day=$2",
-                [existing.data.menuSlot.cycleId, existing.data.menuSlot.day],
-              )
-            ).rowCount
-          )
-            throw new AppError(
-              "Menu chưa được nhân viên bếp duyệt và công bố. Duyệt công thức rồi công bố ngày sau khi đủ thực nhập.",
-              422,
-            );
-          if (
-            !cycle ||
-            cycle.status === "ARCHIVED" ||
-            !validKitchenRecipe(
-              {
-                id: body.id,
-                name: v.name,
-                status: v.status,
-                version: 1,
-                data: recipeData,
-              },
-              c.ingredients,
-              kitchenConstraintsSchema.parse(cycle.data.constraints),
-            )
-          )
-            throw new AppError(
-              "Món chưa đáp ứng ràng buộc tuần về nguyên liệu, dị ứng, kiểu ăn, giá, kcal hoặc thời gian.",
-              422,
-            );
-        }
-        if (v.status !== "DRAFT") {
+        if (["APPROVED", "SELLING"].includes(v.status)) {
           const review = z
             .object({
               quantities: z.literal(true),
@@ -509,14 +511,13 @@ async function handle(
             );
         }
         if (
-          v.status !== "DRAFT" &&
+          ["APPROVED", "SELLING"].includes(v.status) &&
           (v.data.parts.length < 2 ||
             v.data.steps.filter((s) => s.trim().length >= 5).length < 3 ||
-            !v.data.tools.length ||
-            !v.data.openDays.length)
+            !v.data.tools.length)
         )
           throw new AppError(
-            "Công thức đã duyệt cần đủ nguyên liệu, ít nhất 3 bước nấu, dụng cụ và lịch mở bán.",
+            "Công thức đã duyệt cần đủ nguyên liệu, ít nhất 3 bước nấu, dụng cụ.",
           );
         if (
           new Set(v.data.parts.map((p) => p.ingredientId)).size !==
@@ -524,7 +525,7 @@ async function handle(
         )
           throw new AppError("Không được lặp nguyên liệu trong công thức.");
         const c = await catalog(pool, true);
-        if (v.status !== "DRAFT") {
+        if (["APPROVED", "SELLING"].includes(v.status)) {
           const issues = sourceIngredientIssues(
             {
               id: body.id ?? "",
@@ -549,24 +550,24 @@ async function handle(
             throw new AppError(
               "Kiểm tra mã nguyên liệu, giới hạn và bước cân từng thành phần.",
             );
-          if (v.status !== "DRAFT" && i.data_status !== "KNOWN")
+          if (
+            ["APPROVED", "SELLING"].includes(v.status) &&
+            (i.data_status !== "KNOWN" ||
+              !i.weight_basis ||
+              i.weight_basis === "UNCONFIRMED")
+          )
             throw new AppError("Không thể duyệt nguyên liệu chưa xác định.");
         }
         const id = typeof body.id === "string" ? body.id : randomUUID();
-        await pool.query(
-          "INSERT INTO recipes(id,name,status,data,reviewed_by,reviewed_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO UPDATE SET name=$2,status=$3,data=$4,version=recipes.version+1,reviewed_by=$5,reviewed_at=$6",
-          [
-            id,
-            v.name,
-            v.status,
-            recipeData,
-            v.status === "DRAFT" ? null : s.user!.id,
-            v.status === "DRAFT" ? null : new Date(),
-          ],
+        const result = await saveRecipeVersion(
+          { id, name: v.name, status: v.status, data: recipeData },
+          typeof body.version === "number" ? body.version : undefined,
+          s,
         );
-        return NextResponse.json({ id });
+        return NextResponse.json(result);
       }
       if (path === "kitchen/kits") {
+        await requireKitchenPermission(pool, s, "MENU");
         const v = z
           .object({
             id: z.string().optional(),
@@ -605,7 +606,7 @@ async function handle(
               v.data.schedule.length)
         )
           throw new AppError("Lịch gói cần khớp từng món và không trùng bữa.");
-        const c = await catalog(pool, true);
+        const c = await catalog(pool, !v.active);
         if (
           v.data.recipeOptions &&
           (v.data.recipeOptions.length !== v.data.recipes.length ||
@@ -622,7 +623,9 @@ async function handle(
             (id) => !c.recipes.some((r) => r.id === id && r.status !== "DRAFT"),
           )
         )
-          throw new AppError("Gói chỉ được chứa công thức đã duyệt.");
+          throw new AppError(
+            "Gói đang bán chỉ được lấy món từ đúng các bữa đã duyệt và đang mở bán.",
+          );
         const id = v.id || randomUUID();
         await pool.query(
           "INSERT INTO meal_kits(id,name,active,data) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET name=$2,active=$3,data=$4",
@@ -630,52 +633,17 @@ async function handle(
         );
         return NextResponse.json({ id });
       }
-      if (path === "kitchen/delivery-status") {
-        const v = z
-          .object({
-            deliveryId: z.string(),
-            status: z.enum(["PREPARING", "PACKED", "HANDED_OFF", "DELIVERED"]),
-          })
-          .parse(body);
-        const states = [
-          "CONFIRMED",
-          "PREPARING",
-          "PACKED",
-          "HANDED_OFF",
-          "DELIVERED",
-        ];
-        await transaction(async (db) => {
-          await lockInventory(db);
-          const r = await db.query(
-            "SELECT d.* FROM deliveries d JOIN orders o ON o.id=d.order_id WHERE d.id=$1 AND NOT o.kitchen_archived FOR UPDATE OF d,o",
-            [v.deliveryId],
-          );
-          if (!r.rowCount) throw new AppError("Không tìm thấy lượt giao.", 404);
-          const d = r.rows[0];
-          if (states.indexOf(v.status) !== states.indexOf(d.status) + 1)
-            throw new AppError(
-              "Cần chuyển lần lượt các bước chuẩn bị, đóng gói, bàn giao và đã giao.",
-            );
-          if (v.status === "PACKED")
-            await consumeDelivery(db, d.order_id, d.day, d.shift);
-          await db.query("UPDATE deliveries SET status=$1 WHERE id=$2", [
-            v.status,
-            d.id,
-          ]);
-          const all = await db.query(
-            "SELECT status FROM deliveries WHERE order_id=$1",
-            [d.order_id],
-          );
-          const status =
-            states[Math.min(...all.rows.map((x) => states.indexOf(x.status)))];
-          await db.query("UPDATE orders SET status=$1 WHERE id=$2", [
-            status,
-            d.order_id,
-          ]);
-        });
-        return NextResponse.json({ ok: true });
-      }
+      if (
+        [
+          "kitchen/delivery-status",
+          "kitchen/kit-check",
+          "kitchen/order-swap",
+          "kitchen/resolve-issue",
+        ].includes(path)
+      )
+        return NextResponse.json(await kitchenOperation(path, body, s));
       if (path === "ai/kitchen/recipe-ideas") {
+        await requireKitchenPermission(pool, s, "RECIPE");
         await rateLimit(`ai:${s.hash}`, 8);
         const c = await catalog(pool, true);
         const day = z

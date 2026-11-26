@@ -2,6 +2,7 @@ import type { Recipe, Ingredient } from "./types";
 import { addDays } from "./domain";
 
 export type MenuEntry = {
+  menuOrigin?: "CHEF" | "WEB";
   day: string;
   meal: "LUNCH" | "DINNER";
   recipeId: string;

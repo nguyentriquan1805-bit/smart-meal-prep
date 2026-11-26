@@ -6,6 +6,77 @@ import { AppError } from "./errors";
 import type { Ingredient } from "./types";
 import { ingredientNamesMatch } from "./ingredient-match";
 import { lockInventory } from "./inventory";
+export type PlanChange = {
+  day: string;
+  ingredientId: string;
+  name: string;
+  unit: string;
+  before: number;
+  after: number;
+  delta: number;
+  kind: "ADD" | "REMOVE" | "INCREASE" | "DECREASE" | "UNCHANGED";
+};
+export function stockPlanChanges(
+  rows: ImportRow[],
+  existing: {
+    day: string;
+    ingredient_id: string;
+    name: string;
+    unit: string;
+    planned: string;
+  }[],
+): PlanChange[] {
+  const changes = new Map<string, PlanChange>();
+  for (const row of existing)
+    if (Number(row.planned) > 0)
+      changes.set(row.day + "|" + row.ingredient_id, {
+        day: row.day,
+        ingredientId: row.ingredient_id,
+        name: row.name,
+        unit: row.unit,
+        before: Number(row.planned),
+        after: 0,
+        delta: 0,
+        kind: "UNCHANGED",
+      });
+  for (const row of rows) {
+    const key = row.day + "|" + row.ingredientId;
+    const change = changes.get(key) ?? {
+      day: row.day,
+      ingredientId: row.ingredientId,
+      name: row.name,
+      unit: row.unit,
+      before: 0,
+      after: 0,
+      delta: 0,
+      kind: "UNCHANGED",
+    };
+    change.after += row.quantity;
+    changes.set(key, change);
+  }
+  return [...changes.values()]
+    .map(
+      (r) =>
+        ({
+          ...r,
+          delta: r.after - r.before,
+          kind:
+            r.before === r.after
+              ? "UNCHANGED"
+              : r.before === 0
+                ? "ADD"
+                : r.after === 0
+                  ? "REMOVE"
+                  : r.after > r.before
+                    ? "INCREASE"
+                    : "DECREASE",
+        }) as PlanChange,
+    )
+    .sort(
+      (a, b) =>
+        a.day.localeCompare(b.day) || a.name.localeCompare(b.name, "vi"),
+    );
+}
 export type ImportRow = {
   row: number;
   ingredientId: string;
@@ -141,7 +212,12 @@ export async function parseStockFile(bytes: Buffer, ingredients: Ingredient[]) {
         lit: ["ml", 1000],
         goi: ["gói", 1],
       };
-      const conversion = conversions[inputUnit];
+      const custom = ingredient.conversions?.find(
+        (c) => normalize(c.unit) === inputUnit,
+      );
+      const conversion: [string, number] | undefined = custom
+        ? [ingredient.unit, custom.factor]
+        : conversions[inputUnit];
       if (!conversion || conversion[0] !== ingredient.unit)
         throw new Error(
           "Đơn vị không khớp. " +
@@ -190,6 +266,7 @@ export async function importStock(
   userId: string,
   week: string,
   testDb?: DB,
+  expectedRevision?: number,
 ) {
   if (
     week !== weekStart(week) ||
@@ -214,6 +291,11 @@ export async function importStock(
     const revision = (
       await db.query("SELECT revision FROM inventory_state WHERE id=1")
     ).rows[0].revision;
+    if (expectedRevision !== undefined && Number(revision) !== expectedRevision)
+      throw new AppError(
+        "Kho đã thay đổi từ lúc xem trước; xem lại chênh lệch rồi lưu.",
+        409,
+      );
     const inserted = await db.query(
       "INSERT INTO stock_imports(id,file_hash,filename,imported_by,rows,week_start) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(file_hash) DO NOTHING RETURNING id",
       [

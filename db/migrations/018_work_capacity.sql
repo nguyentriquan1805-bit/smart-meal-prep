@@ -1,0 +1,2 @@
+-- Work belongs to the meal; combining delivery slots never frees meal preparation capacity.
+UPDATE delivery_shifts s SET booked_servings=COALESCE((SELECT SUM((m->>'servings')::integer) FROM orders o CROSS JOIN LATERAL jsonb_array_elements(o.snapshot->'meals') m WHERE NOT o.kitchen_archived AND m->>'day'=s.day AND CASE WHEN m->>'meal'='LUNCH' THEN 'LUNCH' ELSE 'EVENING' END=s.shift AND EXISTS(SELECT 1 FROM deliveries d WHERE d.order_id=o.id AND d.day=m->>'deliveryDay' AND d.shift=m->>'shift' AND (d.status!='CANCELLED' OR d.issued_at IS NOT NULL))),0);

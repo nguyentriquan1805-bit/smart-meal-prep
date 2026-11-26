@@ -21,12 +21,17 @@ const staff: Session = {
     role: "KITCHEN",
   },
 };
-test("Thực nhập lặp không cộng hai lần; đóng gói trừ FIFO một lần; xóa có phạm vi và chặn tồn đã giữ", async () => {
+test("Thực nhập lặp không cộng hai lần; xuất sơ chế trừ FIFO một lần; xóa có phạm vi và chặn tồn đã giữ", async () => {
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
     // Session-local tables shadow production. Clear tests never touch real stock.
     for (const name of [
+      "inventory_receipts",
+      "inventory_receipt_lines",
+      "inventory_movements",
+      "kitchen_order_issues",
+      "kitchen_audit",
       "ingredients",
       "inventory_stock",
       "inventory_days",
@@ -36,6 +41,7 @@ test("Thực nhập lặp không cộng hai lần; đóng gói trừ FIFO một 
       "inventory_plan_weeks",
       "stock_imports",
       "kitchen_menu_days",
+      "kitchen_menu_meals",
       "meal_kits",
       "delivery_shifts",
     ])

@@ -855,7 +855,7 @@ export default function MealQuiz({
                 {dayCount} ngày · {p.slots.length} bữa · {p.servings} người
               </p>
               <p className="quiz-small">
-                Hiện phục vụ trưa 10:00–12:00 và tối 16:00–18:00. Có thể ghép ca
+                Hiện phục vụ trưa trưa và tối tối. Có thể ghép ca
                 tại checkout. Phí giao demo 15.000 ₫ / lượt.
               </p>
             </div>

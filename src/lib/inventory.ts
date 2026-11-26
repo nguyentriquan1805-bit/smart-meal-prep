@@ -1,4 +1,12 @@
 import {
+  stockWorkflowAction,
+  stockShortages,
+  recordReceipt,
+  invalidateStockSales,
+  refreshShortageIssues,
+} from "./stock-workflow";
+import { requireKitchenPermission } from "./kitchen-permissions";
+import {
   inventoryBudget,
   type InventoryRow,
   type Allocation,
@@ -38,7 +46,7 @@ export async function inventorySnapshot() {
   // holding a transaction while the rest of the dashboard loads in parallel.
   return (
     await pool.query(`SELECT revision,
-    (SELECT COALESCE(jsonb_agg(to_jsonb(s)||jsonb_build_object('planned',s.planned::text,'received',s.received::text,'consumed',s.consumed::text,'name',i.name,'unit',i.unit,'inventory_mode',i.inventory_mode,'actual_confirmed',d.day IS NOT NULL) ORDER BY s.day,i.name),'[]') FROM inventory_stock s JOIN ingredients i ON i.id=s.ingredient_id LEFT JOIN inventory_days d ON d.day=s.day WHERE i.archived_at IS NULL) AS rows,
+    (SELECT COALESCE(jsonb_agg(to_jsonb(s)||jsonb_build_object('planned',s.planned::text,'received',s.received::text,'consumed',s.consumed::text,'adjustment',s.adjustment::text,'blocked',s.blocked::text,'disposed',s.disposed::text,'name',i.name,'unit',i.unit,'inventory_mode',i.inventory_mode,'actual_confirmed',d.day IS NOT NULL) ORDER BY s.day,i.name),'[]') FROM inventory_stock s JOIN ingredients i ON i.id=s.ingredient_id LEFT JOIN inventory_days d ON d.day=s.day WHERE i.archived_at IS NULL) AS rows,
     (SELECT COALESCE(jsonb_agg(to_jsonb(a)||jsonb_build_object('quantity',a.quantity::text,'inventory_mode',i.inventory_mode)),'[]') FROM inventory_allocations a JOIN ingredients i ON i.id=a.ingredient_id WHERE a.status='RESERVED') AS allocations,
     (SELECT COALESCE(jsonb_agg(jsonb_build_object('day',d.day,'confirmed_at',d.confirmed_at) ORDER BY d.day),'[]') FROM inventory_days d) AS days
     FROM inventory_state WHERE id=1`)
@@ -107,7 +115,7 @@ export async function reserveInventory(db: DB, orderId: string, meals: Meal[]) {
       meals.filter((m) => m.deliveryDay === day && m.shift === shift),
     ))
       await db.query(
-        "INSERT INTO inventory_allocations(order_id,day,shift,ingredient_id,quantity) VALUES($1,$2,$3,$4,$5)",
+        "INSERT INTO inventory_allocations(order_id,day,shift,ingredient_id,quantity) VALUES($1,$2,$3,$4,$5) ON CONFLICT(order_id,day,shift,ingredient_id) DO UPDATE SET quantity=EXCLUDED.quantity,status='RESERVED' WHERE inventory_allocations.status='RELEASED'",
         [orderId, day, shift, d.ingredientId, d.quantity],
       );
   }
@@ -121,13 +129,20 @@ async function consume(
 ) {
   const rows = (
     await db.query(
-      "SELECT s.* FROM inventory_stock s JOIN ingredients i ON i.id=s.ingredient_id WHERE s.ingredient_id=$1 AND (s.day=$2 OR (i.inventory_mode='PANTRY' AND s.day<=$2)) AND received>consumed ORDER BY day FOR UPDATE OF s",
+      "SELECT s.* FROM inventory_stock s JOIN ingredients i ON i.id=s.ingredient_id WHERE s.ingredient_id=$1 AND (s.day=$2 OR (i.inventory_mode='PANTRY' AND s.day<=$2)) AND received+adjustment>consumed+blocked+disposed ORDER BY day FOR UPDATE OF s",
       [ingredientId, day],
     )
   ).rows;
   let remaining = quantity;
   for (const r of rows) {
-    const amount = Math.min(remaining, Number(r.received) - Number(r.consumed));
+    const amount = Math.min(
+      remaining,
+      Number(r.received) +
+        Number(r.adjustment ?? 0) -
+        Number(r.consumed) -
+        Number(r.blocked ?? 0) -
+        Number(r.disposed ?? 0),
+    );
     await db.query(
       "UPDATE inventory_stock SET consumed=consumed+$3 WHERE day=$1 AND ingredient_id=$2",
       [r.day, ingredientId, amount],
@@ -153,6 +168,20 @@ export async function consumeDelivery(
       [orderId, day, shift],
     )
   ).rows;
+  const shortages = await stockShortages(db);
+  if (
+    shortages.some(
+      (s) =>
+        s.orders.includes(orderId) &&
+        (s.mode === "PANTRY" || s.day === day) &&
+        rows.some((r) => r.ingredient_id === s.ingredientId),
+    )
+  )
+    throw new AppError(
+      "Có thiếu hụt cho đơn đã nhận. Bổ sung hoặc xử lý nghĩa vụ trước khi xuất sơ chế.",
+      409,
+      { shortages },
+    );
   for (const r of rows) {
     await consume(db, r.ingredient_id, day, Number(r.quantity));
     await db.query(
@@ -190,6 +219,14 @@ export async function inventoryAction(
       (await db.query("SELECT revision FROM inventory_state WHERE id=1"))
         .rows[0].revision,
     );
+    await requireKitchenPermission(db, s, "RECEIVE");
+    if (
+      path === "kitchen/inventory-movement" ||
+      path === "kitchen/inventory-close"
+    )
+      return stockWorkflowAction(db, path, raw, s, revision);
+    if (path === "kitchen/inventory-issue")
+      await requireKitchenPermission(db, s, "PREP");
     if (path === "kitchen/inventory-reconcile")
       return reconcileInventory(db, raw, s.user!.id, revision);
     if (
@@ -197,13 +234,15 @@ export async function inventoryAction(
       path === "kitchen/inventory-clear"
     ) {
       const input = clearSchema.parse(raw);
+      if (input.target !== "PLANS" || input.scope === "ALL")
+        await requireKitchenPermission(db, s, "MANAGE");
       if (input.target === "CATALOG" && input.scope !== "ALL")
         throw new AppError("Xóa danh mục áp dụng cho toàn bộ dữ liệu kho.");
       const from = input.scope === "WEEK" ? weekStart(input.day) : input.day;
       const to = input.scope === "WEEK" ? addDays(from, 6) : from;
       const affected = (
         await db.query(
-          "SELECT count(*) AS rows,COALESCE(SUM(planned),0) AS planned,COALESCE(SUM(received-consumed),0) AS remaining FROM inventory_stock WHERE ($1='ALL' OR day BETWEEN $2 AND $3)",
+          "SELECT count(*) AS rows,COALESCE(SUM(planned),0) AS planned,COALESCE(SUM(received+adjustment-consumed-disposed),0) AS remaining,COALESCE(SUM(consumed),0) AS issued,COALESCE(SUM(blocked),0) AS blocked_quantity FROM inventory_stock WHERE ($1='ALL' OR day BETWEEN $2 AND $3)",
           [input.scope, from, to],
         )
       ).rows[0];
@@ -222,13 +261,25 @@ export async function inventoryAction(
           )
         ).rows[0].count,
       );
-      const blocked = input.target !== "PLANS" && reserved > 0;
+      const issues = Number(
+        (
+          await db.query(
+            "SELECT count(*) FROM kitchen_order_issues WHERE status='OPEN' AND ($1='ALL' OR day IS NULL OR day BETWEEN $2 AND $3)",
+            [input.scope, from, to],
+          )
+        ).rows[0].count,
+      );
+      const blocked = input.target !== "PLANS" && (reserved > 0 || issues > 0);
       const preview = {
         revision,
         rows: Number(affected.rows),
         catalogCount,
+        physical: Number(affected.remaining),
+        issued: Number(affected.issued),
+        blockedQuantity: Number(affected.blocked_quantity),
         blocked,
         reservations: reserved,
+        unresolvedIssues: issues,
       };
       if (path.endsWith("-preview")) return preview;
       const confirmed = z
@@ -259,8 +310,37 @@ export async function inventoryAction(
         );
       }
       if (input.target !== "PLANS") {
+        await invalidateStockSales(
+          db,
+          input.scope === "ALL" ? "0000-01-01" : from,
+          true,
+        );
+        const losses = (await inventoryRows(db)).filter(
+          (r) =>
+            (input.scope === "ALL" || (r.day >= from && r.day <= to)) &&
+            Number(r.received) +
+              Number(r.adjustment ?? 0) -
+              Number(r.consumed) -
+              Number(r.disposed ?? 0) >
+              0,
+        );
+        for (const r of losses)
+          await db.query(
+            "INSERT INTO inventory_movements(id,day,ingredient_id,kind,quantity,reason,actor,request_id) VALUES($1,$2,$3,'RESET',$4,'Xóa tồn theo phạm vi đã xác nhận',$5,$6)",
+            [
+              crypto.randomUUID(),
+              r.day,
+              r.ingredient_id,
+              Number(r.received) +
+                Number(r.adjustment ?? 0) -
+                Number(r.consumed) -
+                Number(r.disposed ?? 0),
+              s.user!.id,
+              crypto.randomUUID(),
+            ],
+          );
         await db.query(
-          "UPDATE inventory_stock SET received=consumed WHERE ($1='ALL' OR day BETWEEN $2 AND $3)",
+          "UPDATE inventory_stock SET disposed=received+adjustment-consumed,blocked=0 WHERE ($1='ALL' OR day BETWEEN $2 AND $3)",
           [input.scope, from, to],
         );
         // Pantry changes can affect later days. Withdraw publications conservatively.
@@ -272,7 +352,7 @@ export async function inventoryAction(
           [input.scope === "ALL" ? "0000-01-01" : from],
         );
       }
-      if (input.target === "CATALOG" || input.target === "BOTH")
+      if (input.target !== "PLANS")
         await db.query(
           "DELETE FROM inventory_days WHERE $1='ALL' OR day BETWEEN $2 AND $3",
           [input.scope, from, to],
@@ -290,32 +370,16 @@ export async function inventoryAction(
       );
       return { ok: true };
     }
-    if (path === "kitchen/inventory-mode") {
-      const v = z
-        .object({ ingredientId: z.string(), mode: z.enum(["DAILY", "PANTRY"]) })
-        .parse(raw);
-      const active = await db.query(
-        "SELECT 1 FROM inventory_stock WHERE ingredient_id=$1 AND received>consumed UNION ALL SELECT 1 FROM inventory_allocations WHERE ingredient_id=$1 AND status='RESERVED'",
-        [v.ingredientId],
+    if (path === "kitchen/inventory-mode")
+      throw new AppError(
+        "Sửa cách lưu kho trong Danh mục để kiểm tra phiên bản và các món phụ thuộc.",
+        410,
       );
-      if (active.rowCount)
-        throw new AppError(
-          "Chỉ đổi cách lưu kho khi đã dùng hết tồn và không có đơn đang giữ nguyên liệu.",
-          409,
-        );
-      await db.query(
-        "UPDATE ingredients SET inventory_mode=$2 WHERE id=$1 AND archived_at IS NULL",
-        [v.ingredientId, v.mode],
-      );
-      await db.query(
-        "UPDATE inventory_state SET revision=revision+1 WHERE id=1",
-      );
-      return { ok: true };
-    }
     const v = z
       .object({
         day: daySchema,
         requestId: z.uuid(),
+        revision: z.number().int().optional(),
         rows: z
           .array(
             z.object({
@@ -350,6 +414,26 @@ export async function inventoryAction(
         throw new AppError("Mã yêu cầu đã dùng cho dữ liệu khác.", 409);
       return { ok: true, reused: true };
     }
+    if (v.revision !== undefined && v.revision !== revision)
+      throw new AppError(
+        "Kho đã thay đổi; tải lại phiếu trước khi nhận thêm.",
+        409,
+      );
+    if (new Set(v.rows.map((r) => r.ingredientId)).size !== v.rows.length)
+      throw new AppError("Mỗi nguyên liệu chỉ nhập một dòng.");
+    const receiptBefore =
+      path === "kitchen/inventory-receive"
+        ? (await inventoryRows(db))
+            .filter((r) => r.day === v.day)
+            .map((r) => ({
+              ingredientId: r.ingredient_id,
+              quantity: Number(r.received),
+            }))
+        : [];
+    const alreadyReceived =
+      path === "kitchen/inventory-receive" &&
+      !!(await db.query("SELECT 1 FROM inventory_days WHERE day=$1", [v.day]))
+        .rowCount;
     for (const row of v.rows) {
       const i = (
         await db.query(
@@ -387,6 +471,25 @@ export async function inventoryAction(
         "INSERT INTO inventory_days(day,confirmed_by) VALUES($1,$2) ON CONFLICT(day) DO UPDATE SET confirmed_by=$2,confirmed_at=now()",
         [v.day, s.user!.id],
       );
+    if (path === "kitchen/inventory-receive") {
+      const after = (await inventoryRows(db))
+        .filter((r) => r.day === v.day)
+        .map((r) => ({
+          ingredientId: r.ingredient_id,
+          quantity: Number(r.received),
+        }));
+      await recordReceipt(
+        db,
+        v.requestId,
+        v.day,
+        alreadyReceived ? "SUPPLEMENT" : "INITIAL",
+        s.user!.id,
+        "Nhận hàng thực tế theo phiếu",
+        receiptBefore,
+        after,
+      );
+    }
+    await refreshShortageIssues(db, s.user!.id);
     await db.query(
       "INSERT INTO inventory_events(id,kind,actor,payload) VALUES($1,$2,$3,$4)",
       [v.requestId, path, s.user!.id, v],

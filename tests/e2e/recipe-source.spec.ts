@@ -16,7 +16,15 @@ const sourceId = randomBytes(16).toString("hex"),
   hash = randomBytes(32).toString("hex");
 const fixtureName = "Công thức QA tổng hợp";
 const week = weekStart(addDays(today(), 7));
+test.beforeAll(async () => {
+  await pool.query(
+    "UPDATE ingredients SET weight_basis='RAW' WHERE id IN ('rice','carrot')",
+  );
+});
 test.afterAll(async () => {
+  await pool.query("DELETE FROM recipe_revisions WHERE recipe_id=$1", [
+    "web-" + sourceId,
+  ]);
   await pool.query("DELETE FROM recipes WHERE id=$1", ["web-" + sourceId]);
   await pool.end();
 });
@@ -160,6 +168,9 @@ test("Nguồn: phân quyền, đủ mapping, chia định lượng, chống nh�
       )
     ).rows[0].source.url,
   ).toBe(source.url);
+  await pool.query("DELETE FROM recipe_revisions WHERE recipe_id=$1", [
+    recipe.id,
+  ]);
   await pool.query("DELETE FROM recipes WHERE id=$1", [recipe.id]);
 });
 test("Nguồn: kéo HTTP trực tiếp, xem tạm và khớp nguyên liệu trên desktop/mobile", async ({
@@ -175,12 +186,15 @@ test("Nguồn: kéo HTTP trực tiếp, xem tạm và khớp nguyên liệu trê
   await page.getByText("Nhập từ link món cụ thể", { exact: true }).click();
   await page
     .getByLabel("Link món trên Món Ngon Mỗi Ngày")
-    .fill("https://monngonmoingay.com/lau-ga/");
+    .fill("https://monngonmoingay.com/qa-source-large/");
   await page
     .getByRole("button", { name: "Đọc công thức từ link", exact: true })
     .click();
   const card = page.locator(".source-library article").filter({
-    has: page.getByRole("heading", { name: "Lẩu Gà", exact: true }),
+    has: page.getByRole("heading", {
+      name: "Lẩu Gà · fixture QA",
+      exact: true,
+    }),
   });
   await expect(card).toBeVisible();
   await mkdir("qa/recipe-source", { recursive: true });

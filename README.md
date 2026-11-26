@@ -1,14 +1,17 @@
+<!-- Operational contract updated 25/11/2026; older QA evidence remains dated historical evidence. -->
 # Smart Meal-Prep
 
-**Luồng bếp hiện tại:** tải dự kiến tuần để có sẵn phiếu nhập cho từng ngày. Đến ngày, bếp **Xác nhận nhập theo dự kiến**; có thể thêm/bớt trước hoặc sau khi nhập. Gia vị dùng dần chuyển tồn. Soạn menu nháp theo dự kiến/nguồn công thức; chỉ công bố từng ngày khi đủ thực nhập và nhân viên đã duyệt sáu công thức của ngày đó. Xem [luồng hiện hành](docs/kitchen-workflow.md) và [kiểm chứng kho theo ngày](qa/daily-inventory/verification.md).
+**Luồng bếp hiện tại:** tải dự kiến tuần để có sẵn phiếu nhập cho từng ngày. Đến ngày, bếp **Xác nhận nhập theo dự kiến**; có thể thêm/bớt trước hoặc sau khi nhập. Gia vị dùng dần chuyển tồn. Soạn menu nháp theo dự kiến/nguồn công thức; duyệt nội dung theo từng bữa; chỉ mở bán bữa đủ thực nhập, giờ nhận đơn và năng lực ca. Xem [luồng hiện hành](docs/kitchen-workflow.md) và [kiểm chứng kho theo ngày](qa/daily-inventory/verification.md).
 
 **Nguồn công thức mới:** AI kéo HTTP trực tiếp từ Món Ngon Mỗi Ngày theo nhóm đạm/rau, có bún/phở, không lưu thư viện nguồn local. Bếp tự thêm công thức và chọn món ưu tiên từng bữa; AI bổ sung sau. Thời gian là tổng khách chuẩn bị+nấu. Xem [luồng bếp](docs/kitchen-workflow.md) và [kiểm chứng nguồn](qa/recipe-source/verification.md).
 
-Trang `/kitchen/recipes` có lịch/ô cho **một tuần, 14 bữa × 3 món** để bếp duyệt. Khách thấy một đề xuất mỗi bữa; bấm **Đổi món** mới thấy hai món còn lại. `/kitchen/ingredients` có lịch nguyên liệu, mẫu Excel dự kiến, phiếu nhập từng ngày, tùy chọn xóa và lịch sử nhập/xuất. Gói mở bán theo ngày có hai bữa. Migrations 005–013 nâng cấp từ bản khảo sát trước đó; lịch sử đơn được giữ nguyên.
+Trang `/kitchen/recipes` có lịch/ô cho **một tuần, 14 bữa × 3 món** để bếp duyệt. Khách thấy một đề xuất mỗi bữa; bấm **Đổi món** mới thấy hai món còn lại. `/kitchen/ingredients` có lịch nguyên liệu, mẫu Excel dự kiến, phiếu nhập từng ngày, tùy chọn xóa và lịch sử nhập/xuất. Gói được tạo từ các bữa đang mở bán, có thể chỉ trưa, chỉ tối hoặc cả ngày. Migrations 005–018 nâng cấp từ bản khảo sát trước đó; lịch sử đơn được giữ nguyên.
 
 Website B2C tiếng Việt bán bộ nguyên liệu sơ chế để khách tự nấu. Next.js App Router, TypeScript, PostgreSQL, session lưu phía server, CSS thuần. Một bếp tại TP.HCM, múi giờ `Asia/Ho_Chi_Minh`, VND. Đặt từng lần, 1 hoặc 2 phần, hai gói chuẩn và planner cá nhân hóa.
 
 **Thanh toán và giao nhận đều mô phỏng.** Xác nhận vẫn tạo đơn, dành nguyên liệu và phiếu sơ chế trong cơ sở dữ liệu. Không thu tiền và không gửi đơn ra dịch vụ giao hàng.
+
+Xem [hướng dẫn một ngày làm việc của bếp](docs/kitchen-day-guide.md), [sơ đồ/trạng thái và migration](docs/kitchen-operations-blueprint.md), [ma trận 59 tình huống](docs/kitchen-acceptance.md).
 
 ## Tiếp tục bằng Antigravity
 
@@ -22,10 +25,10 @@ Yêu cầu Node.js 20.9+ và npm; bản bàn giao đã kiểm tra với Node 24.
 
 ```powershell
 npm ci
-npm run demo
+node scripts/start-local.mjs
 ```
 
-Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Một lệnh này khởi động PGlite, chạy migration, seed rồi Next.js. Dùng Ctrl+C để dừng. Chỉ chạy một tiến trình `demo` cho cùng thư mục dữ liệu.
+Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Launcher khởi động PGlite, chạy migration, chỉ seed khi chưa có tài khoản, rồi mở Next.js. Dùng Ctrl+C để dừng. Chỉ chạy một tiến trình `demo` cho cùng thư mục dữ liệu.
 
 Bản local dùng **PGlite — PostgreSQL biên dịch sang WebAssembly**, lưu bền tại `.local/pglite`, mở giao thức PostgreSQL trên loopback `127.0.0.1:54329`. Đây là cơ sở dữ liệu SQL phía server; không dùng localStorage làm cơ sở dữ liệu. Socket local dành riêng cho demo, không cung cấp xác thực/SSL như PostgreSQL production. Không mở port này ra mạng. Multiplexer của PGlite khác mô hình nhiều kết nối PostgreSQL chuẩn; các giao dịch cạnh tranh đã được kiểm thử trong môi trường này.
 
@@ -37,7 +40,6 @@ npm run db:local
 
 # Terminal 2
 npm run db:migrate
-npm run db:seed
 npm run dev
 ```
 

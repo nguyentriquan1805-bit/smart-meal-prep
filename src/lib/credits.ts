@@ -170,7 +170,8 @@ export async function personalize<T extends PersonalizationResult>(
   s: Session,
   kind: "PLAN" | "SWAP",
   requestId: string,
-  operation: (db: DB) => Promise<T>,
+  operation: (db: DB, prepared?: unknown) => Promise<T>,
+  prepare?: () => Promise<unknown>,
 ) {
   if (!s.user || s.user.role !== "CUSTOMER")
     throw new AppError(
@@ -178,6 +179,27 @@ export async function personalize<T extends PersonalizationResult>(
       401,
     );
   const userId = s.user.id;
+  let prepared: unknown;
+  if (prepare) {
+    const prior = await pool.query(
+      "SELECT 1 FROM personalization_ledger WHERE user_id=$1 AND request_id=$2",
+      [userId, requestId],
+    );
+    if (!prior.rowCount) {
+      const available = await wallet(userId);
+      if (
+        kind === "PLAN"
+          ? available.free_plan_used && available.plan_credits < 1
+          : available.swap_credits < 1
+      )
+        throw new AppError("Bạn cần nạp lượt cá nhân hóa để tiếp tục.", 402, {
+          entitlements: available,
+          kind,
+        });
+      // HTTP/AI runs before opening the short wallet/plan write transaction.
+      prepared = await prepare();
+    }
+  }
   return transaction(async (db) => {
     const balance = await wallet(userId, db, true);
     const previous = await db.query(
@@ -208,7 +230,7 @@ export async function personalize<T extends PersonalizationResult>(
         402,
         { entitlements: balance, kind },
       );
-    const result = await operation(db);
+    const result = await operation(db, prepared);
     const providerFailed =
       kind === "PLAN" &&
       !!process.env.AI_API_KEY &&

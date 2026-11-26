@@ -1,3 +1,8 @@
+import {
+  recordReceipt,
+  refreshShortageIssues,
+  invalidateStockSales,
+} from "./stock-workflow";
 import { z } from "zod";
 import type { DB } from "./db";
 import { today, addDays } from "./domain";
@@ -26,6 +31,7 @@ export async function reconcileInventory(
             new Date(d + "T12:00:00Z").toISOString().slice(0, 10) === d,
         ),
       requestId: z.uuid(),
+      reason: z.string().trim().min(5).max(1000).optional(),
       revision: z.number().int().nonnegative(),
       rows: z
         .array(
@@ -55,6 +61,7 @@ export async function reconcileInventory(
   if (previous) {
     if (
       previous.kind !== path ||
+      previous.payload.reason !== input.reason ||
       previous.payload.day !== input.day ||
       JSON.stringify(
         previous.payload.rows.map(
@@ -83,7 +90,7 @@ export async function reconcileInventory(
       throw new AppError("Nguyên liệu không còn trong danh mục.", 422);
   const stock = (
     await db.query(
-        "SELECT s.*,i.name,i.unit,i.inventory_mode FROM inventory_stock s JOIN ingredients i ON i.id=s.ingredient_id WHERE i.archived_at IS NULL ORDER BY s.day",
+      "SELECT s.*,i.name,i.unit,i.inventory_mode FROM inventory_stock s JOIN ingredients i ON i.id=s.ingredient_id WHERE i.archived_at IS NULL ORDER BY s.day",
     )
   ).rows as InventoryRow[];
   const oldDay = stock.filter((r) => r.day === input.day),
@@ -91,7 +98,12 @@ export async function reconcileInventory(
   const changedIds = new Set<string>();
   for (const row of oldDay) {
     const quantity = quantities.get(row.ingredient_id) ?? 0;
-    if (quantity + 1e-8 < Number(row.consumed))
+    if (
+      quantity + Number(row.adjustment ?? 0) + 1e-8 <
+      Number(row.consumed) +
+        Number(row.blocked ?? 0) +
+        Number(row.disposed ?? 0)
+    )
       throw new AppError(
         `${row.name}: đã xuất ${row.consumed} ${row.unit}; tổng thực nhập mới không được thấp hơn lượng đã xuất.`,
         409,
@@ -149,6 +161,11 @@ export async function reconcileInventory(
   const wasConfirmed = !!(
     await db.query("SELECT 1 FROM inventory_days WHERE day=$1", [input.day])
   ).rowCount;
+  if (wasConfirmed && !input.reason)
+    throw new AppError(
+      "Sửa sai tổng thực nhập cần lý do; nếu có chuyến hàng mới hãy dùng Nhập bổ sung.",
+      422,
+    );
   for (const row of oldDay)
     await db.query(
       "UPDATE inventory_stock SET received=$3 WHERE day=$1 AND ingredient_id=$2",
@@ -173,6 +190,7 @@ export async function reconcileInventory(
     const pantry = ingredients.some(
       (i) => changedIds.has(i.id) && i.inventory_mode === "PANTRY",
     );
+    await invalidateStockSales(db, input.day, pantry);
     await db.query(
       "DELETE FROM kitchen_menu_days WHERE day=$1 OR ($2 AND day>$1)",
       [input.day, pantry],
@@ -186,6 +204,20 @@ export async function reconcileInventory(
     );
     await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
   }
+  await refreshShortageIssues(db, actor);
+  await recordReceipt(
+    db,
+    input.requestId,
+    input.day,
+    wasConfirmed ? "CORRECTION" : "INITIAL",
+    actor,
+    input.reason ?? "Chốt nhận hàng ban đầu",
+    oldDay.map((r) => ({
+      ingredientId: r.ingredient_id,
+      quantity: Number(r.received),
+    })),
+    input.rows,
+  );
   await db.query(
     "INSERT INTO inventory_events(id,kind,actor,payload) VALUES($1,$2,$3,$4)",
     [

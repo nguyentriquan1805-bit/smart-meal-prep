@@ -10,6 +10,7 @@ import type {
   CreditCode,
 } from "@/lib/types";
 import {
+  totals,
   currency,
   dateLabel,
   mealLabel,
@@ -40,6 +41,13 @@ export function Plan({
   const [wallet, setWallet] = useState(balance);
   const [actionId, setActionId] = useState(() => crypto.randomUUID());
   const data = plan.data;
+  const [selected, setSelected] = useState<string[]>(
+    initial.data.meals.filter((m) => m.orderable).map((m) => m.id),
+  );
+  const selectedData = totals({
+    ...data,
+    meals: data.meals.filter((m) => selected.includes(m.id) && m.orderable),
+  });
   async function openReplacement(m: Meal) {
     setReplacing(m);
     setOptions([]);
@@ -130,7 +138,35 @@ export function Plan({
                       alt={`Thành phẩm ${m.name.toLowerCase()}`}
                     />
                     <div className="meal-row-copy">
-                      <span className="small">{mealLabel(m.meal)}</span>
+                      <span className="small">
+                        {mealLabel(m.meal)} ·{" "}
+                        {m.orderable
+                          ? "Đang mở bán"
+                          : m.menuState === "NEEDS_REVIEW"
+                            ? "Bếp đang kiểm tra"
+                            : "Chờ mở bán"}
+                      </span>
+                      <label className="check-line">
+                        <input
+                          type="checkbox"
+                          disabled={!m.orderable || busy}
+                          checked={!!m.orderable && selected.includes(m.id)}
+                          onChange={(e) =>
+                            setSelected(
+                              e.target.checked
+                                ? [...selected, m.id]
+                                : selected.filter((id) => id !== m.id),
+                            )
+                          }
+                        />
+                        Chọn mua bữa này
+                      </label>
+                      {!m.orderable && (
+                        <p className="small">
+                          {m.availabilityReason ??
+                            "Kế hoạch đã lưu; bữa này chưa nhận đơn."}
+                        </p>
+                      )}
                       <h3>{m.name}</h3>
                       <p>
                         {m.servings} phần · {m.kcal} kcal / phần ước tính ·{" "}
@@ -160,11 +196,11 @@ export function Plan({
           ))}
         </div>
         <aside className="summary">
-          <h2>Gói của bạn</h2>
+          <h2>Các bữa chọn mua</h2>
           <dl>
             <div>
               <dt>Số kit</dt>
-              <dd>{data.meals.length}</dd>
+              <dd>{selectedData.meals.length}</dd>
             </div>
             <div>
               <dt>Cỡ phần</dt>
@@ -172,15 +208,15 @@ export function Plan({
             </div>
             <div>
               <dt>Tiền kit</dt>
-              <dd>{currency(data.subtotal)}</dd>
+              <dd>{currency(selectedData.subtotal)}</dd>
             </div>
             <div>
               <dt>Phí giao dự kiến</dt>
-              <dd>{currency(data.shipping)}</dd>
+              <dd>{currency(selectedData.shipping)}</dd>
             </div>
             <div className="total">
               <dt>Tổng dự kiến</dt>
-              <dd aria-live="polite">{currency(data.total)}</dd>
+              <dd aria-live="polite">{currency(selectedData.total)}</dd>
             </div>
           </dl>
           <p className="small">
@@ -189,12 +225,15 @@ export function Plan({
           </p>
           <button
             className="full"
-            disabled={busy}
+            disabled={busy || !selectedData.meals.length}
             onClick={async () => {
               setBusy(true);
               setError("");
               try {
-                const r = await api(`plans/${plan.id}/checkout`);
+                const r = await api(`plans/${plan.id}/checkout`, {
+                  mealIds: selectedData.meals.map((m) => m.id),
+                  revision: plan.revision,
+                });
                 location.href = `/checkout/${r.id}`;
               } catch (e) {
                 setError(errorText(e));
@@ -202,10 +241,11 @@ export function Plan({
               }
             }}
           >
-            {busy ? "Đang kiểm tra…" : "Đặt gói này"}
+            {busy ? "Đang kiểm tra…" : "Đặt các bữa đã chọn"}
           </button>
           <p className="small">
-            Đặt từng lần. Thanh toán và giao nhận mô phỏng.
+            Kế hoạch chưa giữ hàng. Chỉ các bữa đã chọn được tính tiền và giữ
+            nguyên liệu khi xác nhận đơn. Thanh toán và giao nhận mô phỏng.
           </p>
           {data.target && (
             <p className="small">
@@ -520,12 +560,12 @@ export function Checkout({
                                   changeShift(m.id, e.target.value)
                                 }
                               >
-                                <option value="LUNCH">10:00–12:00</option>
-                                <option value="EVENING">16:00–18:00</option>
+                                <option value="LUNCH">trưa</option>
+                                <option value="EVENING">tối</option>
                               </select>
                             </Field>
                           ) : (
-                            <span className="small">Ca trưa 10:00–12:00</span>
+                            <span className="small">Ca trưa</span>
                           )}
                         </div>
                       ))}

@@ -370,12 +370,14 @@ td:first-child {
   position: fixed;
   left: 16px;
   top: -100px;
+  clip-path: inset(50%);
   padding: 12px;
   background: var(--surface);
   border: 1px solid var(--olive);
   z-index: 100;
 }
 .skip-link:focus {
+  clip-path: none;
   top: 12px;
 }
 .hero {
@@ -2361,5 +2363,118 @@ input[type="radio"]:checked::after {
   .credit-section {
     margin-top: 32px;
     padding-top: 32px;
+  }
+}
+
+/* Operating panels follow the kitchen's existing rectangular work surfaces. */
+.meal-review-panel,
+.stock-operations {
+  margin-block: 24px;
+  padding: 24px;
+  border: 1px solid var(--line);
+}
+.meal-review-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.meal-review-card {
+  min-width: 0;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.meal-review-card small {
+  display: block;
+  margin-block: 4px 12px;
+}
+.meal-review-card form {
+  margin-block: 16px;
+}
+.meal-review-card .button-row {
+  flex-wrap: wrap;
+}
+.stock-journal {
+  margin-block: 20px;
+}
+.stock-journal article {
+  border-block-start: 1px solid var(--line);
+  padding-block: 16px;
+}
+@media (max-width: 760px) {
+  .meal-review-grid {
+    grid-template-columns: 1fr;
+  }
+  .meal-review-panel,
+  .stock-operations {
+    padding: 14px;
+  }
+}
+
+.meal-review-panel {
+  border: 0;
+  padding-inline: 0;
+}
+@media (max-width: 760px) {
+  .kitchen-main .table-wrap table.work-table {
+    min-width: 0;
+  }
+  .work-table,
+  .work-table tbody,
+  .work-table tr,
+  .work-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .work-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .work-table tr {
+    padding-block: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .work-table td {
+    display: grid;
+    grid-template-columns: minmax(90px, 38%) minmax(0, 1fr);
+    gap: 12px;
+    padding: 8px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .work-table td::before {
+    content: attr(data-label);
+    font-weight: 600;
+  }
+  .work-table td > * {
+    min-width: 0;
+  }
+  .work-table td small {
+    grid-column: 2;
+  }
+  .table-wrap:has(.work-table) {
+    overflow: visible;
+  }
+}
+@media print {
+  .kitchen-nav,
+  .kitchen-toolbar,
+  .no-print,
+  .prep-checks input {
+    display: none !important;
+  }
+  .kit-instructions > * {
+    display: block !important;
+  }
+  .prep-kit {
+    break-inside: avoid;
+  }
+  .kitchen-main {
+    padding: 0;
   }
 }

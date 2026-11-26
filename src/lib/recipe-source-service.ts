@@ -15,6 +15,7 @@ import {
 import type { Session } from "./types";
 import { discoverRecipes } from "./recipe-discovery";
 import { sealSourcePreview } from "./source-preview";
+import { requireKitchenPermission } from "./kitchen-permissions";
 import { importSourceRecipe } from "./source-import";
 
 const weekSchema = z
@@ -43,6 +44,7 @@ export async function recipeSourceAction(
 ) {
   if (session.user?.role !== "KITCHEN")
     throw new AppError("Bạn không có quyền nhập công thức.", 403);
+  await requireKitchenPermission(db, session, "RECIPE");
   const ownerId = session.user.id;
   const c = await catalog(db, true);
   if (path === "kitchen/source-library") {

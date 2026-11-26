@@ -40,7 +40,7 @@ export default function App({
         <main id="main" tabIndex={-1}>
           <Planner
             initial={data.profile}
-            days={data.kits[0]?.data.openDays || []}
+            days={data.planningDays ?? data.kits[0]?.data.openDays ?? []}
             user={user}
             balance={data.credits?.balance}
             resume={data.resumePlanner}
@@ -169,7 +169,7 @@ export default function App({
           ) : route === "/planner" ? (
             <Planner
               initial={data.profile}
-              days={data.kits[0]?.data.openDays || []}
+              days={data.planningDays ?? data.kits[0]?.data.openDays ?? []}
               user={user}
               balance={data.credits?.balance}
               resume={data.resumePlanner}
@@ -354,7 +354,7 @@ function Home({ data }: { data: ViewData }) {
           <h2>Một bếp nhỏ, phục vụ bữa nhà tại TP.HCM.</h2>
           <p>
             Khu vực demo: Quận 1, Quận 3, Bình Thạnh và Phú Nhuận. Ca trưa
-            10:00–12:00, ca chiều 16:00–18:00. Giao nhận mô phỏng.
+            trưa, ca chiều tối. Giao nhận mô phỏng.
           </p>
         </div>
       </section>
@@ -538,8 +538,8 @@ function Product({ kit, data }: { kit: AvailableKit; data: ViewData }) {
             label="Ngày bắt đầu nấu / nhận kit"
             hint={
               kit.data.recipeOptions
-                ? "Bữa trưa giao ca 10:00–12:00; bữa tối giao ca 16:00–18:00 đúng ngày nấu."
-                : "Mỗi kit được giao cùng ngày dự kiến nấu, ca 16:00–18:00. Có thể chuyển sang ca trưa tại checkout."
+                ? "Bữa trưa giao ca trưa; bữa tối giao ca tối đúng ngày nấu."
+                : "Mỗi kit được giao cùng ngày dự kiến nấu, ca tối. Có thể chuyển sang ca trưa tại checkout."
             }
           >
             <select value={day} onChange={(e) => setDay(e.target.value)}>

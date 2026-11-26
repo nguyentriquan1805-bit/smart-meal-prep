@@ -5,6 +5,9 @@ import { inventoryBudget } from "@/lib/inventory-budget";
 import type { ViewData } from "@/lib/view";
 import { api, Drawer, Field, Notice, errorText } from "./ui";
 import StockImport from "./StockImport";
+import IngredientCatalog from "./IngredientCatalog";
+import StockOperations from "./StockOperations";
+import { inventorySummary } from "@/lib/inventory-budget";
 
 export default function DailyInventory({
   data,
@@ -17,11 +20,11 @@ export default function DailyInventory({
 }) {
   const [week, setWeek] = useState(weekStart(today())),
     [day, setDay] = useState(today());
-  const [panel, setPanel] = useState<"receive" | "issue" | "clear" | null>(
-      null,
-    ),
+  const [panel, setPanel] = useState<
+      "receive" | "supplement" | "issue" | "clear" | null
+    >(null),
     [importOpen, setImportOpen] = useState(false),
-    [tab, setTab] = useState<"day" | "pantry">("day");
+    [tab, setTab] = useState<"day" | "pantry" | "catalog">("day");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
@@ -29,6 +32,13 @@ export default function DailyInventory({
     [requestId, setRequestId] = useState(crypto.randomUUID());
   const [receiptRevision, setReceiptRevision] = useState(0),
     [noReceipt, setNoReceipt] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState("");
+  const totals = inventorySummary(
+    data.inventory ?? [],
+    data.inventoryAllocations ?? [],
+    day,
+  );
+  const manager = data.permissions?.includes("MANAGE");
   const [receiptFromForecast, setReceiptFromForecast] = useState(false);
   const proposalAttempt = useRef<{ key: string; id: string } | null>(null);
   const [target, setTarget] = useState("PLANS"),
@@ -37,6 +47,10 @@ export default function DailyInventory({
   const [preview, setPreview] = useState<{
     revision: number;
     rows: number;
+    physical: number;
+    issued: number;
+    blockedQuantity: number;
+    unresolvedIssues: number;
     catalogCount: number;
     blocked: boolean;
     reservations: number;
@@ -114,6 +128,7 @@ export default function DailyInventory({
     setError("");
     setPreview(null);
     setConfirmation("");
+    setCorrectionReason("");
     const existing = rows.filter((r) => r.day === receiptDay);
     const useActual =
       isConfirmed(receiptDay) || existing.some((r) => Number(r.received) > 0);
@@ -164,10 +179,18 @@ export default function DailyInventory({
             {hasProposal
               ? "Nhập theo dự kiến"
               : isConfirmed(day)
-                ? "Thêm/bớt nguyên liệu"
+                ? "Sửa tổng thực nhập"
                 : "Nhập nguyên liệu"}{" "}
             {dateLabel(day)}
           </button>
+          {isConfirmed(day) && (
+            <button
+              disabled={busy || day > today()}
+              onClick={() => open("supplement")}
+            >
+              Nhập bổ sung
+            </button>
+          )}
           <button
             className="secondary"
             onClick={() => setImportOpen(!importOpen)}
@@ -357,8 +380,17 @@ export default function DailyInventory({
         >
           Gia vị & kho dùng dần
         </button>
+        <button
+          className={tab === "catalog" ? "" : "secondary"}
+          aria-pressed={tab === "catalog"}
+          onClick={() => setTab("catalog")}
+        >
+          Danh mục / hoàn thiện dữ liệu
+        </button>
       </div>
-      {!ingredients.length ? (
+      {tab === "catalog" ? (
+        <IngredientCatalog ingredients={data.ingredients} refresh={refresh} />
+      ) : !ingredients.length ? (
         <div className="kitchen-empty">
           <h3>Ngày này chưa có nguyên liệu</h3>
           <p>
@@ -411,6 +443,20 @@ export default function DailyInventory({
                         )}
                       </strong>
                       <small>
+                        Vật lý:{" "}
+                        {totals.find((r) => r.ingredientId === i.id)
+                          ?.physical ?? 0}{" "}
+                        {i.unit}
+                        <br />
+                        Bị chặn:{" "}
+                        {totals.find((r) => r.ingredientId === i.id)?.blocked ??
+                          0}
+                        <br />
+                        Đang giữ:{" "}
+                        {totals.find((r) => r.ingredientId === i.id)
+                          ?.reserved ?? 0}
+                      </small>
+                      <small>
                         {i.inventory_mode === "PANTRY"
                           ? "Tồn lũy kế sau giữ cho đơn"
                           : "Thực nhập sau giữ cho đơn"}
@@ -423,21 +469,17 @@ export default function DailyInventory({
                       </small>
                     </td>
                     <td data-label="Cách lưu kho">
-                      <select
-                        aria-label={"Cách lưu kho " + i.name}
-                        value={i.inventory_mode ?? "DAILY"}
-                        disabled={busy}
-                        onChange={(e) =>
-                          void act(
-                            "kitchen/inventory-mode",
-                            { ingredientId: i.id, mode: e.target.value },
-                            "Đã đổi cách lưu kho.",
-                          )
-                        }
+                      <span>
+                        {i.inventory_mode === "PANTRY"
+                          ? "Dùng dần"
+                          : "Dùng đúng ngày"}
+                      </span>
+                      <button
+                        className="text-button"
+                        onClick={() => setTab("catalog")}
                       >
-                        <option value="DAILY">Dùng đúng ngày</option>
-                        <option value="PANTRY">Dùng dần</option>
-                      </select>
+                        Sửa trong danh mục
+                      </button>
                     </td>
                   </tr>
                 );
@@ -446,19 +488,12 @@ export default function DailyInventory({
           </table>
         </div>
       )}
-      <div className="inventory-footer">
-        <p className="small">
-          Đơn xác nhận sẽ giữ nguyên liệu. Đóng gói sẽ trừ tồn một lần. Có thể
-          xuất dùng riêng cho hao hụt hoặc nấu ngoài đơn.
-        </p>
-        <button
-          className="secondary"
-          disabled={day > today()}
-          onClick={() => open("issue")}
-        >
-          Xuất dùng / hao hụt
-        </button>
-      </div>
+      <StockOperations data={data} day={day} refresh={refresh} />
+      <p className="small">
+        Đơn xác nhận giữ nguyên liệu. Khi bếp xác nhận xuất để sơ chế, hệ thống
+        trừ kho một lần; đóng gói không trừ lại. Ghi hỏng/hao hụt bằng phiếu xử
+        lý ở trên.
+      </p>
       <details className="inventory-history">
         <summary>Lịch sử nhập, xuất và xóa kho</summary>
         {(data.inventoryEvents ?? []).length ? (
@@ -495,7 +530,8 @@ export default function DailyInventory({
           <p className="small">Chưa có giao dịch thực nhập hoặc xuất dùng.</p>
         )}
       </details>
-      <div className="inventory-clear">
+      <details className="inventory-clear">
+        <summary>Khu vực quản lý · đặt lại dữ liệu kho</summary>
         <p>
           Xóa dữ liệu kho theo phạm vi bạn chọn. Công thức và lịch sử đơn vẫn
           được giữ.
@@ -503,19 +539,21 @@ export default function DailyInventory({
         <button className="secondary danger" onClick={() => open("clear")}>
           Xóa nguyên liệu…
         </button>
-      </div>
+      </details>
       {panel && (
         <Drawer
           title={
             panel === "clear"
               ? "Chọn dữ liệu cần xóa"
-              : panel === "receive"
-                ? receiptFromForecast
-                  ? "Phiếu nhập từ dự kiến tuần"
-                  : isConfirmed(day)
-                    ? "Thêm/bớt nguyên liệu đã nhập"
-                    : "Nhập nguyên liệu phát sinh"
-                : "Xuất dùng / hao hụt"
+              : panel === "supplement"
+                ? "Nhận thêm chuyến hàng"
+                : panel === "receive"
+                  ? receiptFromForecast
+                    ? "Phiếu nhập từ dự kiến tuần"
+                    : isConfirmed(day)
+                      ? "Sửa tổng thực nhập đã ghi sai"
+                      : "Nhập nguyên liệu phát sinh"
+                  : "Xuất dùng / hao hụt"
           }
           onClose={() => {
             if (!busy) setPanel(null);
@@ -535,9 +573,13 @@ export default function DailyInventory({
                   }}
                 >
                   <option value="PLANS">Chỉ dự kiến nhập</option>
-                  <option value="ACTUAL">Chỉ tồn thực tế còn lại</option>
-                  <option value="BOTH">Dự kiến và tồn thực tế</option>
-                  <option value="CATALOG">
+                  <option disabled={!manager} value="ACTUAL">
+                    Chỉ tồn thực tế còn lại
+                  </option>
+                  <option disabled={!manager} value="BOTH">
+                    Dự kiến và tồn thực tế
+                  </option>
+                  <option disabled={!manager} value="CATALOG">
                     Tất cả, gồm danh mục nguyên liệu
                   </option>
                 </select>
@@ -577,7 +619,10 @@ export default function DailyInventory({
               {preview && (
                 <>
                   <Notice error={preview.blocked}>
-                    {preview.rows} dòng kho
+                    {preview.rows} dòng kho · tồn vật lý {preview.physical} đơn
+                    vị · đã xuất {preview.issued} · đang chặn{" "}
+                    {preview.blockedQuantity} · vấn đề chưa xử lý{" "}
+                    {preview.unresolvedIssues}
                     {target === "CATALOG"
                       ? " và " + preview.catalogCount + " tên nguyên liệu"
                       : ""}{" "}
@@ -624,13 +669,16 @@ export default function DailyInventory({
                 void act(
                   panel === "receive"
                     ? "kitchen/inventory-reconcile"
-                    : "kitchen/inventory-issue",
+                    : panel === "supplement"
+                      ? "kitchen/inventory-receive"
+                      : "kitchen/inventory-issue",
                   {
                     day,
                     requestId,
-                    ...(panel === "receive"
-                      ? { revision: receiptRevision }
+                    ...(panel === "receive" && isConfirmed(day)
+                      ? { reason: correctionReason }
                       : {}),
+                    revision: receiptRevision,
                     rows:
                       panel === "receive" && noReceipt
                         ? []
@@ -643,7 +691,9 @@ export default function DailyInventory({
                     ? isConfirmed(day)
                       ? "Đã cập nhật nguyên liệu trong ngày. Menu dùng số lượng thực tế mới; cần duyệt lại trước khi mở bán."
                       : "Đã xác nhận nhập nguyên liệu cho ngày này. Bạn vẫn có thể thêm/bớt sau."
-                    : "Đã trừ tồn thực tế.",
+                    : panel === "supplement"
+                      ? "Đã ghi nhận chuyến giao bổ sung và cộng đúng lượng nhận thêm."
+                      : "Đã trừ tồn thực tế.",
                 );
               }}
             >
@@ -662,6 +712,22 @@ export default function DailyInventory({
                   }}
                 />
               </Field>
+              {panel === "supplement" && (
+                <Notice>
+                  Chỉ nhập lượng vừa giao thêm. Ví dụ đã nhận 4kg, giao thêm
+                  2kg: nhập 2kg, hệ thống ghi tổng 6kg. Không nhập lại tổng cũ.
+                </Notice>
+              )}
+              {panel === "receive" && isConfirmed(day) && (
+                <Field label="Lý do sửa sai tổng thực nhập">
+                  <textarea
+                    required
+                    minLength={5}
+                    value={correctionReason}
+                    onChange={(e) => setCorrectionReason(e.target.value)}
+                  />
+                </Field>
+              )}
               <p className="small">
                 {panel === "receive"
                   ? receiptFromForecast
@@ -780,7 +846,9 @@ export default function DailyInventory({
                         : isConfirmed(day)
                           ? "Lưu điều chỉnh"
                           : "Lưu thực nhập"
-                      : "Xác nhận xuất dùng"}
+                      : panel === "supplement"
+                        ? "Ghi nhận lượng nhận thêm"
+                        : "Xác nhận xuất dùng"}
                 </button>
               </div>
             </form>

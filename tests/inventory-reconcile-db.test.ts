@@ -19,6 +19,11 @@ test("Ghi đè thực nhập ngày thay cho dự kiến; thêm/bỏ/sửa, chố
   try {
     await db.query("BEGIN");
     for (const name of [
+      "inventory_receipts",
+      "inventory_receipt_lines",
+      "inventory_movements",
+      "kitchen_order_issues",
+      "kitchen_audit",
       "ingredients",
       "inventory_stock",
       "inventory_days",
@@ -26,6 +31,7 @@ test("Ghi đè thực nhập ngày thay cho dự kiến; thêm/bỏ/sửa, chố
       "inventory_state",
       "inventory_events",
       "kitchen_menu_days",
+      "kitchen_menu_meals",
       "kitchen_menu_cycles",
       "meal_kits",
       "delivery_shifts",
@@ -61,7 +67,12 @@ test("Ghi đè thực nhập ngày thay cho dự kiến; thêm/bỏ/sửa, chố
           .rows[0].revision,
       );
     const act = (body: unknown) =>
-      inventoryAction("kitchen/inventory-reconcile", body, staff, db);
+      inventoryAction(
+        "kitchen/inventory-reconcile",
+        { reason: "Đối chiếu sửa sai phiếu", ...(body as object) },
+        staff,
+        db,
+      );
     const payload = {
       day,
       requestId: crypto.randomUUID(),

@@ -237,8 +237,8 @@ await transaction(async (db) => {
     ["demo-other", "khac@mealprep.vn", "Khách khác", "CUSTOMER"],
   ])
     await db.query(
-      "INSERT INTO users VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO NOTHING",
-      [id, email, name, hashPassword("Mealprep123!"), role],
+      "INSERT INTO users(id,email,name,password_hash,role,kitchen_permissions) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING",
+      [id, email, name, hashPassword("Mealprep123!"), role, role==='KITCHEN'?['RECEIVE','RECIPE','MENU','PREP','DISPATCH','MANAGE']:[]],
     );
   for (const [
     id,

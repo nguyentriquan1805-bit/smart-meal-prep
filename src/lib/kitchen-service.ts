@@ -1,3 +1,7 @@
+import { regenerateMenuMeal } from "./regenerate-menu-meal";
+import { saveRecipeVersion } from "./recipe-versions";
+import { menuMealAction, configureService } from "./menu-meals";
+import { requireKitchenPermission } from "./kitchen-permissions";
 import { menuStock, lockInventory } from "./inventory";
 import { z } from "zod";
 import { pool, transaction } from "./db";
@@ -6,7 +10,7 @@ import { today, addDays, weekStart } from "./domain";
 import { callAI } from "./ai";
 import { AppError } from "./errors";
 import { rateLimit } from "./auth";
-import { type MenuCycle, type MenuEntry } from "./kitchen-menu";
+import { type MenuEntry } from "./kitchen-menu";
 import {
   suggestSourceMappings,
   recipeFromSource,
@@ -34,6 +38,15 @@ const daySchema = z
 export async function kitchenAction(path: string, raw: unknown, s: Session) {
   if (s.user?.role !== "KITCHEN")
     throw new AppError("Chỉ nhân viên bếp được soạn và duyệt menu.", 403);
+  if (path === "kitchen/menu-regenerate") return regenerateMenuMeal(raw, s);
+  if (path === "kitchen/menu-meal") return menuMealAction(path, raw, s);
+  if (path === "kitchen/service-configure") return configureService(raw, s);
+  await requireKitchenPermission(pool, s, "MENU");
+  if (path === "kitchen/menu-publish")
+    throw new AppError(
+      "Duyệt nội dung và mở bán từng bữa trong bảng menu.",
+      410,
+    );
   if (path === "kitchen/menu-generate") {
     const input = z
       .object({
@@ -282,9 +295,19 @@ export async function kitchenAction(path: string, raw: unknown, s: Session) {
       input.chefSelections,
     );
     const selected = arranged.error ? fallback.entries : arranged.entries;
-    const entries: MenuEntry[] = selected.map((entry, index) => ({
+    const stableId = (r: Recipe) =>
+      r.id.startsWith("live-") ? "web-" + r.data.source!.id : r.id;
+    const entries: MenuEntry[] = selected.map((entry) => ({
       ...entry,
-      recipeId: input.requestId + "-slot-" + index,
+      recipeId: stableId(drafts.find((r) => r.id === entry.recipeId)!),
+      menuOrigin: input.chefSelections.some(
+        (c) =>
+          c.day === entry.day &&
+          c.meal === entry.meal &&
+          c.recipeId === entry.recipeId,
+      )
+        ? "CHEF"
+        : "WEB",
     }));
     const aiStatus =
       valid && !arranged.error
@@ -331,241 +354,62 @@ export async function kitchenAction(path: string, raw: unknown, s: Session) {
             ])
           ).rows[0],
         };
-      for (let i = 0; i < entries.length; i++) {
-        const source = drafts.find((r) => r.id === selected[i].recipeId)!;
+      for (const source of drafts.filter((r) =>
+        selected.some((e) => e.recipeId === r.id),
+      )) {
+        const previousRecipe = (
+          await db.query("SELECT * FROM recipes WHERE id=$1", [
+            stableId(source),
+          ])
+        ).rows[0];
+        if (
+          previousRecipe &&
+          source.data.source &&
+          previousRecipe.data.source?.hash !== source.data.source.hash
+        )
+          await saveRecipeVersion(
+            {
+              id: previousRecipe.id,
+              name: source.name,
+              status: "DRAFT",
+              data: { ...source.data, openDays: [], menuSlot: undefined },
+            },
+            previousRecipe.version,
+            s,
+            db,
+          );
         await db.query(
-          "INSERT INTO recipes(id,name,status,data) VALUES($1,$2,'DRAFT',$3)",
+          "INSERT INTO recipes(id,name,status,data) VALUES($1,$2,'DRAFT',$3) ON CONFLICT DO NOTHING",
           [
-            entries[i].recipeId,
+            stableId(source),
             source.name,
             {
               ...source.data,
+              menuSlot: undefined,
               menuOrigin: chefRecipes.some((r) => r.id === source.id)
                 ? "CHEF"
                 : "WEB",
-              openDays: [entries[i].day],
-              menuSlot: {
-                cycleId: input.requestId,
-                day: entries[i].day,
-                meal: entries[i].meal,
-                option: entries[i].option,
-              },
+              openDays: [],
             },
           ],
         );
       }
+      for (const entry of entries)
+        await db.query(
+          "INSERT INTO kitchen_menu_meals(id,cycle_id,day,meal) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+          [
+            input.requestId + "-" + entry.day + "-" + entry.meal,
+            input.requestId,
+            entry.day,
+            entry.meal,
+          ],
+        );
       return { cycle: claimed.rows[0] };
-    });
-  }
-  if (path === "kitchen/menu-portions") {
-    const input = z
-      .object({
-        id: z.string(),
-        day: daySchema,
-        meal: z.enum(["LUNCH", "DINNER"]),
-        portions: z.number().int().min(1).max(500),
-      })
-      .parse(raw);
-    return transaction(async (db) => {
-      await lockInventory(db);
-      const cycle = (
-        await db.query(
-          "SELECT * FROM kitchen_menu_cycles WHERE id=$1 FOR UPDATE",
-          [input.id],
-        )
-      ).rows[0] as MenuCycle | undefined;
-      if (!cycle || cycle.status === "ARCHIVED" || cycle.data.version !== 2)
-        throw new AppError("Chỉ chỉnh menu tuần nháp.");
-      if (
-        (
-          await db.query(
-            "SELECT 1 FROM kitchen_menu_days WHERE cycle_id=$1 AND day=$2",
-            [cycle.id, input.day],
-          )
-        ).rowCount
-      )
-        throw new AppError("Ngày đã công bố. Không đổi số phần khi đang bán.");
-      const group = cycle.data.entries.filter(
-        (e) => e.day === input.day && e.meal === input.meal,
-      );
-      if (group.length !== 3)
-        throw new AppError("Không tìm thấy đủ ba món của bữa.");
-      group.forEach((e) => (e.portions = input.portions));
-      const recipes = (
-        await db.query("SELECT * FROM recipes WHERE id=ANY($1::text[])", [
-          cycle.data.entries.map((e) => e.recipeId),
-        ])
-      ).rows;
-      const stock = await menuStock(db, cycle.start_day);
-      if (
-        weeklyMenuQuantities(
-          cycle.data.entries,
-          recipes,
-          stock,
-          cycle.start_day,
-        ).some((e) => e.suggestedPortions < e.portions)
-      )
-        throw new AppError(
-          "Số phần mới vượt dự kiến đúng ngày và gia vị dùng dần. Giảm số phần hoặc nhập thêm kho.",
-          422,
-        );
-      await db.query("UPDATE kitchen_menu_cycles SET data=$2 WHERE id=$1", [
-        cycle.id,
-        cycle.data,
-      ]);
-      return { ok: true };
-    });
-  }
-  if (path === "kitchen/menu-publish") {
-    const { id, day } = z
-      .object({
-        id: z.string(),
-        day: daySchema,
-        reviewConfirmed: z.literal(true),
-      })
-      .parse(raw);
-    return transaction(async (db) => {
-      await lockInventory(db);
-      const cycle = (
-        await db.query(
-          "SELECT * FROM kitchen_menu_cycles WHERE id=$1 FOR UPDATE",
-          [id],
-        )
-      ).rows[0] as MenuCycle | undefined;
-      if (!cycle || cycle.status === "ARCHIVED" || cycle.data.version !== 2)
-        throw new AppError("Không tìm thấy menu nháp còn hiệu lực.", 404);
-      if (
-        day < today() ||
-        day < cycle.start_day ||
-        day > addDays(cycle.start_day, 6)
-      )
-        throw new AppError("Chọn ngày chưa qua, nằm trong tuần của menu.");
-      const entries = cycle.data.entries.filter((e) => e.day === day);
-      if (
-        entries.length !== 6 ||
-        new Set(entries.map((e) => e.recipeId)).size !== 6 ||
-        ["LUNCH", "DINNER"].some(
-          (meal) =>
-            new Set(entries.filter((e) => e.meal === meal).map((e) => e.option))
-              .size !== 3,
-        )
-      )
-        throw new AppError("Ngày cần đủ 2 bữa, mỗi bữa 3 món khác nhau.");
-      const c = await catalog(db, true, true);
-      const recipes = c.recipes.filter((r) =>
-        entries.some((e) => e.recipeId === r.id),
-      );
-      if (
-        recipes.length !== 6 ||
-        recipes.some(
-          (r) =>
-            r.status === "DRAFT" ||
-            !r.reviewed_at ||
-            !r.reviewed_by ||
-            (!r.data.source && r.data.menuOrigin !== "CHEF") ||
-            !validKitchenRecipe(r, c.ingredients, cycle.data.constraints),
-        )
-      )
-        throw new AppError(
-          "Nhân viên cần duyệt đủ 6 công thức của ngày, nguyên liệu, dị ứng, định lượng và hướng dẫn.",
-          409,
-        );
-      for (const meal of ["LUNCH", "DINNER"]) {
-        if (
-          new Set(
-            entries
-              .filter((e) => e.meal === meal)
-              .map((e) =>
-                recipes
-                  .find((r) => r.id === e.recipeId)!
-                  .name.trim()
-                  .toLocaleLowerCase("vi"),
-              ),
-          ).size !== 3
-        )
-          throw new AppError("Mỗi bữa phải có ba món khác nhau.");
-      }
-      if (
-        entries.some((e) => {
-          const r = recipes.find((r) => r.id === e.recipeId)!;
-          return (
-            !r.data.openDays.includes(day) ||
-            r.data.menuSlot?.day !== day ||
-            r.data.menuSlot?.meal !== e.meal
-          );
-        })
-      )
-        throw new AppError("Ngày nguyên liệu không khớp lịch món.");
-      const stock = await menuStock(db, cycle.start_day, true);
-      if (
-        weeklyMenuQuantities(entries, recipes, stock, cycle.start_day).some(
-          (e) => e.suggestedPortions < e.portions,
-        )
-      )
-        throw new AppError(
-          "Thực nhập của ngày và gia vị còn tồn chưa đủ. Dự kiến không được dùng để mở bán.",
-          409,
-        );
-      await db.query(
-        "DELETE FROM kitchen_menu_days WHERE day=$1 AND cycle_id!=$2",
-        [day, id],
-      );
-      await db.query(
-        "UPDATE meal_kits SET active=false WHERE data->>'inventoryDay'=$1",
-        [day],
-      );
-      await db.query(
-        "UPDATE recipes SET status='SELLING' WHERE id=ANY($1::text[])",
-        [recipes.map((r) => r.id)],
-      );
-      const groups = ["LUNCH", "DINNER"].map((meal) =>
-        entries
-          .filter((e) => e.meal === meal)
-          .sort((a, b) => a.option - b.option),
-      );
-      const defaults = groups.map((g) => g[0].recipeId),
-        price = defaults.reduce(
-          (sum, rid) => sum + recipes.find((r) => r.id === rid)!.data.price,
-          0,
-        );
-      await db.query(
-        "INSERT INTO meal_kits(id,name,active,data) VALUES($1,$2,true,$3) ON CONFLICT(id) DO UPDATE SET name=$2,active=true,data=$3",
-        [
-          id + "-" + day,
-          "Thực đơn ngày " + day,
-          {
-            inventoryDay: day,
-            description:
-              "Hai bữa trưa và tối. Đổi món để xem hai món thay thế đã được bếp duyệt. Chỉ dùng thực nhập đúng ngày và gia vị còn tồn.",
-            image: "/images/kit-five.png",
-            recipes: defaults,
-            recipeOptions: groups.map((g) => g.map((e) => e.recipeId)),
-            schedule: [
-              { dayOffset: 0, meal: "LUNCH" },
-              { dayOffset: 0, meal: "DINNER" },
-            ],
-            price1: price,
-            price2: price * 2,
-            openDays: [day],
-          },
-        ],
-      );
-      await db.query(
-        "INSERT INTO kitchen_menu_days(cycle_id,day,published_by) VALUES($1,$2,$3) ON CONFLICT(cycle_id,day) DO UPDATE SET published_by=$3,published_at=now()",
-        [id, day, s.user!.id],
-      );
-      await db.query(
-        "UPDATE kitchen_menu_cycles SET status=CASE WHEN (SELECT count(*) FROM kitchen_menu_days WHERE cycle_id=$1)=7 THEN 'PUBLISHED' ELSE 'DRAFT' END,published_by=$2,published_at=now() WHERE id=$1",
-        [id, s.user!.id],
-      );
-      await db.query(
-        "UPDATE inventory_state SET revision=revision+1 WHERE id=1",
-      );
-      return { ok: true };
     });
   }
   if (path === "kitchen/archive-demo-orders")
     return transaction(async (db) => {
+      await requireKitchenPermission(db, s, "MANAGE");
       await lockInventory(db);
       const demo = (
         await db.query(

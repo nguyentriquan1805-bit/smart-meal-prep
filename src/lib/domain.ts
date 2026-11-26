@@ -89,11 +89,11 @@ export function dateLabel(day: string) {
     month: "2-digit",
   }).format(new Date(`${day}T12:00:00Z`));
 }
-export const shiftLabel = (s: string) =>
-  s === "LUNCH" ? "10:00–12:00" : "16:00–18:00";
+export const shiftLabel = (s: string) => (s === "LUNCH" ? "Ca trưa" : "Ca tối");
 export const mealLabel = (s: string) =>
   s === "LUNCH" ? "Bữa trưa" : "Bữa tối";
 export const statusLabels: Record<string, string> = {
+  CANCELLED: "Đã hủy",
   CONFIRMED: "Đã xác nhận",
   PREPARING: "Đang chuẩn bị",
   PACKED: "Đã đóng gói",
@@ -174,6 +174,8 @@ export function calculateMeal(
   return {
     id: `${slot.day}-${slot.meal}`,
     menuOrigin: recipe.data.menuOrigin,
+    menuState: recipe.data.menuState,
+    orderable: recipe.data.menuState === "OPEN",
     ...(recipe.data.menuSlot
       ? {
           stockWeek: weekStart(recipe.data.menuSlot.day),

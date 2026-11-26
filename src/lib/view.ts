@@ -25,6 +25,60 @@ export type Stock = {
   reserved: string;
 };
 export type ViewData = {
+  menuOffers?: Recipe[];
+  kitchenKits?: import("./kitchen-kits").KitchenKit[];
+  kitchenIssues?: {
+    id: string;
+    order_id: string;
+    day?: string;
+    kind: string;
+    details: Record<string, unknown>;
+    created_at: string;
+  }[];
+  planningDays?: string[];
+  menuMeals?: import("./menu-meals").MenuMeal[];
+  permissions?: string[];
+  inventoryShortages?: {
+    ingredientId: string;
+    name: string;
+    unit: string;
+    day: string;
+    physical: number;
+    blocked: number;
+    usable: number;
+    reserved: number;
+    available: number;
+    shortage: number;
+    orders: string[];
+  }[];
+  inventoryReceipts?: {
+    id: string;
+    day: string;
+    kind: string;
+    reason: string;
+    actor_name: string | null;
+    created_at: string;
+    lines: {
+      ingredient_id: string;
+      name: string;
+      unit: string;
+      quantity: string;
+      before_quantity: string;
+      after_quantity: string;
+    }[];
+  }[];
+  inventoryMovements?: {
+    id: string;
+    day: string;
+    name: string;
+    unit: string;
+    kind: string;
+    quantity: string;
+    reason: string;
+    actor_name: string;
+    created_at: string;
+  }[];
+  inventoryClosures?: { day: string; note: string; created_at: string }[];
   inventoryRevision?: number;
   inventoryDays?: { day: string; confirmed_at: string }[];
   inventory?: import("./inventory").InventoryRow[];
@@ -44,7 +98,20 @@ export type ViewData = {
   ingredients: Ingredient[];
   orders: Order[];
   stock: Stock[];
-  shifts: { day: string; shift: string; capacity: number; booked: number }[];
+  shifts: {
+    day: string;
+    shift: string;
+    capacity: number;
+    booked: number;
+    capacity_servings?: number;
+    booked_servings?: number;
+    configuration_version?: number;
+    opens_at?: string;
+    cutoff_at?: string;
+    prep_at?: string;
+    handoff_at?: string;
+    handoff_end_at?: string;
+  }[];
   menus?: MenuCycle[];
   weeklyStock?: WeeklyStock[];
   imports?: {

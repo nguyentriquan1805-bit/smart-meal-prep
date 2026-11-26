@@ -50,6 +50,12 @@ test.beforeAll(async () => {
   );
 });
 test.afterAll(async () => {
+  await pool.query(
+    "DELETE FROM inventory_receipt_lines WHERE ingredient_id=ANY($1::text[])",
+    [[fresh, pantry, extra]],
+  );
+  await pool.query("DELETE FROM inventory_receipts WHERE day=$1", [receiptDay]);
+
   for (const id of [fresh, pantry, extra])
     await pool.query(
       "DELETE FROM inventory_events WHERE payload->'rows' @> jsonb_build_array(jsonb_build_object('ingredientId',$1::text))",
@@ -147,7 +153,7 @@ test("Dự kiến tuần tạo sẵn phiếu từng ngày; xác nhận nguyên p
   ).toBe("400");
   await page
     .getByRole("button", {
-      name: "Thêm/bớt nguyên liệu " + dateLabel(receiptDay),
+      name: "Sửa tổng thực nhập " + dateLabel(receiptDay),
       exact: true,
     })
     .click();
@@ -160,6 +166,9 @@ test("Dự kiến tuần tạo sẵn phiếu từng ngày; xác nhận nguyên p
   const newRow = page.locator(".inventory-receipt-row").last();
   await newRow.getByRole("combobox").selectOption(extra);
   await newRow.getByRole("spinbutton").fill("100");
+  await page
+    .getByLabel("Lý do sửa sai tổng thực nhập")
+    .fill("Đối chiếu số cân thực tế sau nhập");
   await page
     .getByRole("button", { name: "Lưu điều chỉnh", exact: true })
     .click();

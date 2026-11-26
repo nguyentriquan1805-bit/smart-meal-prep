@@ -1,12 +1,12 @@
-import { menuStock } from "./inventory";
 import { z } from "zod";
-import type { DB } from "./db";
+import { pool, transaction, type DB } from "./db";
+import { saveRecipeVersion } from "./recipe-versions";
+import { lockInventory } from "./inventory";
+import { requireKitchenPermission } from "./kitchen-permissions";
 import type { Ingredient, Recipe } from "./types";
 import { recipeFromSource } from "./recipe-source";
 import { openSourcePreview } from "./source-preview";
 import { AppError } from "./errors";
-import { weekStart } from "./domain";
-import { recipeStockIssues } from "./weekly-menu";
 export async function importSourceRecipe(
   raw: unknown,
   ownerId: string,
@@ -48,29 +48,32 @@ export async function importSourceRecipe(
       422,
     );
   const id = "web-" + source.id;
-  const stock = await menuStock(db, weekStart(input.day));
-  const missing = recipeStockIssues(
-    { id, name: source.name, status: "DRAFT", version: 1, data },
-    stock,
-    weekStart(input.day),
-    1,
-    input.day,
-  );
-  if (missing.length)
-    throw new AppError(
-      "Chưa có đủ nguyên liệu trong kho tuần: " +
-        missing
-          .map((id) => ingredients.find((i) => i.id === id)?.name ?? id)
-          .join(", ") +
-        ". Bổ sung đúng nguyên liệu trước khi nhập món.",
-      422,
-    );
-  await db.query(
-    "INSERT INTO recipes(id,name,status,data) VALUES($1,$2,'DRAFT',$3) ON CONFLICT(id) DO NOTHING",
-    [id, source.name, data],
-  );
-  return {
-    recipe: (await db.query("SELECT * FROM recipes WHERE id=$1", [id]))
-      .rows[0] as Recipe,
+  const execute = async (writeDb: DB) => {
+    const session = {
+      hash: "",
+      user: { id: ownerId, name: "", email: "", role: "KITCHEN" },
+    };
+    await requireKitchenPermission(writeDb, session, "RECIPE");
+    await lockInventory(writeDb);
+    const old = (
+      await writeDb.query("SELECT * FROM recipes WHERE id=$1 FOR UPDATE", [id])
+    ).rows[0];
+    if (old && old.data.source?.hash !== source.hash)
+      await saveRecipeVersion(
+        { id, name: source.name, status: "DRAFT", data },
+        old.version,
+        session,
+        writeDb,
+      );
+    else
+      await writeDb.query(
+        "INSERT INTO recipes(id,name,status,data) VALUES($1,$2,'DRAFT',$3) ON CONFLICT(id) DO NOTHING",
+        [id, source.name, data],
+      );
+    return {
+      recipe: (await writeDb.query("SELECT * FROM recipes WHERE id=$1", [id]))
+        .rows[0] as Recipe,
+    };
   };
+  return db === pool ? transaction(execute) : execute(db);
 }

@@ -1,4 +1,8 @@
 export type Ingredient = {
+  version?: number;
+  category?: string;
+  weight_basis?: "RAW" | "PREPPED" | "UNCONFIRMED";
+  conversions?: { unit: string; factor: number; source: string }[];
   inventory_mode?: "DAILY" | "PANTRY";
   id: string;
   name: string;
@@ -29,6 +33,9 @@ export type RecipePart = {
   packet?: string;
 };
 export type RecipeData = {
+  menuState?: string;
+  sourceRecipeId?: string;
+  sourceVersion?: number;
   menuOrigin?: "CHEF" | "WEB";
   proteinGroup?: string;
   cookingMethod?: string;
@@ -91,6 +98,9 @@ export type Part = Ingredient & {
   packet?: string;
 };
 export type Meal = {
+  menuState?: string;
+  orderable?: boolean;
+  availabilityReason?: string;
   menuOrigin?: "CHEF" | "WEB";
   stockWeek?: string;
   stockDay?: string;
@@ -240,5 +250,15 @@ export type Order = {
   shipping: number;
   snapshot: DraftData;
   created_at: string;
-  deliveries: { id: string; day: string; shift: string; status: string }[];
+  deliveries: {
+    id: string;
+    day: string;
+    shift: string;
+    status: string;
+    version: number;
+    issued_at?: string;
+    issued_by?: string;
+    packed_at?: string;
+    handed_at?: string;
+  }[];
 };
