@@ -5,13 +5,14 @@ import { transaction, type DB } from "./db";
 import { AppError } from "./errors";
 import type { Session } from "./types";
 import { requireKitchenPermission } from "./kitchen-permissions";
+import { isMassOrVolumeUnit } from "./ingredient-meta";
 export async function updateIngredient(raw: unknown, s: Session, testDb?: DB) {
   const v = z
     .object({
       id: z.string(),
       version: z.number().int().positive(),
       name: z.string().trim().min(2).max(100),
-      unit: z.enum(["g", "ml", "gói"]),
+      unit: z.string().trim().min(1).max(20),
       kcal: z.number().nonnegative().max(10000),
       step: z.number().positive().max(1000),
       allergens: z.array(z.string().max(80)).max(30),
@@ -64,9 +65,9 @@ export async function updateIngredient(raw: unknown, s: Session, testDb?: DB) {
         "Thông tin nguyên liệu đã thay đổi; tải lại trước khi sửa.",
         409,
       );
-    if (v.unit === "gói" && (!v.packSize || !v.packUnit || v.step !== 1))
+    if (!isMassOrVolumeUnit(v.unit) && (!v.packSize || !v.packUnit || (v.unit === "gói" && v.step !== 1)))
       throw new AppError(
-        "Nguyên liệu theo gói cần khối lượng/thể tích và bước chia một gói.",
+        "Nguyên liệu tính theo đơn vị đóng gói/đếm cái cần khai báo khối lượng/thể tích quy đổi (g/ml).",
       );
     if (v.dataStatus === "KNOWN" && v.weightBasis === "UNCONFIRMED")
       throw new AppError(

@@ -1,13 +1,25 @@
 "use client";
-import { useState, useRef } from "react";
+import Link from "next/link";
+import { Fragment, useState, useRef } from "react";
 import { addDays, dateLabel, today, weekStart } from "@/lib/domain";
 import { inventoryBudget } from "@/lib/inventory-budget";
 import type { ViewData } from "@/lib/view";
 import { api, Drawer, Field, Notice, errorText } from "./ui";
 import StockImport from "./StockImport";
-import IngredientCatalog from "./IngredientCatalog";
 import StockOperations from "./StockOperations";
-import { inventorySummary } from "@/lib/inventory-budget";
+import {
+  receiptUnitOptions,
+  categoryOrderIndex,
+  categoryBadgeLabel,
+} from "@/lib/ingredient-meta";
+
+type ReceiptLine = {
+  key: string;
+  ingredientId: string;
+  quantity: string;
+  unit: string;
+  isNew?: boolean;
+};
 
 export default function DailyInventory({
   data,
@@ -18,32 +30,48 @@ export default function DailyInventory({
   refresh: () => Promise<void>;
   newIngredient: () => void;
 }) {
-  const [week, setWeek] = useState(weekStart(today())),
-    [day, setDay] = useState(today());
-  const [panel, setPanel] = useState<
-      "receive" | "supplement" | "issue" | "clear" | null
-    >(null),
-    [importOpen, setImportOpen] = useState(false),
-    [tab, setTab] = useState<"day" | "pantry" | "catalog">("day");
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [message, setMessage] = useState("");
-  const [receipt, setReceipt] = useState([{ ingredientId: "", quantity: "" }]),
-    [requestId, setRequestId] = useState(crypto.randomUUID());
-  const [receiptRevision, setReceiptRevision] = useState(0),
-    [noReceipt, setNoReceipt] = useState(false);
-  const [correctionReason, setCorrectionReason] = useState("");
-  const totals = inventorySummary(
-    data.inventory ?? [],
-    data.inventoryAllocations ?? [],
-    day,
+  const nextRowKey = useRef(0);
+  const newReceiptRow = (
+    ingredientId = "",
+    quantity = "",
+    unit = "",
+    isNew = ingredientId === "",
+  ): ReceiptLine => ({
+    key: "r-" + ++nextRowKey.current,
+    ingredientId,
+    quantity,
+    unit,
+    isNew,
+  });
+  const [week, setWeek] = useState(weekStart(today()));
+  const [day, setDay] = useState(today());
+  const [showMatrix, setShowMatrix] = useState(false);
+  const [panel, setPanel] = useState<"receive" | "issue" | "clear" | null>(
+    null,
   );
+  const [importOpen, setImportOpen] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [receiptQuery, setReceiptQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [receipt, setReceipt] = useState<ReceiptLine[]>([
+    { key: "init-0", ingredientId: "", quantity: "", unit: "" },
+  ]);
+  const [requestId, setRequestId] = useState(crypto.randomUUID());
+  const [receiptRevision, setReceiptRevision] = useState(0);
+  const [noReceipt, setNoReceipt] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState("");
+
+  const rows = data.inventory ?? [];
+  const allocations = data.inventoryAllocations ?? [];
   const manager = data.permissions?.includes("MANAGE");
   const [receiptFromForecast, setReceiptFromForecast] = useState(false);
   const proposalAttempt = useRef<{ key: string; id: string } | null>(null);
-  const [target, setTarget] = useState("PLANS"),
-    [scope, setScope] = useState("WEEK"),
-    [confirmation, setConfirmation] = useState("");
+
+  const [target, setTarget] = useState("PLANS");
+  const [scope, setScope] = useState("WEEK");
+  const [confirmation, setConfirmation] = useState("");
   const [preview, setPreview] = useState<{
     revision: number;
     rows: number;
@@ -55,20 +83,78 @@ export default function DailyInventory({
     blocked: boolean;
     reservations: number;
   } | null>(null);
-  const rows = data.inventory ?? [],
-    allocations = data.inventoryAllocations ?? [];
-  const available = inventoryBudget(rows, allocations, day),
-    forecast = inventoryBudget(rows, allocations, day, true);
-  const plannedReceipt = rows.filter(
-    (r) => r.day === day && Number(r.planned) > 0,
+
+  const available = inventoryBudget(rows, allocations, day);
+
+  const weekDays = Array.from({ length: 7 }, (_, index) =>
+    addDays(week, index),
   );
-  const hasProposal = !isConfirmed(day) && plannedReceipt.length > 0;
-  const ingredients = data.ingredients.filter((i) =>
-    tab === "pantry"
-      ? i.inventory_mode === "PANTRY"
-      : rows.some((r) => r.ingredient_id === i.id && r.day === day) ||
-        (i.inventory_mode === "PANTRY" && (available.get(i.id) ?? 0) > 0),
+
+  function isConfirmed(d: string) {
+    return (
+      data.inventoryDays?.some((v) => v.day === d) ||
+      rows.some((r) => r.day === d && r.actual_confirmed)
+    );
+  }
+
+  // Weekly overview aggregations
+  const weekRows = rows.filter((r) => weekDays.includes(r.day));
+  const weekIngredientIds = [
+    ...new Set([
+      ...weekRows.map((r) => r.ingredient_id),
+      ...data.ingredients
+        .filter(
+          (i) =>
+            i.inventory_mode === "PANTRY" && (available.get(i.id) ?? 0) > 0,
+        )
+        .map((i) => i.id),
+    ]),
+  ];
+  const allWeekIngredients = weekIngredientIds
+    .map((id) => data.ingredients.find((i) => i.id === id))
+    .filter((i): i is NonNullable<typeof i> => Boolean(i))
+    .sort(
+      (a, b) =>
+        categoryOrderIndex(a.category) - categoryOrderIndex(b.category) ||
+        a.name.localeCompare(b.name, "vi"),
+    );
+  const weekIngredients = allWeekIngredients.filter(
+    (i) =>
+      categoryFilter === "ALL" ||
+      (i.category ?? "Chưa phân nhóm") === categoryFilter,
   );
+  const groupedWeekIngredients = weekIngredients.reduce<
+    { category: string; items: typeof weekIngredients }[]
+  >((acc, ing) => {
+    const cat = ing.category ?? "Chưa phân nhóm";
+    const last = acc[acc.length - 1];
+    if (last && last.category === cat) last.items.push(ing);
+    else acc.push({ category: cat, items: [ing] });
+    return acc;
+  }, []);
+  const categories = [
+    ...new Set(
+      data.ingredients.map((i) => i.category ?? "Chưa phân nhóm"),
+    ),
+  ].sort(
+    (a, b) =>
+      categoryOrderIndex(a) - categoryOrderIndex(b) ||
+      a.localeCompare(b, "vi"),
+  );
+
+  const confirmedDaysCount = weekDays.filter(
+    (d) =>
+      isConfirmed(d) &&
+      !rows.some(
+        (r) => r.day === d && Number(r.planned) > 0 && Number(r.received) <= 0,
+      ),
+  ).length;
+  const pendingDaysCount = weekDays.filter((d) =>
+    rows.some(
+      (r) => r.day === d && Number(r.planned) > 0 && Number(r.received) <= 0,
+    ),
+  ).length;
+
   async function act(path: string, body: unknown, text: string) {
     setBusy(true);
     setError("");
@@ -90,59 +176,119 @@ export default function DailyInventory({
       setBusy(false);
     }
   }
+
   function selectWeek(w: string) {
     setWeek(w);
     setDay(w <= today() && today() <= addDays(w, 6) ? today() : w);
     setPreview(null);
   }
-  function isConfirmed(d: string) {
-    return (
-      data.inventoryDays?.some((v) => v.day === d) ||
-      rows.some((r) => r.day === d && r.actual_confirmed)
+
+  async function confirmWeekForecast() {
+    const pendingDays = weekDays.filter((d) =>
+      rows.some(
+        (r) => r.day === d && Number(r.planned) > 0 && Number(r.received) <= 0,
+      ),
     );
+    if (!pendingDays.length) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      let currentRev = data.inventoryRevision ?? 0;
+      for (const d of pendingDays) {
+        const dayRows = rows.filter(
+          (r) =>
+            r.day === d && (Number(r.planned) > 0 || Number(r.received) > 0),
+        );
+        if (!dayRows.length) continue;
+        await api("kitchen/inventory-reconcile", {
+          day: d,
+          revision: currentRev,
+          requestId: crypto.randomUUID(),
+          ...(isConfirmed(d)
+            ? { reason: "Xác nhận thực nhận dự kiến cả tuần vào kho trữ" }
+            : {}),
+          rows: dayRows.map((r) => ({
+            ingredientId: r.ingredient_id,
+            quantity: Math.max(Number(r.received || 0), Number(r.planned || 0)),
+          })),
+        });
+        const snap = await api("kitchen/state", {});
+        currentRev = Number(snap.inventoryRevision ?? currentRev + 1);
+      }
+      await refresh();
+      setMessage(
+        `Đã xác nhận thực nhận ${pendingDays.length} ngày dự kiến vào kho trữ tuần.`,
+      );
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   }
-  async function confirmForecast() {
-    if (!hasProposal) return;
-    const proposed = plannedReceipt.map((r) => ({
+
+  async function confirmForecast(targetDay = day) {
+    const dayRows = rows.filter(
+      (r) =>
+        r.day === targetDay &&
+        (Number(r.planned) > 0 || Number(r.received) > 0),
+    );
+    if (!dayRows.length) return;
+    const proposed = dayRows.map((r) => ({
       ingredientId: r.ingredient_id,
-      quantity: Number(r.planned),
+      quantity: Math.max(Number(r.received || 0), Number(r.planned || 0)),
     }));
-    const key = JSON.stringify([day, data.inventoryRevision, proposed]);
+    const key = JSON.stringify([targetDay, data.inventoryRevision, proposed]);
     if (proposalAttempt.current?.key !== key)
       proposalAttempt.current = { key, id: crypto.randomUUID() };
     await act(
       "kitchen/inventory-reconcile",
       {
-        day,
+        day: targetDay,
         revision: data.inventoryRevision,
         requestId: proposalAttempt.current.id,
+        ...(isConfirmed(targetDay)
+          ? { reason: "Xác nhận nhập thêm phần dự kiến từ lịch tuần" }
+          : {}),
         rows: proposed,
       },
-      "Đã nhập theo dự kiến ngày " +
-        dateLabel(day) +
-        ". Bạn vẫn có thể thêm/bớt nguyên liệu sau.",
+      "Đã xác nhận nhập đủ theo dự kiến ngày " +
+        dateLabel(targetDay) +
+        ". Bạn vẫn có thể thêm/bớt sau.",
     );
   }
+
   function open(p: typeof panel, receiptDay = day) {
+    setDay(receiptDay);
     setPanel(p);
     setError("");
     setPreview(null);
     setConfirmation("");
     setCorrectionReason("");
+    setReceiptQuery("");
     const existing = rows.filter((r) => r.day === receiptDay);
+    const hasPending = existing.some(
+      (r) => Number(r.planned) > 0 && Number(r.received) <= 0,
+    );
     const useActual =
-      isConfirmed(receiptDay) || existing.some((r) => Number(r.received) > 0);
+      !hasPending &&
+      (isConfirmed(receiptDay) || existing.some((r) => Number(r.received) > 0));
     const initial = existing
-      .filter((r) => Number(useActual ? r.received : r.planned) > 0)
-      .map((r) => ({
-        ingredientId: r.ingredient_id,
-        quantity: String(useActual ? r.received : r.planned),
-      }));
+      .filter((r) => Math.max(Number(r.received || 0), Number(r.planned || 0)) > 0)
+      .map((r) =>
+        newReceiptRow(
+          r.ingredient_id,
+          String(
+            useActual
+              ? Number(r.received || 0)
+              : Math.max(Number(r.received || 0), Number(r.planned || 0)),
+          ),
+          data.ingredients.find((i) => i.id === r.ingredient_id)?.unit ?? "",
+        ),
+      );
     setReceiptFromForecast(p === "receive" && !useActual && initial.length > 0);
     setReceipt(
-      p === "receive" && initial.length
-        ? initial
-        : [{ ingredientId: "", quantity: "" }],
+      p === "receive" && initial.length ? initial : [newReceiptRow()],
     );
     setNoReceipt(
       p === "receive" && !!isConfirmed(receiptDay) && !initial.length,
@@ -150,145 +296,90 @@ export default function DailyInventory({
     setReceiptRevision(data.inventoryRevision ?? 0);
     setRequestId(crypto.randomUUID());
   }
+
   return (
     <div className="daily-inventory">
-      <p className="inventory-intro">
-        Tải dự kiến tuần để có sẵn phiếu nhập cho từng ngày. Đến ngày nhận hàng,
-        xác nhận theo phiếu; bếp vẫn có thể thêm/bớt nguyên liệu trước hoặc sau
-        khi nhập.
-      </p>
-      <div className="inventory-toolbar">
-        <Field label="Tuần nhập hàng · bắt đầu thứ Hai">
-          <input
-            type="date"
-            value={week}
-            step={7}
-            min={addDays(weekStart(today()), -28)}
-            max={addDays(weekStart(today()), 56)}
-            disabled={busy}
-            onChange={(e) => selectWeek(weekStart(e.target.value || today()))}
-          />
-        </Field>
-        <div className="button-row">
-          <button
-            onClick={() =>
-              hasProposal ? void confirmForecast() : open("receive")
-            }
-            disabled={busy || day > today() || day < addDays(today(), -30)}
-          >
-            {hasProposal
-              ? "Nhập theo dự kiến"
-              : isConfirmed(day)
-                ? "Sửa tổng thực nhập"
-                : "Nhập nguyên liệu"}{" "}
-            {dateLabel(day)}
-          </button>
-          {isConfirmed(day) && (
+      {/* Week Navigator */}
+      <div className="inventory-nav-toolbar">
+        <div className="inventory-nav-top">
+          <div className="week-quick-nav">
             <button
-              disabled={busy || day > today()}
-              onClick={() => open("supplement")}
+              type="button"
+              className="secondary"
+              onClick={() => selectWeek(addDays(week, -7))}
+              disabled={busy}
+              title="Xem tuần trước"
             >
-              Nhập bổ sung
+              ← Tuần trước
             </button>
-          )}
+            <button
+              type="button"
+              className={week === weekStart(today()) ? "primary" : "secondary"}
+              onClick={() => selectWeek(weekStart(today()))}
+              disabled={busy}
+            >
+              Tuần này
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => selectWeek(addDays(week, 7))}
+              disabled={busy}
+              title="Xem tuần sau"
+            >
+              Tuần sau →
+            </button>
+            <input
+              type="date"
+              aria-label="Chọn tuần khác"
+              title="Chọn tuần khác"
+              className="week-date-input"
+              value={week}
+              step={7}
+              min={addDays(weekStart(today()), -28)}
+              max={addDays(weekStart(today()), 56)}
+              disabled={busy}
+              onChange={(e) => selectWeek(weekStart(e.target.value || today()))}
+            />
+          </div>
+
+          <div className="week-title-badge">
+            <strong>
+              Tuần {dateLabel(week)} – {dateLabel(addDays(week, 6))}
+            </strong>
+          </div>
+        </div>
+
+        <div className="week-actions-group">
           <button
-            className="secondary"
+            type="button"
+            className="secondary import-toggle-btn"
             onClick={() => setImportOpen(!importOpen)}
             aria-expanded={importOpen}
           >
-            Tải dự kiến tuần
+            {importOpen ? "Đóng nhập kho Excel" : "📥 Nhập kho tuần (Excel)"}
           </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => open("receive", week <= today() ? today() : week)}
+          >
+            + Nhập kho / bổ sung tuần
+          </button>
+          {pendingDaysCount > 0 && (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => void confirmWeekForecast()}
+            >
+              ✓ Thực nhận cả tuần ({pendingDaysCount} ngày)
+            </button>
+          )}
         </div>
       </div>
-      {error && !panel && <Notice error>{error}</Notice>}
-      {message && <Notice>{message}</Notice>}
-      <div className="inventory-calendar" aria-label="Lịch nguyên liệu tuần">
-        {Array.from({ length: 7 }, (_, index) => addDays(week, index)).map(
-          (d, index) => {
-            const confirmed = isConfirmed(d);
-            const listed = rows.filter(
-              (r) =>
-                r.day === d &&
-                (confirmed
-                  ? Number(r.received) > 0
-                  : Number(r.planned) > 0 || Number(r.received) > 0),
-            );
-            return (
-              <div key={d} className="inventory-day-cell">
-                <button
-                  disabled={busy}
-                  className={
-                    "inventory-day secondary " + (day === d ? "selected" : "")
-                  }
-                  aria-pressed={day === d}
-                  onClick={() => {
-                    setDay(d);
-                    setPreview(null);
-                  }}
-                >
-                  <span className="inventory-day-date">
-                    {index === 6 ? "Chủ nhật" : "Thứ " + (index + 2)}
-                    <strong>{d.slice(8) + "/" + d.slice(5, 7)}</strong>
-                  </span>
-                  <span className="inventory-day-content">
-                    {listed.length ? (
-                      <>
-                        {listed.slice(0, 4).map((r) => (
-                          <span key={r.ingredient_id}>
-                            {r.name}
-                            <small>
-                              {Number(
-                                confirmed ? r.received : r.planned,
-                              ).toLocaleString("vi-VN")}{" "}
-                              {r.unit} {confirmed ? "thực nhập" : "dự kiến"}
-                            </small>
-                          </span>
-                        ))}
-                        {listed.length > 4 && (
-                          <small>+{listed.length - 4} nguyên liệu</small>
-                        )}
-                        <span className="inventory-received">
-                          {confirmed
-                            ? "Đã chốt thực nhập"
-                            : d > today()
-                              ? "Phiếu chờ đến ngày nhập"
-                              : "Có phiếu nhập đề xuất"}
-                        </span>
-                      </>
-                    ) : (
-                      <span>
-                        {confirmed
-                          ? "Không nhận nguyên liệu"
-                          : "Chưa có dự kiến"}
-                        <small>
-                          {confirmed
-                            ? "Có thể sửa lại thực nhập"
-                            : "Nhập thực tế tại ngày này"}
-                        </small>
-                      </span>
-                    )}
-                  </span>
-                </button>
-                <button
-                  className="secondary inventory-day-action"
-                  disabled={busy || d > today() || d < addDays(today(), -30)}
-                  aria-label={
-                    (confirmed ? "Sửa" : "Nhập") +
-                    " thực nhập ngày " +
-                    dateLabel(d)
-                  }
-                  onClick={() => {
-                    setDay(d);
-                    open("receive", d);
-                  }}
-                >
-                  {confirmed ? "Sửa" : "Nhập"}
-                </button>
-              </div>
-            );
-          },
-        )}
-      </div>
+
       {importOpen && (
         <StockImport
           refresh={refresh}
@@ -297,263 +388,470 @@ export default function DailyInventory({
           setWeek={selectWeek}
         />
       )}
-      <div className="section-head compact inventory-selected-head">
-        <div>
-          <h2>Kho ngày {dateLabel(day)}</h2>
-          <p className="small">
-            {isConfirmed(day)
-              ? "Đã nhận hàng cho ngày này. Bếp vẫn có thể thêm/bớt nguyên liệu hoặc sửa số lượng."
-              : hasProposal
-                ? "Phiếu nhập được điền sẵn từ dự kiến tuần; bếp chỉ cần xác nhận khi nhận hàng."
-                : "Chưa có phiếu dự kiến cho ngày này. Có thể nhập nguyên liệu phát sinh."}{" "}
-            Thực phẩm tươi dùng đúng ngày; gia vị dùng dần giữ số dư.
-          </p>
-        </div>
-        <button className="secondary" onClick={newIngredient}>
-          Thêm tên nguyên liệu
-        </button>
-      </div>
-      {hasProposal && (
-        <section
-          className="inventory-proposal"
-          aria-label="Phiếu nhập từ dự kiến tuần"
-        >
-          <h3>
-            {day === today()
-              ? "Nguyên liệu đề xuất nhập hôm nay"
-              : "Nguyên liệu đề xuất nhập ngày " + dateLabel(day)}
-          </h3>
-          <p>
-            Đã lấy sẵn {plannedReceipt.length} nguyên liệu từ kế hoạch tuần. Giữ
-            nguyên để nhập theo dự kiến; có thể thêm/bớt trước hoặc sau khi xác
-            nhận.
-          </p>
-          <dl className="inventory-proposal-list">
-            {plannedReceipt.map((r) => (
-              <div key={r.ingredient_id}>
-                <dt>{r.name}</dt>
-                <dd>
-                  {Number(r.planned).toLocaleString("vi-VN")} {r.unit}
-                </dd>
+
+      {error && !panel && <Notice error>{error}</Notice>}
+      {message && <Notice>{message}</Notice>}
+
+      {/* 7-Day Calendar Strip with Quick Actions */}
+      <div className="inventory-calendar" aria-label="Lịch nguyên liệu tuần">
+        {weekDays.map((d, index) => {
+          const confirmed = isConfirmed(d);
+          const isSelected = day === d;
+          const isToday = d === today();
+          const dayPendingPlanned = rows.filter(
+            (r) =>
+              r.day === d &&
+              Number(r.planned) > 0 &&
+              Number(r.received) <= 0,
+          );
+          const dayReceived = rows.filter(
+            (r) =>
+              r.day === d &&
+              Number(r.received || 0) + Math.max(0, Number(r.adjustment ?? 0)) >
+                0,
+          );
+          const dayClosed = Boolean(
+            data.inventoryClosures?.some((c) => c.day === d),
+          );
+          const dayHasProposal = dayPendingPlanned.length > 0;
+
+          return (
+            <div
+              key={d}
+              className={`inventory-day-cell ${isSelected ? "cell-selected" : ""} ${isToday ? "cell-today" : ""}`}
+            >
+              <Link
+                href={"/kitchen/ingredients/" + d}
+                className={`inventory-day ${isSelected ? "selected" : ""}`}
+                aria-current={isSelected ? "date" : undefined}
+                title={`Mở trang chi tiết kho ngày ${dateLabel(d)}`}
+              >
+                <div className="inventory-day-header">
+                  <span className="inventory-day-title">
+                    {index === 6 ? "Chủ nhật" : "Thứ " + (index + 2)}
+                    {isToday && <span className="today-tag">Hôm nay</span>}
+                  </span>
+                  <strong className="inventory-day-date-num">
+                    {d.slice(8) + "/" + d.slice(5, 7)}
+                  </strong>
+                </div>
+
+                <div className="day-badge-wrap">
+                  {dayHasProposal ? (
+                    <span className="status-badge badge-pending">
+                      ⏳{" "}
+                      {dayReceived.length > 0
+                        ? `Chờ ${dayPendingPlanned.length} · Đã nhận ${dayReceived.length}`
+                        : `Dự kiến (${dayPendingPlanned.length})`}
+                    </span>
+                  ) : dayClosed ? (
+                    <span className="status-badge badge-neutral">
+                      🔒 Đã kết sổ
+                    </span>
+                  ) : confirmed || dayReceived.length > 0 ? (
+                    <span className="status-badge badge-confirmed">
+                      ✓ Đã nhận ({dayReceived.length})
+                    </span>
+                  ) : (
+                    <span className="status-badge badge-empty">
+                      Chưa có hàng
+                    </span>
+                  )}
+                </div>
+              </Link>
+
+              {/* Action Buttons for this Day */}
+              <div className="day-cell-actions">
+                {dayHasProposal ? (
+                  <>
+                    <button
+                      type="button"
+                      className="primary mini-btn"
+                      disabled={busy}
+                      title="Xác nhận thực nhận đủ phần dự kiến ngày này"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void confirmForecast(d);
+                      }}
+                    >
+                      {dayReceived.length > 0 ? "Thực nhận phần chờ" : "✓ Thực nhận đủ"}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary mini-btn"
+                      disabled={busy}
+                      title="Sửa số lượng thực nhận trước khi lưu"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        open("receive", d);
+                      }}
+                    >
+                      Sửa
+                    </button>
+                  </>
+                ) : confirmed ? (
+                  <button
+                    type="button"
+                    className="secondary mini-btn"
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      open("receive", d);
+                    }}
+                  >
+                    + Nhập thêm / sửa
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="secondary mini-btn"
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      open("receive", d);
+                    }}
+                  >
+                    + Nhập thêm nếu thiếu
+                  </button>
+                )}
               </div>
-            ))}
-          </dl>
+            </div>
+          );
+        })}
+      </div>
+
+      <section className="weekly-overview-section">
+          {/* Summary KPI Cards */}
+          <div className="overview-kpi-grid">
+            <div className="kpi-card">
+              <span className="kpi-label">Kho trữ trong tuần</span>
+              <strong className="kpi-value">{allWeekIngredients.length}</strong>
+              <small>Đang trữ hoặc có kế hoạch tuần</small>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Ngày đã thực nhận</span>
+              <strong className="kpi-value">{confirmedDaysCount} / 7</strong>
+              <small>Ngày đã ghi nhận nhập kho</small>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Chờ thực nhận</span>
+              <strong className="kpi-value text-amber">
+                {pendingDaysCount}
+              </strong>
+              <small>Ngày dự kiến chưa bấm nhận</small>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Trạng thái kho</span>
+              <strong className="kpi-value text-green">
+                {pendingDaysCount === 0 ? "Đang theo dõi" : "Chờ nhận dự kiến"}
+              </strong>
+              <small>Kết sổ cuối ngày để đẩy tồn sang hôm sau</small>
+            </div>
+          </div>
+
           <div className="button-row">
             <button
-              disabled={busy || day > today() || day < addDays(today(), -30)}
-              onClick={() => void confirmForecast()}
-            >
-              {busy ? "Đang ghi nhận…" : "Xác nhận nhập theo dự kiến"}
-            </button>
-            <button
+              type="button"
               className="secondary"
-              disabled={busy || day > today() || day < addDays(today(), -30)}
-              onClick={() => open("receive")}
+              aria-expanded={showMatrix}
+              onClick={() => setShowMatrix((v) => !v)}
             >
-              Thêm/bớt trước khi nhập
+              {showMatrix
+                ? "▲ Thu gọn bảng lọc & tổng hợp nguyên liệu tuần"
+                : `▼ Xem bảng lọc & tổng hợp nguyên liệu tuần (${allWeekIngredients.length} nguyên liệu)`}
             </button>
           </div>
-          {day > today() && (
-            <p className="small">
-              Phiếu đã sẵn sàng. Đến ngày {dateLabel(day)} bếp mới xác nhận hàng
-              thực nhận.
-            </p>
-          )}
-          <p className="small">
-            Menu nháp dùng dự kiến; mở bán chỉ dùng hàng đã xác nhận nhận được
-            và gia vị còn tồn.
-          </p>
-        </section>
-      )}
-      <div className="kitchen-view-tabs" aria-label="Loại tồn kho">
-        <button
-          className={tab === "day" ? "" : "secondary"}
-          aria-pressed={tab === "day"}
-          onClick={() => setTab("day")}
-        >
-          Nguyên liệu trong ngày
-        </button>
-        <button
-          className={tab === "pantry" ? "" : "secondary"}
-          aria-pressed={tab === "pantry"}
-          onClick={() => setTab("pantry")}
-        >
-          Gia vị & kho dùng dần
-        </button>
-        <button
-          className={tab === "catalog" ? "" : "secondary"}
-          aria-pressed={tab === "catalog"}
-          onClick={() => setTab("catalog")}
-        >
-          Danh mục / hoàn thiện dữ liệu
-        </button>
-      </div>
-      {tab === "catalog" ? (
-        <IngredientCatalog ingredients={data.ingredients} refresh={refresh} />
-      ) : !ingredients.length ? (
-        <div className="kitchen-empty">
-          <h3>Ngày này chưa có nguyên liệu</h3>
-          <p>
-            Tải dự kiến tuần để tách theo ngày, hoặc ghi nhận hàng đã nhận bằng
-            nút Nhập hàng.
-          </p>
-        </div>
-      ) : (
-        <div className="table-wrap">
-          <table className="inventory-table">
-            <thead>
-              <tr>
-                <th>Nguyên liệu</th>
-                <th>Dự kiến ngày</th>
-                <th>Đã nhận ngày</th>
-                <th>Đã xuất ngày</th>
-                <th>Còn khả dụng</th>
-                <th>Cách lưu kho</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ingredients.map((i) => {
-                const row = rows.find(
-                  (r) => r.day === day && r.ingredient_id === i.id,
-                );
-                return (
-                  <tr key={i.id}>
-                    <th scope="row">
-                      {i.name}
-                      <small>
-                        {i.unit}
-                        {i.data_status !== "KNOWN"
-                          ? " · chưa đủ dữ liệu nấu ăn"
-                          : ""}
-                      </small>
-                    </th>
-                    <td data-label="Dự kiến ngày">
-                      {Number(row?.planned ?? 0).toLocaleString("vi-VN")}
-                    </td>
-                    <td data-label="Đã nhận ngày">
-                      {Number(row?.received ?? 0).toLocaleString("vi-VN")}
-                    </td>
-                    <td data-label="Đã xuất ngày">
-                      {Number(row?.consumed ?? 0).toLocaleString("vi-VN")}
-                    </td>
-                    <td data-label="Còn khả dụng">
-                      <strong>
-                        {Math.max(0, available.get(i.id) ?? 0).toLocaleString(
-                          "vi-VN",
-                        )}
-                      </strong>
-                      <small>
-                        Vật lý:{" "}
-                        {totals.find((r) => r.ingredientId === i.id)
-                          ?.physical ?? 0}{" "}
-                        {i.unit}
-                        <br />
-                        Bị chặn:{" "}
-                        {totals.find((r) => r.ingredientId === i.id)?.blocked ??
-                          0}
-                        <br />
-                        Đang giữ:{" "}
-                        {totals.find((r) => r.ingredientId === i.id)
-                          ?.reserved ?? 0}
-                      </small>
-                      <small>
-                        {i.inventory_mode === "PANTRY"
-                          ? "Tồn lũy kế sau giữ cho đơn"
-                          : "Thực nhập sau giữ cho đơn"}
-                        <br />
-                        Nháp:{" "}
-                        {Math.max(0, forecast.get(i.id) ?? 0).toLocaleString(
-                          "vi-VN",
-                        )}{" "}
-                        {i.unit}
-                      </small>
-                    </td>
-                    <td data-label="Cách lưu kho">
-                      <span>
-                        {i.inventory_mode === "PANTRY"
-                          ? "Dùng dần"
-                          : "Dùng đúng ngày"}
-                      </span>
-                      <button
-                        className="text-button"
-                        onClick={() => setTab("catalog")}
+
+          {showMatrix && (
+            <>
+              <div className="category-filter-bar">
+                <Field label="Lọc theo nhóm nguyên liệu">
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                  >
+                    <option value="ALL">
+                      Tất cả nhóm ({allWeekIngredients.length})
+                    </option>
+                    {categories.map((c) => (
+                      <option key={c} value={c}>
+                        {categoryBadgeLabel(c)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+
+              {!weekIngredients.length ? (
+            <div className="kitchen-empty">
+              <h3>Tuần này chưa có dự kiến nguyên liệu</h3>
+              <p>
+                Bấm &quot;Tải dự kiến tuần (Excel)&quot; ở trên để nhập kế hoạch,
+                hoặc bấm nút &quot;+ Nhập phát sinh&quot; trên từng ngày.
+              </p>
+            </div>
+          ) : (
+            <div className="matrix-table-wrap">
+              <table className="matrix-table work-table">
+                <thead>
+                  <tr>
+                    <th className="sticky-col">Nguyên liệu</th>
+                    <th>Đơn vị</th>
+                    <th>Lưu kho</th>
+                    <th className="text-right">Tổng dự kiến</th>
+                    <th className="text-right">Tổng thực nhận</th>
+                    {weekDays.map((d, idx) => (
+                      <th
+                        key={d}
+                        className={`text-center col-day ${d === day ? "col-selected" : ""} ${d === today() ? "col-today" : ""}`}
                       >
-                        Sửa trong danh mục
-                      </button>
-                    </td>
+                        <div className="th-day-title">
+                          {idx === 6 ? "CN" : "T" + (idx + 2)}
+                        </div>
+                        <small className="th-day-sub">
+                          {d.slice(8) + "/" + d.slice(5, 7)}
+                        </small>
+                      </th>
+                    ))}
+                    <th className="text-right">Khả dụng</th>
+                    <th className="text-center">Trạng thái</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <StockOperations data={data} day={day} refresh={refresh} />
-      <p className="small">
-        Đơn xác nhận giữ nguyên liệu. Khi bếp xác nhận xuất để sơ chế, hệ thống
-        trừ kho một lần; đóng gói không trừ lại. Ghi hỏng/hao hụt bằng phiếu xử
-        lý ở trên.
-      </p>
-      <details className="inventory-history">
-        <summary>Lịch sử nhập, xuất và xóa kho</summary>
-        {(data.inventoryEvents ?? []).length ? (
-          <ul>
-            {data.inventoryEvents?.map((e) => (
-              <li key={e.id}>
-                <strong>
-                  {e.kind.endsWith("reconcile")
-                    ? "Chốt / sửa thực nhập"
-                    : e.kind.endsWith("receive")
-                      ? "Nhập bổ sung"
-                      : e.kind.endsWith("issue")
-                        ? "Xuất dùng"
-                        : "Xóa kho"}
-                </strong>{" "}
-                · {e.actor_name} ·{" "}
-                {new Date(e.created_at).toLocaleString("vi-VN")}{" "}
-                {e.payload.day && " · " + dateLabel(e.payload.day)}
-                <span>
-                  {e.payload.rows
-                    ?.map(
-                      (r) =>
-                        (data.ingredients.find((i) => i.id === r.ingredientId)
-                          ?.name ?? r.ingredientId) +
-                        ": " +
-                        r.quantity,
-                    )
-                    .join("; ")}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="small">Chưa có giao dịch thực nhập hoặc xuất dùng.</p>
-        )}
-      </details>
-      <details className="inventory-clear">
-        <summary>Khu vực quản lý · đặt lại dữ liệu kho</summary>
-        <p>
-          Xóa dữ liệu kho theo phạm vi bạn chọn. Công thức và lịch sử đơn vẫn
-          được giữ.
-        </p>
-        <button className="secondary danger" onClick={() => open("clear")}>
+                </thead>
+                <tbody>
+                  {groupedWeekIngredients.map((group) => (
+                    <Fragment key={group.category}>
+                      <tr className="matrix-group-row">
+                        <td colSpan={14}>
+                          <strong>{categoryBadgeLabel(group.category)}</strong>{" "}
+                          <small className="text-muted">
+                            ({group.items.length} nguyên liệu)
+                          </small>
+                        </td>
+                      </tr>
+                      {group.items.map((i) => {
+                        const iRows = weekRows.filter(
+                          (r) => r.ingredient_id === i.id,
+                        );
+                        const totalPlan = iRows.reduce(
+                          (s, r) => s + Number(r.planned || 0),
+                          0,
+                        );
+                        const totalRec = iRows.reduce(
+                          (s, r) => s + Number(r.received || 0),
+                          0,
+                        );
+                        const isFullyReceived =
+                          totalPlan > 0 && totalRec >= totalPlan;
+                        const isPantry = i.inventory_mode === "PANTRY";
+
+                        return (
+                          <tr key={i.id}>
+                            <th scope="row" className="sticky-col">
+                              <strong>{i.name}</strong>
+                              <small className="text-muted">
+                                <br />
+                                {categoryBadgeLabel(i.category)}
+                                {i.data_status !== "KNOWN"
+                                  ? " · chờ Kcal"
+                                  : ""}
+                              </small>
+                            </th>
+                            <td>{i.unit}</td>
+                            <td>
+                              <span
+                                className={`tag-mini ${isPantry ? "tag-pantry" : "tag-daily"}`}
+                              >
+                                {isPantry ? "Dùng dần" : "Đúng ngày"}
+                              </span>
+                            </td>
+                            <td className="text-right">
+                              <strong>
+                                {totalPlan > 0
+                                  ? totalPlan.toLocaleString("vi-VN")
+                                  : "—"}
+                              </strong>
+                            </td>
+                            <td className="text-right">
+                              <span
+                                className={
+                                  totalRec > 0
+                                    ? "text-green font-bold"
+                                    : "text-muted"
+                                }
+                              >
+                                {totalRec > 0
+                                  ? totalRec.toLocaleString("vi-VN")
+                                  : "0"}
+                              </span>
+                            </td>
+
+                            {/* 7 Daily Values */}
+                            {weekDays.map((d) => {
+                              const r = iRows.find((row) => row.day === d);
+                              const planVal = Number(r?.planned || 0);
+                              const recVal = Number(r?.received || 0);
+
+                              return (
+                                <td
+                                  key={d}
+                                  className={`text-center cell-day-data ${d === day ? "col-selected" : ""}`}
+                                >
+                                  {planVal > 0 || recVal > 0 ? (
+                                    <div className="cell-quantities">
+                                      {planVal > 0 && (
+                                        <span className="cq-plan" title="Dự kiến">
+                                          DK: {planVal.toLocaleString("vi-VN")}
+                                        </span>
+                                      )}
+                                      {recVal > 0 ? (
+                                        <span
+                                          className="cq-rec text-green"
+                                          title="Đã thực nhận"
+                                        >
+                                          ✓ {recVal.toLocaleString("vi-VN")}
+                                        </span>
+                                      ) : (
+                                        <span
+                                          className="cq-pending text-amber"
+                                          title="Chưa thực nhập"
+                                        >
+                                          Chưa nhập
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="cell-empty">—</span>
+                                  )}
+                                </td>
+                              );
+                            })}
+
+                            <td className="text-right">
+                              <strong>
+                                {Math.max(
+                                  0,
+                                  available.get(i.id) ?? 0,
+                                ).toLocaleString("vi-VN")}
+                              </strong>
+                            </td>
+                            <td className="text-center">
+                              {isFullyReceived ? (
+                                <span className="status-badge badge-confirmed">
+                                  Đã nhập đủ
+                                </span>
+                              ) : totalPlan > 0 && totalRec > 0 ? (
+                                <span
+                                  className="status-badge badge-pending"
+                                  title={`Còn thiếu ${(totalPlan - totalRec).toLocaleString("vi-VN")} ${i.unit}`}
+                                >
+                                  Mới nhập một phần
+                                </span>
+                              ) : totalPlan > 0 ? (
+                                <span className="status-badge badge-pending">
+                                  Chờ nhập
+                                </span>
+                              ) : totalRec > 0 ? (
+                                <span
+                                  className="status-badge badge-confirmed"
+                                  title="Đã ghi nhận thực nhập trong tuần (nhập phát sinh / không qua file dự kiến)"
+                                >
+                                  Đã thực nhập
+                                </span>
+                              ) : (available.get(i.id) ?? 0) > 0 ? (
+                                <span
+                                  className="status-badge badge-neutral"
+                                  title="Gia vị / hàng dùng dần còn tồn từ các ngày trước"
+                                >
+                                  Còn tồn kho
+                                </span>
+                              ) : (
+                                <span className="status-badge badge-neutral">
+                                  Chưa có kế hoạch
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </Fragment>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="matrix-foot-row">
+                    <td colSpan={5} className="sticky-col">
+                      <strong>Thao tác nhanh cho từng ngày:</strong>
+                    </td>
+                    {weekDays.map((d, idx) => {
+                      const dayPending = rows.some(
+                        (r) =>
+                          r.day === d &&
+                          Number(r.planned) > 0 &&
+                          Number(r.received) <= 0,
+                      );
+                      const dayHasPlan = rows.some(
+                        (r) => r.day === d && Number(r.planned) > 0,
+                      );
+
+                      return (
+                        <td key={d} className="text-center">
+                          {dayPending ? (
+                            <button
+                              type="button"
+                              className="primary mini-btn"
+                              disabled={busy}
+                              title={`Xác nhận nhập đủ ngày ${dateLabel(d)}`}
+                              onClick={() => void confirmForecast(d)}
+                            >
+                              Nhập {idx === 6 ? "CN" : "T" + (idx + 2)}
+                            </button>
+                          ) : dayHasPlan ? (
+                            <span className="text-green text-sm">✓ Đã chốt</span>
+                          ) : (
+                            <span className="text-muted text-sm">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td colSpan={2}></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+            </>
+          )}
+
+          <details className="inventory-history">
+            <summary>
+              Báo hỏng &amp; kiểm kê ngày {dateLabel(day)}
+            </summary>
+            <StockOperations data={data} day={day} refresh={refresh} />
+          </details>
+        </section>
+
+      <div className="button-row">
+        <button
+          type="button"
+          className="secondary danger"
+          onClick={() => open("clear")}
+        >
           Xóa nguyên liệu…
         </button>
-      </details>
+      </div>
+
+      {/* DRAWER MODAL */}
       {panel && (
         <Drawer
           title={
             panel === "clear"
               ? "Chọn dữ liệu cần xóa"
-              : panel === "supplement"
-                ? "Nhận thêm chuyến hàng"
-                : panel === "receive"
-                  ? receiptFromForecast
-                    ? "Phiếu nhập từ dự kiến tuần"
-                    : isConfirmed(day)
-                      ? "Sửa tổng thực nhập đã ghi sai"
-                      : "Nhập nguyên liệu phát sinh"
-                  : "Xuất dùng / hao hụt"
+              : panel === "receive"
+                ? receiptFromForecast
+                  ? "Phiếu nhập từ dự kiến ngày " + dateLabel(day)
+                  : isConfirmed(day)
+                    ? "Chỉnh sửa hoặc thêm nguyên liệu ngày " + dateLabel(day)
+                    : "Nhập nguyên liệu ngày " + dateLabel(day)
+                : "Xuất dùng / hao hụt"
           }
           onClose={() => {
             if (!busy) setPanel(null);
@@ -598,12 +896,8 @@ export default function DailyInventory({
                   <option value="ALL">Toàn bộ các ngày</option>
                 </select>
               </Field>
-              <p className="small">
-                Xóa tồn thực tế sẽ thu hồi menu liên quan. Xóa danh mục sẽ ẩn
-                toàn bộ tên nguyên liệu; vẫn giữ công thức và đơn cũ. Không thể
-                xóa tồn đang giữ cho đơn chưa đóng gói.
-              </p>
               <button
+                type="button"
                 className="secondary"
                 disabled={busy}
                 onClick={() =>
@@ -620,18 +914,7 @@ export default function DailyInventory({
                 <>
                   <Notice error={preview.blocked}>
                     {preview.rows} dòng kho · tồn vật lý {preview.physical} đơn
-                    vị · đã xuất {preview.issued} · đang chặn{" "}
-                    {preview.blockedQuantity} · vấn đề chưa xử lý{" "}
-                    {preview.unresolvedIssues}
-                    {target === "CATALOG"
-                      ? " và " + preview.catalogCount + " tên nguyên liệu"
-                      : ""}{" "}
-                    bị ảnh hưởng.{" "}
-                    {preview.blocked
-                      ? "Đang giữ nguyên liệu cho " +
-                        preview.reservations +
-                        " dòng đơn; chưa thể xóa."
-                      : "Kiểm tra lại phạm vi trước khi xác nhận."}
+                    vị bị ảnh hưởng.
                   </Notice>
                   <Field label="Nhập XÓA để xác nhận">
                     <input
@@ -641,6 +924,7 @@ export default function DailyInventory({
                     />
                   </Field>
                   <button
+                    type="button"
                     className="danger"
                     disabled={busy || preview.blocked || confirmation !== "XÓA"}
                     onClick={() =>
@@ -666,34 +950,57 @@ export default function DailyInventory({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const mergedRows = new Map<string, number>();
+                if (panel !== "receive" || !noReceipt) {
+                  for (const r of receipt) {
+                    if (!r.ingredientId) continue;
+                    const ing = data.ingredients.find(
+                      (i) => i.id === r.ingredientId,
+                    );
+                    const opt = receiptUnitOptions(ing).find(
+                      (o) => o.unit === r.unit,
+                    );
+                    const factor = opt?.factor ?? 1;
+                    const qty =
+                      Math.round(Number(r.quantity) * factor * 1000) / 1000;
+                    mergedRows.set(
+                      r.ingredientId,
+                      Math.round(
+                        ((mergedRows.get(r.ingredientId) ?? 0) + qty) * 1000,
+                      ) / 1000,
+                    );
+                  }
+                }
                 void act(
                   panel === "receive"
                     ? "kitchen/inventory-reconcile"
-                    : panel === "supplement"
-                      ? "kitchen/inventory-receive"
-                      : "kitchen/inventory-issue",
+                    : "kitchen/inventory-issue",
                   {
                     day,
                     requestId,
                     ...(panel === "receive" && isConfirmed(day)
-                      ? { reason: correctionReason }
+                      ? {
+                          reason:
+                            correctionReason ||
+                            "Chỉnh sửa hoặc thêm nguyên liệu thực nhập",
+                        }
                       : {}),
                     revision: receiptRevision,
                     rows:
                       panel === "receive" && noReceipt
                         ? []
-                        : receipt.map((r) => ({
-                            ingredientId: r.ingredientId,
-                            quantity: Number(r.quantity),
-                          })),
+                        : [...mergedRows.entries()].map(
+                            ([ingredientId, quantity]) => ({
+                              ingredientId,
+                              quantity,
+                            }),
+                          ),
                   },
                   panel === "receive"
                     ? isConfirmed(day)
-                      ? "Đã cập nhật nguyên liệu trong ngày. Menu dùng số lượng thực tế mới; cần duyệt lại trước khi mở bán."
-                      : "Đã xác nhận nhập nguyên liệu cho ngày này. Bạn vẫn có thể thêm/bớt sau."
-                    : panel === "supplement"
-                      ? "Đã ghi nhận chuyến giao bổ sung và cộng đúng lượng nhận thêm."
-                      : "Đã trừ tồn thực tế.",
+                      ? "Đã cập nhật nguyên liệu trong ngày."
+                      : "Đã xác nhận nhập nguyên liệu thành công."
+                    : "Đã trừ tồn thực tế.",
                 );
               }}
             >
@@ -702,9 +1009,9 @@ export default function DailyInventory({
                   type="date"
                   value={day}
                   min={addDays(today(), -30)}
-                  max={today()}
+                  max={addDays(today(), 60)}
                   required
-                  disabled={busy || panel === "receive"}
+                  disabled={busy}
                   onChange={(e) => {
                     setDay(e.target.value);
                     setWeek(weekStart(e.target.value || today()));
@@ -712,29 +1019,17 @@ export default function DailyInventory({
                   }}
                 />
               </Field>
-              {panel === "supplement" && (
-                <Notice>
-                  Chỉ nhập lượng vừa giao thêm. Ví dụ đã nhận 4kg, giao thêm
-                  2kg: nhập 2kg, hệ thống ghi tổng 6kg. Không nhập lại tổng cũ.
-                </Notice>
-              )}
+
               {panel === "receive" && isConfirmed(day) && (
-                <Field label="Lý do sửa sai tổng thực nhập">
+                <Field label="Lý do chỉnh sửa / thêm (nếu có)">
                   <textarea
-                    required
-                    minLength={5}
+                    placeholder="VD: Bổ sung thêm nguyên liệu, điều chỉnh số lượng thực nhận..."
                     value={correctionReason}
                     onChange={(e) => setCorrectionReason(e.target.value)}
                   />
                 </Field>
               )}
-              <p className="small">
-                {panel === "receive"
-                  ? receiptFromForecast
-                    ? "Danh sách đã điền sẵn từ dự kiến tuần. Giữ nguyên để nhập đủ theo kế hoạch, hoặc thêm/bớt nguyên liệu và sửa lượng thực nhận rồi xác nhận."
-                    : "Đang hiển thị tổng nguyên liệu thực nhập đã lưu của ngày này. Thêm/bớt hoặc sửa tổng số lượng thực tế rồi lưu; hệ thống kiểm tra phần đã xuất và đang giữ cho đơn."
-                  : "Nhập lượng cần xuất theo đơn vị chuẩn. Gia vị dùng dần được trừ từ tồn cũ trước."}
-              </p>
+
               {panel === "receive" && (
                 <label className="check-line">
                   <input
@@ -749,106 +1044,230 @@ export default function DailyInventory({
                   Ngày này không nhận nguyên liệu nào
                 </label>
               )}
-              {(!noReceipt || panel !== "receive") &&
-                receipt.map((r, index) => (
-                  <div className="inventory-receipt-row" key={index}>
-                    <Field label={"Nguyên liệu " + (index + 1)}>
-                      <select
-                        required
-                        disabled={busy}
-                        value={r.ingredientId}
-                        onChange={(e) => {
-                          setReceipt(
-                            receipt.map((v, j) =>
-                              j === index
-                                ? { ...v, ingredientId: e.target.value }
-                                : v,
-                            ),
-                          );
+
+              {(!noReceipt || panel !== "receive") && (
+                <>
+                  {receipt.length > 5 && (
+                    <div className="button-row">
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={busy || receipt.length >= 300}
+                        onClick={() => {
+                          setReceipt([newReceiptRow(), ...receipt]);
+                          setReceiptQuery("");
                           setRequestId(crypto.randomUUID());
                         }}
                       >
-                        <option value="">Chọn nguyên liệu</option>
-                        {data.ingredients.map((i) => (
-                          <option key={i.id} value={i.id}>
-                            {i.name} ({i.unit})
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field
-                      label={
-                        "Số lượng (" +
-                        (data.ingredients.find((i) => i.id === r.ingredientId)
-                          ?.unit ?? "đơn vị chuẩn") +
-                        ")"
-                      }
-                    >
-                      <input
-                        type="number"
-                        min={panel === "receive" ? "0" : "0.001"}
-                        max="10000000"
-                        step="0.001"
-                        required
+                        + Thêm nguyên liệu mới vào ngày
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
                         disabled={busy}
-                        value={r.quantity}
-                        onChange={(e) => {
-                          setReceipt(
-                            receipt.map((v, j) =>
-                              j === index
-                                ? { ...v, quantity: e.target.value }
-                                : v,
-                            ),
-                          );
-                          setRequestId(crypto.randomUUID());
-                        }}
+                        onClick={newIngredient}
+                      >
+                        + Tạo tên nguyên liệu mới
+                      </button>
+                      <button type="submit" className="primary" disabled={busy}>
+                        {busy
+                          ? "Đang lưu…"
+                          : panel === "receive"
+                            ? isConfirmed(day)
+                              ? "Lưu chỉnh sửa / thêm"
+                              : "Xác nhận lưu thực nhập"
+                            : "Xác nhận xuất dùng"}
+                      </button>
+                    </div>
+                  )}
+                  {receipt.length > 8 && (
+                    <Field label="Tìm nhanh nguyên liệu trong phiếu">
+                      <input
+                        placeholder="Gõ tên nguyên liệu để lọc nhanh..."
+                        value={receiptQuery}
+                        onChange={(e) => setReceiptQuery(e.target.value)}
                       />
                     </Field>
-                    <button
-                      type="button"
-                      className="secondary"
-                      aria-label={"Bỏ dòng " + (index + 1)}
-                      disabled={busy || receipt.length === 1}
-                      onClick={() => {
-                        setReceipt(receipt.filter((_, j) => j !== index));
-                        setRequestId(crypto.randomUUID());
-                      }}
-                    >
-                      Bỏ
-                    </button>
-                  </div>
-                ))}
+                  )}
+                  {receipt.map((r, index) => {
+                    const ing = data.ingredients.find(
+                      (i) => i.id === r.ingredientId,
+                    );
+                    if (
+                      receiptQuery.trim() &&
+                      r.ingredientId &&
+                      !(ing?.name ?? r.ingredientId)
+                        .toLocaleLowerCase("vi")
+                        .includes(receiptQuery.toLocaleLowerCase("vi"))
+                    ) {
+                      return null;
+                    }
+                    const unitOpts = receiptUnitOptions(ing);
+                    const activeUnit =
+                      unitOpts.find((o) => o.unit === r.unit) ?? unitOpts[0];
+                    const convertedQty =
+                      Number(r.quantity || 0) * (activeUnit?.factor ?? 1);
+                    return (
+                      <div className="inventory-receipt-group" key={r.key}>
+                        <div className="inventory-receipt-row">
+                          <Field label={"Nguyên liệu " + (index + 1)}>
+                            <select
+                              required
+                              disabled={busy}
+                              value={r.ingredientId}
+                              onChange={(e) => {
+                                if (e.target.value === "__change__") {
+                                  setReceipt(
+                                    receipt.map((v) =>
+                                      v.key === r.key
+                                        ? { ...v, ingredientId: "", unit: "", isNew: true }
+                                        : v,
+                                    ),
+                                  );
+                                  return;
+                                }
+                                const nextIng = data.ingredients.find(
+                                  (i) => i.id === e.target.value,
+                                );
+                                setReceipt(
+                                  receipt.map((v) =>
+                                    v.key === r.key
+                                      ? {
+                                          ...v,
+                                          ingredientId: e.target.value,
+                                          unit: nextIng?.unit ?? "",
+                                        }
+                                      : v,
+                                  ),
+                                );
+                                setRequestId(crypto.randomUUID());
+                              }}
+                            >
+                              {!r.isNew && ing ? (
+                                <>
+                                  <option value={ing.id}>
+                                    {ing.name} ({ing.unit}) ·{" "}
+                                    {ing.category ?? "Chưa phân nhóm"}
+                                  </option>
+                                  <option value="__change__">
+                                    Đổi sang nguyên liệu khác…
+                                  </option>
+                                </>
+                              ) : (
+                                <>
+                                  <option value="">Chọn nguyên liệu</option>
+                                  {data.ingredients.map((i) => (
+                                    <option key={i.id} value={i.id}>
+                                      {i.name} ({i.unit}) ·{" "}
+                                      {i.category ?? "Chưa phân nhóm"}
+                                    </option>
+                                  ))}
+                                </>
+                              )}
+                            </select>
+                          </Field>
+                          <Field label="Số lượng">
+                            <input
+                              type="number"
+                              min={panel === "receive" ? "0" : "0.001"}
+                              max="10000000"
+                              step="0.001"
+                              required
+                              disabled={busy}
+                              value={r.quantity}
+                              onChange={(e) => {
+                                setReceipt(
+                                  receipt.map((v) =>
+                                    v.key === r.key
+                                      ? { ...v, quantity: e.target.value }
+                                      : v,
+                                  ),
+                                );
+                                setRequestId(crypto.randomUUID());
+                              }}
+                            />
+                          </Field>
+                          <Field label="Đơn vị nhập">
+                            <select
+                              disabled={busy || !ing}
+                              value={activeUnit?.unit ?? ""}
+                              onChange={(e) => {
+                                setReceipt(
+                                  receipt.map((v) =>
+                                    v.key === r.key
+                                      ? { ...v, unit: e.target.value }
+                                      : v,
+                                  ),
+                                );
+                                setRequestId(crypto.randomUUID());
+                              }}
+                            >
+                              {unitOpts.map((o) => (
+                                <option key={o.unit} value={o.unit}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                          <button
+                            type="button"
+                            className="secondary"
+                            aria-label={"Bỏ dòng " + (index + 1)}
+                            disabled={busy || receipt.length === 1}
+                            onClick={() => {
+                              setReceipt(receipt.filter((v) => v.key !== r.key));
+                              setRequestId(crypto.randomUUID());
+                            }}
+                          >
+                            Bỏ
+                          </button>
+                        </div>
+                        {ing && activeUnit && activeUnit.factor !== 1 && r.quantity && (
+                          <small className="conversion-hint">
+                            Quy đổi tồn kho:{" "}
+                            <strong>
+                              {convertedQty.toLocaleString("vi-VN")} {ing.unit}
+                            </strong>
+                          </small>
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+
               <div className="button-row">
                 <button
                   type="button"
                   className="secondary"
                   disabled={
                     busy ||
-                    receipt.length >= 100 ||
+                    receipt.length >= 300 ||
                     (panel === "receive" && noReceipt)
                   }
                   onClick={() => {
-                    setReceipt([
-                      ...receipt,
-                      { ingredientId: "", quantity: "" },
-                    ]);
+                    setReceipt([...receipt, newReceiptRow()]);
                     setRequestId(crypto.randomUUID());
                   }}
                 >
-                  Thêm dòng
+                  + Thêm dòng
                 </button>
-                <button disabled={busy}>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={newIngredient}
+                >
+                  + Tạo nguyên liệu mới
+                </button>
+                <button type="submit" className="primary" disabled={busy}>
                   {busy
                     ? "Đang ghi nhận…"
                     : panel === "receive"
-                      ? receiptFromForecast
-                        ? "Xác nhận nhập"
-                        : isConfirmed(day)
-                          ? "Lưu điều chỉnh"
-                          : "Lưu thực nhập"
-                      : panel === "supplement"
-                        ? "Ghi nhận lượng nhận thêm"
-                        : "Xác nhận xuất dùng"}
+                      ? isConfirmed(day)
+                        ? "Lưu chỉnh sửa / thêm"
+                        : "Xác nhận lưu thực nhập"
+                      : "Xác nhận xuất dùng"}
                 </button>
               </div>
             </form>

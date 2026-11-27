@@ -17,7 +17,6 @@ import {
 } from "@/lib/weekly-menu";
 import { api, errorText, Field, Notice } from "./ui";
 import MenuMealPanel from "./MenuMealPanel";
-import SourceRecipes, { type SourcePreview } from "./SourceRecipes";
 const status = (r: Recipe) =>
   r.status === "SELLING"
     ? "Đang bán"
@@ -43,12 +42,24 @@ export default function KitchenMenu({
   newRecipe: () => void;
   newKit: () => void;
 }) {
+  const defaultWeek = (() => {
+    if (data.menus?.[0]?.start_day) return data.menus[0].start_day;
+    const minW = weekStart(today());
+    const maxW = weekStart(addDays(today(), 56));
+    const stockWeeks = [
+      ...new Set(
+        (data.weeklyStock ?? [])
+          .filter((s) => Number(s.actual ?? s.expected) > 0 && s.day)
+          .map((s) => weekStart(s.day!))
+          .filter((w) => w >= minW && w <= maxW),
+      ),
+    ].sort();
+    return stockWeeks[0] ?? minW;
+  })();
   const [tab, setTab] = useState("menu"),
     [view, setView] = useState("calendar"),
     [cycleId, setCycleId] = useState(""),
-    [start, setStart] = useState(
-      data.menus?.[0]?.start_day ?? weekStart(addDays(today(), 7)),
-    ),
+    [start, setStart] = useState(defaultWeek),
     [visibleDay, setVisibleDay] = useState(0),
     [portions, setPortions] = useState(20),
     [constraints, setConstraints] = useState<KitchenConstraints>(
@@ -59,11 +70,80 @@ export default function KitchenMenu({
     [message, setMessage] = useState(""),
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState("ALL");
-  const [sourcePreviews, setSourcePreviews] = useState<SourcePreview[]>([]);
   const [draftPrice, setDraftPrice] = useState(75000);
   const [chefSelections, setChefSelections] = useState<Record<string, string>>(
     {},
   );
+  const [sourceMode, setSourceMode] = useState<
+    "LIBRARY_FIRST" | "LIBRARY_ONLY" | "WEB_DISCOVERY"
+  >("LIBRARY_ONLY");
+  const [importText, setImportText] = useState("");
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importApprove, setImportApprove] = useState(true);
+  const [importCreateMenu, setImportCreateMenu] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importPanelOpen, setImportPanelOpen] = useState(false);
+  const [approveBusy, setApproveBusy] = useState(false);
+  const libraryDishCount = data.recipes.filter(
+    (r) => !r.data.menuSlot && r.status !== "RETIRED",
+  ).length;
+  async function submitRecipeImport(kind: "file" | "text") {
+    setImportBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      let response: Response;
+      if (kind === "file") {
+        if (!importFile) return;
+        const form = new FormData();
+        form.set("file", importFile);
+        form.set("approve", String(importApprove));
+        form.set("createWeeklyMenu", String(importCreateMenu));
+        form.set("startDay", start);
+        form.set("portions", String(portions));
+        response = await fetch("/api/kitchen/recipes-import", {
+          method: "POST",
+          body: form,
+        });
+      } else {
+        response = await fetch("/api/kitchen/recipes-import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: importText,
+            price: draftPrice,
+            approve: importApprove,
+            createWeeklyMenu: importCreateMenu,
+            startDay: start,
+            portions,
+          }),
+        });
+      }
+      const res = await response.json();
+      if (!response.ok) throw new Error(res.error || "Chưa nhập được danh sách món.");
+      await refresh();
+      if (res.cycleId) setCycleId(res.cycleId);
+      setImportText("");
+      setImportFile(null);
+      setImportPanelOpen(false);
+      const enrichedText = res.enrichedCount
+        ? ` Đã tự điền Kcal cho ${res.enrichedCount} nguyên liệu từ file.`
+        : "";
+      const warnText = res.errors?.length
+        ? ` (${res.errors.length} dòng bỏ qua vì thiếu nguyên liệu khớp kho: dòng ${res.errors[0].row})`
+        : "";
+      const menuText = res.weeklyEntriesCount
+        ? ` Đã xếp ${res.weeklyEntriesCount} suất vào Menu tuần ${res.startDay}.`
+        : "";
+      setMessage(
+        `Đã lưu ${res.count} món vào Thư viện công thức.${enrichedText}${menuText}${warnText}`,
+      );
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setImportBusy(false);
+    }
+  }
   const chefChoices = data.recipes.filter(
     (r) => !r.data.menuSlot && r.status !== "DRAFT" && r.reviewed_at,
   );
@@ -88,8 +168,7 @@ export default function KitchenMenu({
     try {
       const result = await api(path, body);
       if (result.needsReview) {
-        setSourcePreviews(result.sources);
-        setTab("sources");
+        setTab("recipes");
         setMessage(result.message);
         return;
       }
@@ -107,6 +186,35 @@ export default function KitchenMenu({
       r.name.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi")) &&
       (filter === "ALL" || r.status === filter),
   );
+  const unapprovedVisible = visibleRecipes.filter(
+    (r) => !["APPROVED", "SELLING", "RETIRED"].includes(r.status),
+  );
+  async function approveRecipes(recipeIds: string[]) {
+    if (!recipeIds.length) return;
+    setApproveBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/kitchen/recipes-approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipeIds }),
+      });
+      const res = await response.json();
+      if (!response.ok) {
+        throw new Error(res.error || "Không duyệt được công thức.");
+      }
+      await refresh();
+      const skipNote = res.skippedCount
+        ? ` (${res.skippedCount} món chưa đủ điều kiện nên giữ ở Chờ duyệt: ${res.errors?.[0]?.message ?? ""})`
+        : "";
+      setMessage(`Đã duyệt ${res.approvedCount} công thức.${skipNote}`);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setApproveBusy(false);
+    }
+  }
   function slotCard(day: string, meal: "LUNCH" | "DINNER") {
     const group = entries
       .filter((e) => e.day === day && e.meal === meal)
@@ -127,10 +235,15 @@ export default function KitchenMenu({
         {group.map((entry) => {
           const r = data.recipes.find((r) => r.id === entry.recipeId);
           if (!r) return null;
-          const kcal = calculateMeal(r, data.ingredients, 1, {
-            day,
-            meal,
-          }).kcal;
+          let kcal = Math.round(r.data.baseKcal ?? 0);
+          try {
+            kcal = calculateMeal(r, data.ingredients, 1, {
+              day,
+              meal,
+            }).kcal;
+          } catch {
+            // Keep fallback baseKcal if recipe references deleted ingredients
+          }
           return (
             <div
               className="weekly-menu-option"
@@ -190,12 +303,89 @@ export default function KitchenMenu({
       </section>
     );
   }
+  function renderImportPanel() {
+    return (
+      <section className="stock-import" aria-label="Nhập món từ Excel">
+        <div className="section-head compact">
+          <div>
+            <h3>Nhập món ăn từ Excel vào Thư viện công thức</h3>
+            <p className="small">
+              Chọn file Excel hoặc CSV thực đơn 3 tab của bếp (tối đa 4 MB) để
+              lưu tất cả món ăn cùng định lượng chuẩn và Kcal vào thư viện.
+            </p>
+          </div>
+          <a
+            className="button secondary"
+            href="/api/kitchen/recipes-template"
+            download
+          >
+            Tải file mẫu
+          </a>
+        </div>
+        <div className="form-grid">
+          <Field label="Chọn file thực đơn (.xlsx hoặc .csv)">
+            <input
+              type="file"
+              accept=".xlsx,.csv"
+              disabled={importBusy}
+              onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+            />
+          </Field>
+          <div className="button-row">
+            <button
+              type="button"
+              disabled={importBusy || !importFile}
+              onClick={() => void submitRecipeImport("file")}
+            >
+              {importBusy ? "Đang nhập…" : "📥 Nhập vào Thư viện món ăn"}
+            </button>
+          </div>
+        </div>
+        <details className="menu-constraints">
+          <summary>Tùy chọn thêm (dán danh sách nhanh / xếp lịch luôn)</summary>
+          <div className="form-grid">
+            <label className="check-line">
+              <input
+                type="checkbox"
+                checked={importApprove}
+                onChange={(e) => setImportApprove(e.target.checked)}
+              />
+              <span>Duyệt sẵn sau khi nhập</span>
+            </label>
+            <label className="check-line">
+              <input
+                type="checkbox"
+                checked={importCreateMenu}
+                onChange={(e) => setImportCreateMenu(e.target.checked)}
+              />
+              <span>Gán luôn vào Menu tuần ({start}) nếu file có lịch ngày</span>
+            </label>
+          </div>
+          <Field label="Hoặc dán trực tiếp nội dung CSV / danh sách tên món">
+            <textarea
+              rows={3}
+              placeholder={"Gà xào nấm rơm\nCá thu kho tộ"}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+            />
+          </Field>
+          <button
+            type="button"
+            className="secondary"
+            disabled={importBusy || !importText.trim()}
+            onClick={() => void submitRecipeImport("text")}
+          >
+            {importBusy ? "Đang nhập…" : "Lưu nội dung vừa dán"}
+          </button>
+        </details>
+      </section>
+    );
+  }
   return (
     <>
       <div className="kitchen-view-tabs" aria-label="Nội dung quản lý thực đơn">
         {[
           ["menu", "Menu tuần"],
-          ["sources", "Công thức từ nguồn"],
           ["recipes", "Thư viện công thức"],
           ["kits", "Gói cho khách"],
         ].map(([id, label]) => (
@@ -215,38 +405,29 @@ export default function KitchenMenu({
       </div>
       {error && <Notice error>{error}</Notice>}
       {message && <Notice>{message}</Notice>}
-      {tab === "sources" && (
-        <SourceRecipes
-          data={data}
-          initialSources={sourcePreviews}
-          week={start}
-          setWeek={(week) => {
-            setStart(week);
-            setChefSelections({});
-          }}
-          imported={async (recipe) => {
-            await refresh();
-            editRecipe(recipe);
-          }}
-        />
-      )}
       {tab === "menu" && (
         <>
           <section className="menu-generator">
             <div>
-              <h2>Lên thực đơn một tuần</h2>
+              <h2>Thực đơn 7 ngày</h2>
               <p>
-                7 ngày, mỗi ngày bữa trưa và bữa tối. Bếp chuẩn bị 3 món hợp lệ
-                cho mỗi bữa; khách thấy 1 món đề xuất và chỉ xem 2 món còn lại
-                khi bấm Đổi món.
+                Bếp nhập các món làm sẵn từ Excel vào{" "}
+                <strong>Thư viện công thức</strong> rồi xếp vào lịch 7 ngày (14
+                bữa × 3 lựa chọn). Khi khách hoàn tất khảo sát, hệ thống tự quy
+                đổi lượng nguyên liệu từng món theo Kcal mục tiêu và đẩy thẳng
+                về đơn cho bếp chuẩn bị.
               </p>
-              <p className="small">
-                Mỗi lần tạo sẽ kéo công thức mới theo nhóm đạm và rau đang có từ
-                Món Ngon Mỗi Ngày. Bếp duyệt trước khi mở bán.
-              </p>
-              <button className="secondary" onClick={() => setTab("sources")}>
-                Tìm & nhập công thức nguồn
-              </button>
+              <div className="button-row">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab("recipes");
+                    setImportPanelOpen(true);
+                  }}
+                >
+                  📥 Nhập món từ Excel vào Thư viện ({libraryDishCount} món)
+                </button>
+              </div>
             </div>
             <form
               onSubmit={(e) => {
@@ -258,6 +439,7 @@ export default function KitchenMenu({
                     portions,
                     constraints,
                     draftPrice,
+                    sourceMode,
                     chefSelections: Object.entries(chefSelections)
                       .filter(([, id]) => id)
                       .map(([key, recipeId]) => ({
@@ -295,11 +477,38 @@ export default function KitchenMenu({
                   onChange={(e) => setPortions(Number(e.target.value))}
                 />
               </Field>
-              <button disabled={busy}>
-                {busy
-                  ? "Đang kéo công thức và thử tổ hợp menu…"
-                  : "AI tìm món & xếp menu tuần"}
-              </button>
+              <Field
+                label={`Nguồn món để AI sắp lịch (hiện có ${libraryDishCount} món trong thư viện)`}
+                hint={
+                  sourceMode === "LIBRARY_ONLY" && libraryDishCount < 3
+                    ? `Hiện có ${libraryDishCount}/3 món trong thư viện. Bấm “📥 Nhập thực đơn 3 tab / danh sách món” để thêm món trước.`
+                    : undefined
+                }
+              >
+                <select
+                  value={sourceMode}
+                  onChange={(e) =>
+                    setSourceMode(e.target.value as typeof sourceMode)
+                  }
+                >
+                  <option value="LIBRARY_ONLY">
+                    Chỉ lấy trong danh sách món của bếp (nhanh, không kéo web)
+                  </option>
+                  <option value="LIBRARY_FIRST">
+                    Ưu tiên danh sách món của bếp (thiếu mới kéo thêm web)
+                  </option>
+                  <option value="WEB_DISCOVERY">
+                    Kéo món mới từ Món Ngon Mỗi Ngày
+                  </option>
+                </select>
+              </Field>
+              <div className="button-row">
+                <button disabled={busy}>
+                  {busy
+                    ? "Đang xếp lịch từ danh sách món…"
+                    : "Xếp lịch thực đơn tuần từ thư viện"}
+                </button>
+              </div>
               <details className="menu-constraints">
                 <summary>
                   Món bếp muốn phục vụ · tùy chọn (
@@ -650,8 +859,35 @@ export default function KitchenMenu({
                 <option value="SELLING">Đang bán</option>
               </select>
             </Field>
-            <button onClick={newRecipe}>Thêm công thức</button>
+            <div className="button-row">
+              {!!unapprovedVisible.length && (
+                <button
+                  type="button"
+                  disabled={approveBusy}
+                  onClick={() =>
+                    void approveRecipes(unapprovedVisible.map((r) => r.id))
+                  }
+                >
+                  {approveBusy
+                    ? "Đang duyệt…"
+                    : `✓ Duyệt hàng loạt (${unapprovedVisible.length} món)`}
+                </button>
+              )}
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setImportPanelOpen((v) => !v)}
+              >
+                {importPanelOpen
+                  ? "Đóng khung nhập Excel"
+                  : "📥 Nhập món từ Excel"}
+              </button>
+              <button type="button" className="secondary" onClick={newRecipe}>
+                Thêm công thức
+              </button>
+            </div>
           </div>
+          {importPanelOpen && renderImportPanel()}
           <p className="small">
             {visibleRecipes.length} công thức · mở món để kiểm tra định lượng và
             hướng dẫn nấu.
@@ -683,11 +919,29 @@ export default function KitchenMenu({
                     {new Date(r.reviewed_at).toLocaleDateString("vi-VN")}
                   </p>
                 )}
-                <button className="secondary" onClick={() => editRecipe(r)}>
-                  {r.status === "DRAFT"
-                    ? "Kiểm tra & duyệt"
-                    : "Xem / chỉnh công thức"}
-                </button>
+                <div className="button-row">
+                  <button
+                    type="button"
+                    disabled={
+                      approveBusy ||
+                      r.status === "APPROVED" ||
+                      r.status === "SELLING" ||
+                      r.status === "RETIRED"
+                    }
+                    onClick={() => void approveRecipes([r.id])}
+                  >
+                    {r.status === "APPROVED" || r.status === "SELLING"
+                      ? "✓ Đã duyệt"
+                      : "✓ Duyệt"}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => editRecipe(r)}
+                  >
+                    Chỉnh sửa
+                  </button>
+                </div>
               </article>
             ))}
           </div>

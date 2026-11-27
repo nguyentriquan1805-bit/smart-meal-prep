@@ -40,12 +40,12 @@ export async function reconcileInventory(
             quantity: z.number().nonnegative().max(10000000),
           }),
         )
-        .max(100),
+        .max(300),
     })
     .parse(raw);
-  if (input.day > today() || input.day < addDays(today(), -30))
+  if (input.day > addDays(today(), 60) || input.day < addDays(today(), -30))
     throw new AppError(
-      "Chỉ chốt thực nhập trong 30 ngày gần đây, không ở tương lai.",
+      "Chỉ chốt thực nhập trong khoảng 30 ngày qua đến 60 ngày tới.",
     );
   if (new Set(input.rows.map((r) => r.ingredientId)).size !== input.rows.length)
     throw new AppError(
@@ -166,17 +166,22 @@ export async function reconcileInventory(
       "Sửa sai tổng thực nhập cần lý do; nếu có chuyến hàng mới hãy dùng Nhập bổ sung.",
       422,
     );
+  const finalRows = new Map<string, number>();
   for (const row of oldDay)
-    await db.query(
-      "UPDATE inventory_stock SET received=$3 WHERE day=$1 AND ingredient_id=$2",
-      [input.day, row.ingredient_id, quantities.get(row.ingredient_id) ?? 0],
-    );
+    finalRows.set(row.ingredient_id, quantities.get(row.ingredient_id) ?? 0);
   for (const row of input.rows)
-    if (!oldDay.some((r) => r.ingredient_id === row.ingredientId))
-      await db.query(
-        "INSERT INTO inventory_stock(day,ingredient_id,received) VALUES($1,$2,$3)",
-        [input.day, row.ingredientId, row.quantity],
-      );
+    finalRows.set(row.ingredientId, row.quantity);
+  if (finalRows.size > 0) {
+    const entries = [...finalRows.entries()];
+    await db.query(
+      "INSERT INTO inventory_stock(day,ingredient_id,received) SELECT $1,i,q FROM unnest($2::text[],$3::numeric[]) AS t(i,q) ON CONFLICT(day,ingredient_id) DO UPDATE SET received=EXCLUDED.received",
+      [
+        input.day,
+        entries.map(([id]) => id),
+        entries.map(([, q]) => q),
+      ],
+    );
+  }
   await db.query(
     "INSERT INTO inventory_days(day,confirmed_by) VALUES($1,$2) ON CONFLICT(day) DO UPDATE SET confirmed_by=$2,confirmed_at=now()",
     [input.day, actor],

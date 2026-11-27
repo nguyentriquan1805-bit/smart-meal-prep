@@ -828,7 +828,7 @@ export async function kitchenData(s: Session) {
         "SELECT r.*,u.name actor_name,COALESCE((SELECT jsonb_agg(to_jsonb(l)||jsonb_build_object('name',i.name,'unit',i.unit)) FROM inventory_receipt_lines l JOIN ingredients i ON i.id=l.ingredient_id WHERE l.receipt_id=r.id),'[]') lines FROM inventory_receipts r LEFT JOIN users u ON u.id=r.actor ORDER BY r.created_at DESC LIMIT 80",
       ),
       pool.query(
-        "SELECT m.*,i.name,i.unit,u.name actor_name FROM inventory_movements m JOIN ingredients i ON i.id=m.ingredient_id JOIN users u ON u.id=m.actor ORDER BY m.created_at DESC LIMIT 80",
+        "SELECT m.*,i.name,i.unit,u.name actor_name FROM inventory_movements m JOIN ingredients i ON i.id=m.ingredient_id JOIN users u ON u.id=m.actor ORDER BY m.created_at DESC LIMIT 400",
       ),
       pool.query(
         "SELECT * FROM kitchen_day_closures ORDER BY day DESC LIMIT 30",

@@ -241,6 +241,15 @@ export function MealDetail({ meal }: { meal: Meal }) {
           </tbody>
         </table>
       </div>
+      {!!meal.seasonings?.length && (
+        <p className="small">
+          <strong>Gia vị &amp; dầu ăn đã quy đổi theo Kcal:</strong>{" "}
+          {meal.seasonings
+            .map((s) => `${s.name}: ${s.quantity}${s.unit}`)
+            .join(", ")}
+          .
+        </p>
+      )}
       <p className="small">
         Thành phần cần lưu ý:{" "}
         {[...new Set(meal.parts.flatMap((p) => p.allergens))].join(", ") ||

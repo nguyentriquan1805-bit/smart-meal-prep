@@ -41,7 +41,9 @@ test("Xuất sơ chế một lần, checklist lưu server, đóng không xuất 
     await db.query(
       "INSERT INTO ingredients SELECT * FROM public.ingredients WHERE id IN ('chicken','rice')",
     );
-    await db.query("UPDATE ingredients SET weight_basis='RAW'");
+    await db.query(
+      "UPDATE ingredients SET weight_basis='RAW', inventory_mode='DAILY'",
+    );
     await db.query("INSERT INTO inventory_state VALUES(1,1)");
     const day = today(),
       previous = addDays(day, -1);

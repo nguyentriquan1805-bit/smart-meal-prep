@@ -23,6 +23,7 @@ import { AppError } from "./errors";
 import type { Meal, Session } from "./types";
 import type { WeeklyStock } from "./weekly-menu";
 import { reconcileInventory } from "./inventory-reconcile";
+import { carryoverInventory, rolloverDayInventory } from "./inventory-carryover";
 
 export async function lockInventory(db: DB) {
   await db.query("SELECT id FROM inventory_state WHERE id=1 FOR UPDATE");
@@ -229,6 +230,10 @@ export async function inventoryAction(
       await requireKitchenPermission(db, s, "PREP");
     if (path === "kitchen/inventory-reconcile")
       return reconcileInventory(db, raw, s.user!.id, revision);
+    if (path === "kitchen/inventory-carryover")
+      return carryoverInventory(db, raw, s, revision);
+    if (path === "kitchen/inventory-day-rollover")
+      return rolloverDayInventory(db, raw, s, revision);
     if (
       path === "kitchen/inventory-clear-preview" ||
       path === "kitchen/inventory-clear"

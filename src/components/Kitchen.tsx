@@ -11,8 +11,15 @@ import {
   today,
   addDays,
 } from "@/lib/domain";
+import {
+  DIETARY_CLASS_OPTIONS,
+  UNIT_PRESETS,
+  categoryOptions,
+  isMassOrVolumeUnit,
+} from "@/lib/ingredient-meta";
 import { api, errorText, Notice, Drawer, Field, MealDetail } from "./ui";
 import DailyInventory from "./DailyInventory";
+import DayInventory from "./DayInventory";
 import KitchenOperations from "./KitchenOperations";
 import KitchenMenu from "./KitchenMenu";
 export default function Kitchen({
@@ -43,6 +50,12 @@ export default function Kitchen({
   const [editKit, setEditKit] = useState<Kit | null>(null);
   const [newIngredient, setNewIngredient] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
+  const isIngredientDay = /^\/kitchen\/ingredients\/\d{4}-\d{2}-\d{2}$/.test(
+    route,
+  );
+  const selectedIngredientDay = isIngredientDay
+    ? route.slice("/kitchen/ingredients/".length)
+    : "";
   const titles: Record<string, string> = {
     "/kitchen": "Tổng quan ca bếp",
     "/kitchen/ingredients": "Nguyên liệu & tồn kho",
@@ -151,7 +164,12 @@ export default function Kitchen({
             <Link
               key={href}
               href={href}
-              aria-current={route === href ? "page" : undefined}
+              aria-current={
+                route === href ||
+                (href === "/kitchen/ingredients" && isIngredientDay)
+                  ? "page"
+                  : undefined
+              }
             >
               {label}
             </Link>
@@ -166,8 +184,14 @@ export default function Kitchen({
         </small>
       </aside>
       <main id="main" className="kitchen-main" tabIndex={-1}>
-        <h1>{titles[route]}</h1>
-        {route !== "/kitchen/recipes" && route !== "/kitchen/ingredients" && (
+        <h1>
+          {isIngredientDay
+            ? `Kho nguyên liệu ngày ${dateLabel(selectedIngredientDay)}`
+            : titles[route]}
+        </h1>
+        {route !== "/kitchen/recipes" &&
+          route !== "/kitchen/ingredients" &&
+          !isIngredientDay && (
           <div className="kitchen-toolbar">
             <Field label="Ngày khả dụng / giao">
               <select value={day} onChange={(e) => setDay(e.target.value)}>
@@ -318,6 +342,14 @@ export default function Kitchen({
             newIngredient={() => setNewIngredient(true)}
           />
         )}
+        {isIngredientDay && (
+          <DayInventory
+            day={selectedIngredientDay}
+            data={state}
+            refresh={refresh}
+            newIngredient={() => setNewIngredient(true)}
+          />
+        )}
         {route === "/kitchen/recipes" && (
           <KitchenMenu
             data={state}
@@ -425,6 +457,7 @@ export default function Kitchen({
             onClose={() => setNewIngredient(false)}
           >
             <IngredientForm
+              ingredients={state.ingredients}
               save={async (value) => {
                 const ok = await act(
                   "kitchen/ingredients",
@@ -483,6 +516,11 @@ function RecipeForm({
     instructions: false,
   });
   const [showAllIngredients, setShowAllIngredients] = useState(false);
+  const [partCategory, setPartCategory] = useState("ALL");
+  const [partSearch, setPartSearch] = useState("");
+  const recipeCategories = [
+    ...new Set(ingredients.map((i) => i.category ?? "Chưa phân nhóm")),
+  ].sort((a, b) => a.localeCompare(b, "vi"));
   const update = (value: Partial<Recipe["data"]>) => {
     setReview({ quantities: false, instructions: false });
     setR({ ...r, data: { ...r.data, ...value } });
@@ -628,24 +666,60 @@ function RecipeForm({
         Bật nguyên liệu cần dùng. Lượng chuẩn nằm giữa giới hạn min/max và theo
         bước cân. Gói gia vị cố định nên đặt min = chuẩn = max.
       </p>
-      <button
-        type="button"
-        className="secondary"
-        aria-expanded={showAllIngredients}
-        onClick={() => setShowAllIngredients(!showAllIngredients)}
-      >
-        {showAllIngredients
-          ? "Chỉ hiện nguyên liệu đã chọn"
-          : "Thêm / bỏ nguyên liệu"}
-      </button>
+      <div className="button-row">
+        <button
+          type="button"
+          className="secondary"
+          aria-expanded={showAllIngredients}
+          onClick={() => setShowAllIngredients(!showAllIngredients)}
+        >
+          {showAllIngredients
+            ? "Chỉ hiện nguyên liệu đã chọn"
+            : "Thêm / bỏ nguyên liệu"}
+        </button>
+        {showAllIngredients && (
+          <>
+            <input
+              aria-label="Tìm tên nguyên liệu"
+              placeholder="Tìm nhanh (gà, nấm, hành…)"
+              value={partSearch}
+              onChange={(e) => setPartSearch(e.target.value)}
+            />
+            <select
+              aria-label="Lọc nguyên liệu theo nhóm"
+              value={partCategory}
+              onChange={(e) => setPartCategory(e.target.value)}
+            >
+              <option value="ALL">Tất cả nhóm ({ingredients.length})</option>
+              {recipeCategories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+      </div>
       {ingredients
-        .filter(
-          (i) =>
-            showAllIngredients ||
-            r.data.parts.some((p) => p.ingredientId === i.id),
-        )
+        .filter((i) => {
+          const picked = r.data.parts.some((p) => p.ingredientId === i.id);
+          if (picked) return true;
+          if (!showAllIngredients) return false;
+          const matchCat =
+            partCategory === "ALL" ||
+            (i.category ?? "Chưa phân nhóm") === partCategory;
+          const matchSearch =
+            !partSearch.trim() ||
+            i.name
+              .toLocaleLowerCase("vi")
+              .includes(partSearch.toLocaleLowerCase("vi"));
+          return matchCat && matchSearch;
+        })
         .map((i) => {
           const p = r.data.parts.find((p) => p.ingredientId === i.id);
+          const dietaryLabel =
+            DIETARY_CLASS_OPTIONS.find(([k]) => k === i.dietary_class)?.[1] ??
+            "Chưa xác định";
           return (
             <div className="recipe-part" key={i.id}>
               <label className="check-line">
@@ -669,7 +743,13 @@ function RecipeForm({
                     })
                   }
                 />
-                {i.name} ({i.unit}, bước {i.step})
+                <span>
+                  {i.name} ({i.unit}, bước {i.step}){" "}
+                  <small className="text-muted">
+                    · {i.category ?? "Chưa phân nhóm"} · {dietaryLabel}
+                    {i.data_status !== "KNOWN" ? " · chờ Kcal" : ""}
+                  </small>
+                </span>
               </label>
               {p && (
                 <>
@@ -992,16 +1072,20 @@ function KitForm({
   );
 }
 function IngredientForm({
+  ingredients,
   save,
 }: {
+  ingredients: Ingredient[];
   save: (value: unknown) => Promise<boolean>;
 }) {
   const [v, setV] = useState({
     id: "",
     name: "",
+    category: "Rau",
     unit: "g",
     kcal: 0,
     step: 5,
+    weightBasis: "UNCONFIRMED" as "RAW" | "PREPPED" | "UNCONFIRMED",
     allergens: "",
     constituents: "",
     source: "Dữ liệu do bếp nhập",
@@ -1009,15 +1093,18 @@ function IngredientForm({
     dietaryClass: "UNKNOWN",
     inventoryMode: "DAILY",
     packSize: 25,
-    packUnit: "g",
+    packUnit: "g" as "g" | "ml",
   });
+  const [customUnitMode, setCustomUnitMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const categories = categoryOptions(ingredients);
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
+        setError("");
         const ok = await save({
           ...v,
           allergens: v.allergens
@@ -1054,6 +1141,22 @@ function IngredientForm({
           onChange={(e) => setV({ ...v, name: e.target.value })}
         />
       </Field>
+      <Field
+        label="Nhóm nguyên liệu"
+        hint="Chọn từ danh sách gợi ý hoặc gõ nhóm mới tùy ý."
+      >
+        <input
+          list="new-ingredient-categories"
+          required
+          value={v.category}
+          onChange={(e) => setV({ ...v, category: e.target.value })}
+        />
+        <datalist id="new-ingredient-categories">
+          {categories.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      </Field>
       <Field label="Cách lưu kho">
         <select
           value={v.inventoryMode}
@@ -1066,22 +1169,42 @@ function IngredientForm({
       <div className="form-grid">
         <Field label="Đơn vị chuẩn">
           <select
-            value={v.unit}
-            onChange={(e) =>
-              setV({
-                ...v,
-                unit: e.target.value,
-                step: e.target.value === "gói" ? 1 : 5,
-              })
-            }
+            value={customUnitMode ? "__custom__" : v.unit}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val === "__custom__") {
+                setCustomUnitMode(true);
+                setV({ ...v, unit: "", step: 1 });
+              } else {
+                setCustomUnitMode(false);
+                setV({
+                  ...v,
+                  unit: val,
+                  step: isMassOrVolumeUnit(val) ? 5 : 1,
+                });
+              }
+            }}
           >
-            <option>g</option>
-            <option>ml</option>
-            <option>gói</option>
+            {UNIT_PRESETS.map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
+            <option value="__custom__">Đơn vị khác (tự nhập)…</option>
           </select>
         </Field>
+        {customUnitMode && (
+          <Field label="Tên đơn vị tự nhập" hint="VD: khay, vỉ, nhánh, lát">
+            <input
+              required
+              maxLength={20}
+              value={v.unit}
+              onChange={(e) => setV({ ...v, unit: e.target.value })}
+            />
+          </Field>
+        )}
         <Field
-          label={`Kcal trên 100 ${v.unit === "gói" ? v.packUnit : v.unit}`}
+          label={`Kcal trên 100 ${!isMassOrVolumeUnit(v.unit) ? v.packUnit : v.unit}`}
         >
           <input
             type="number"
@@ -1091,20 +1214,24 @@ function IngredientForm({
           />
         </Field>
       </div>
-      {v.unit === "gói" && (
+      {!isMassOrVolumeUnit(v.unit) && (
         <div className="form-grid">
-          <Field label="Khối lượng / thể tích một gói">
+          <Field label={`Khối lượng / thể tích một ${v.unit || "đơn vị"}`}>
             <input
               type="number"
-              min={1}
+              min="0.001"
+              step="0.001"
+              required
               value={v.packSize}
               onChange={(e) => setV({ ...v, packSize: Number(e.target.value) })}
             />
           </Field>
-          <Field label="Đơn vị cỡ gói">
+          <Field label="Đơn vị quy đổi">
             <select
               value={v.packUnit}
-              onChange={(e) => setV({ ...v, packUnit: e.target.value })}
+              onChange={(e) =>
+                setV({ ...v, packUnit: e.target.value as "g" | "ml" })
+              }
             >
               <option>g</option>
               <option>ml</option>
@@ -1112,14 +1239,32 @@ function IngredientForm({
           </Field>
         </div>
       )}
-      <Field label="Bước cân / chia">
-        <input
-          type="number"
-          min={1}
-          value={v.step}
-          onChange={(e) => setV({ ...v, step: Number(e.target.value) })}
-        />
-      </Field>
+      <div className="form-grid">
+        <Field label="Bước cân / chia">
+          <input
+            type="number"
+            min="0.001"
+            step="0.001"
+            value={v.step}
+            onChange={(e) => setV({ ...v, step: Number(e.target.value) })}
+          />
+        </Field>
+        <Field label="Cách cân">
+          <select
+            value={v.weightBasis}
+            onChange={(e) =>
+              setV({
+                ...v,
+                weightBasis: e.target.value as typeof v.weightBasis,
+              })
+            }
+          >
+            <option value="UNCONFIRMED">Chưa xác nhận</option>
+            <option value="RAW">Trước sơ chế</option>
+            <option value="PREPPED">Sau sơ chế</option>
+          </select>
+        </Field>
+      </div>
       <Field label="Nhóm thành phần cần tránh, phân cách dấu phẩy">
         <input
           value={v.allergens}
@@ -1140,13 +1285,11 @@ function IngredientForm({
           value={v.dietaryClass}
           onChange={(e) => setV({ ...v, dietaryClass: e.target.value })}
         >
-          <option value="UNKNOWN">Chưa xác định</option>
-          <option value="PLANT">Thực vật</option>
-          <option value="MEAT">Thịt / gia cầm</option>
-          <option value="FISH">Cá / nước dùng có cá</option>
-          <option value="SEAFOOD">Hải sản khác</option>
-          <option value="EGG">Trứng</option>
-          <option value="DAIRY">Sữa</option>
+          {DIETARY_CLASS_OPTIONS.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
         </select>
       </Field>
       <Field label="Nguồn dinh dưỡng">

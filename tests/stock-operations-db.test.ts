@@ -59,6 +59,9 @@ test("Phiếu nhận, bổ sung, sửa sai, hao hụt có nghĩa vụ thiếu; p
     await db.query(
       "INSERT INTO ingredients SELECT * FROM public.ingredients WHERE id IN ('chicken','spice')",
     );
+    await db.query(
+      "UPDATE ingredients SET inventory_mode=CASE WHEN id='chicken' THEN 'DAILY' ELSE 'PANTRY' END",
+    );
     await db.query("INSERT INTO inventory_state VALUES(1,1)");
     const day = today();
     const revision = async () =>
@@ -320,6 +323,153 @@ test("Phiếu nhận, bổ sung, sửa sai, hao hụt có nghĩa vụ thiếu; p
       "1",
     );
     assert.equal(Number((await stock()).consumed), 3000);
+  } finally {
+    await db.query("ROLLBACK");
+    db.release();
+  }
+});
+
+test("Chuyển tồn ngày trước sang hôm nay (KEEP) cộng vào tổng có và trừ dần, DISCARD hủy tồn cũ", async () => {
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    for (const table of [
+      "users",
+      "ingredients",
+      "recipes",
+      "recipe_revisions",
+      "inventory_stock",
+      "inventory_days",
+      "inventory_allocations",
+      "inventory_state",
+      "inventory_events",
+      "inventory_receipts",
+      "inventory_receipt_lines",
+      "inventory_movements",
+      "inventory_plan_weeks",
+      "kitchen_menu_cycles",
+      "kitchen_menu_days",
+      "kitchen_menu_meals",
+      "meal_kits",
+      "delivery_shifts",
+      "deliveries",
+      "orders",
+      "kitchen_order_issues",
+      "kitchen_audit",
+      "kitchen_day_closures",
+    ])
+      await db.query(
+        `CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL) ON COMMIT DROP`,
+      );
+    await db.query("SET LOCAL search_path=pg_temp,public");
+    await db.query(
+      "INSERT INTO users(id,name,email,password_hash,role,kitchen_permissions) VALUES('qa-manager','QA','qa@local.test','disabled-test-password','KITCHEN',ARRAY['RECEIVE','PREP','MANAGE'])",
+    );
+    await db.query(
+      "INSERT INTO ingredients SELECT * FROM public.ingredients WHERE id IN ('chicken','fish','spice')",
+    );
+    await db.query(
+      "UPDATE ingredients SET inventory_mode=CASE WHEN id IN ('chicken','fish') THEN 'DAILY' ELSE 'PANTRY' END",
+    );
+    await db.query("INSERT INTO inventory_state VALUES(1,1)");
+    const d1 = addDays(today(), -1);
+    const d2 = today();
+    const rev = async () =>
+      Number((await db.query("SELECT revision FROM inventory_state")).rows[0].revision);
+
+    await inventoryAction(
+      "kitchen/inventory-receive",
+      {
+        day: d1,
+        requestId: crypto.randomUUID(),
+        revision: await rev(),
+        rows: [
+          { ingredientId: "chicken", quantity: 1000 },
+          { ingredientId: "fish", quantity: 500 },
+        ],
+      },
+      staff,
+      db,
+    );
+    // Giữ chicken sang d2 (kết hợp với nhập đầu ngày d2) và bỏ fish
+    await inventoryAction(
+      "kitchen/inventory-carryover",
+      {
+        day: d2,
+        requestId: crypto.randomUUID(),
+        revision: await rev(),
+        items: [
+          { ingredientId: "chicken", sourceDay: d1, action: "KEEP", quantity: 1000 },
+          { ingredientId: "fish", sourceDay: d1, action: "DISCARD", quantity: 500 },
+        ],
+      },
+      staff,
+      db,
+    );
+    await inventoryAction(
+      "kitchen/inventory-receive",
+      {
+        day: d2,
+        requestId: crypto.randomUUID(),
+        revision: await rev(),
+        rows: [{ ingredientId: "chicken", quantity: 500 }],
+      },
+      staff,
+      db,
+    );
+    // Trừ dần 1200 từ tổng có 1500 (1000 giữ sang + 500 nhập đầu ngày)
+    await inventoryAction(
+      "kitchen/inventory-issue",
+      {
+        day: d2,
+        requestId: crypto.randomUUID(),
+        revision: await rev(),
+        rows: [{ ingredientId: "chicken", quantity: 1200 }],
+      },
+      staff,
+      db,
+    );
+
+    const rowsAfter = await inventoryRows(db);
+    const chickenD1 = rowsAfter.find((r) => r.day === d1 && r.ingredient_id === "chicken")!;
+    const chickenD2 = rowsAfter.find((r) => r.day === d2 && r.ingredient_id === "chicken")!;
+    const fishD1 = rowsAfter.find((r) => r.day === d1 && r.ingredient_id === "fish")!;
+    assert.equal(Number(chickenD1.received) + Number(chickenD1.adjustment), 0);
+    assert.equal(Number(chickenD2.adjustment), 1000);
+    assert.equal(Number(chickenD2.received), 500);
+    assert.equal(Number(chickenD2.consumed), 1200);
+    assert.equal(Number(fishD1.disposed), 500);
+
+    // Kiểm tra kết sổ ngày: đẩy toàn bộ phần dư từ d2 sang d3
+    const d3 = addDays(d2, 1);
+    const rollover = await inventoryAction(
+      "kitchen/inventory-day-rollover",
+      {
+        day: d2,
+        requestId: crypto.randomUUID(),
+        revision: await rev(),
+      },
+      staff,
+      db,
+    );
+    assert.equal(
+      "movedCount" in rollover ? rollover.movedCount : undefined,
+      1,
+    );
+    const afterRollover = await inventoryRows(db);
+    const chickenD2Closed = afterRollover.find(
+      (r) => r.day === d2 && r.ingredient_id === "chicken",
+    )!;
+    const chickenD3Opened = afterRollover.find(
+      (r) => r.day === d3 && r.ingredient_id === "chicken",
+    )!;
+    assert.equal(
+      Number(chickenD2Closed.received) +
+        Number(chickenD2Closed.adjustment) -
+        Number(chickenD2Closed.consumed),
+      0,
+    );
+    assert.equal(Number(chickenD3Opened.adjustment), 300);
   } finally {
     await db.query("ROLLBACK");
     db.release();

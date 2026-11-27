@@ -2,6 +2,8 @@ import { requireKitchenPermission } from "@/lib/kitchen-permissions";
 import { kitchenOperation } from "@/lib/kitchen-operations";
 import { saveRecipeVersion } from "@/lib/recipe-versions";
 import { updateIngredient } from "@/lib/ingredient-service";
+import { classifyIngredientsWithAI } from "@/lib/ingredient-classifier";
+import { CATEGORY_PRESETS, isMassOrVolumeUnit } from "@/lib/ingredient-meta";
 import { inventoryAction, menuStock } from "@/lib/inventory";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -40,7 +42,7 @@ import {
   personalize,
 } from "@/lib/credits";
 import { callAI } from "@/lib/ai";
-import { totals, weekStart } from "@/lib/domain";
+import { today, totals, weekStart } from "@/lib/domain";
 import type { DraftData } from "@/lib/types";
 import { kitchenAction } from "@/lib/kitchen-service";
 import { sourceIngredientIssues } from "@/lib/ingredient-match";
@@ -404,14 +406,134 @@ async function handle(
         );
       if (path === "kitchen/ingredient-update")
         return NextResponse.json(await updateIngredient(body, s));
+      if (path === "kitchen/ingredients-classify") {
+        await requireKitchenPermission(pool, s, "RECEIVE");
+        const opt = z
+          .object({ onlyUncategorized: z.boolean().default(false) })
+          .parse(body ?? {});
+        const rows = (
+          await pool.query("SELECT * FROM ingredients WHERE archived_at IS NULL ORDER BY id")
+        ).rows;
+        const legacy = new Set([
+          "Chưa phân nhóm",
+          "Mới thêm từ Excel",
+          "Thịt & Gia cầm",
+          "Cá & Hải sản",
+          "Rau củ & Thảo mộc",
+          "Tinh bột & Bún/Gạo",
+          "Đậu & Nấm",
+          "Nước dùng & Sốt",
+          "Gia vị & Dầu",
+          "Trứng & Sữa",
+          "Khác",
+        ]);
+        const targets = opt.onlyUncategorized
+          ? rows.filter(
+              (r) =>
+                !r.category ||
+                legacy.has(r.category) ||
+                !(CATEGORY_PRESETS as readonly string[]).includes(r.category),
+            )
+          : rows;
+        if (!targets.length) {
+          return NextResponse.json({
+            count: 0,
+            status: "Tất cả nguyên liệu đã có nhóm chuẩn",
+          });
+        }
+        const classified = await classifyIngredientsWithAI(
+          targets.map((r) => ({ key: r.id, name: r.name, unit: r.unit })),
+        );
+        await transaction(async (db) => {
+          for (const item of classified.items) {
+            const old = targets.find((r) => r.id === item.key);
+            if (!old) continue;
+            const mergedAllergens =
+              Array.isArray(old.allergens) && old.allergens.length > 0
+                ? old.allergens
+                : item.allergens;
+            await db.query(
+              "UPDATE ingredients SET category=$2, dietary_class=$3, inventory_mode=$4, allergens=$5 WHERE id=$1",
+              [
+                item.key,
+                item.category,
+                item.dietaryClass,
+                item.inventoryMode,
+                mergedAllergens,
+              ],
+            );
+          }
+          await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
+        });
+        return NextResponse.json({
+          count: classified.items.length,
+          status: classified.status,
+        });
+      }
+      if (path === "kitchen/ingredients-confirm-ai") {
+        await requireKitchenPermission(pool, s, "RECIPE");
+        const opt = z
+          .object({ ingredientIds: z.array(z.string()).max(200).optional() })
+          .parse(body ?? {});
+        const rows = (
+          await pool.query(
+            "SELECT * FROM ingredients WHERE archived_at IS NULL AND data_status!='KNOWN' ORDER BY id",
+          )
+        ).rows;
+        const confirmable = rows.filter((r) => {
+          if (opt.ingredientIds?.length && !opt.ingredientIds.includes(r.id))
+            return false;
+          const discrete = !isMassOrVolumeUnit(r.unit);
+          const hasPack = discrete
+            ? Number(r.pack_size) > 0 && Boolean(r.pack_unit)
+            : true;
+          return (
+            Number(r.kcal_100) > 0 &&
+            r.weight_basis &&
+            r.weight_basis !== "UNCONFIRMED" &&
+            hasPack
+          );
+        });
+        if (!confirmable.length) {
+          return NextResponse.json({
+            count: 0,
+            status: "Không có nguyên liệu nào đủ điều kiện xác nhận nhanh.",
+          });
+        }
+        await transaction(async (db) => {
+          for (const r of confirmable) {
+            const nextSource = String(r.source ?? "").includes("chưa đối chiếu")
+              ? String(r.source).replace(
+                  "chưa đối chiếu nguồn web",
+                  "bếp đã xác nhận Kcal AI",
+                )
+              : r.source;
+            await db.query(
+              "UPDATE ingredients SET data_status='KNOWN', source=$2, version=version+1 WHERE id=$1",
+              [r.id, nextSource],
+            );
+          }
+          await db.query(
+            "UPDATE inventory_state SET revision=revision+1 WHERE id=1",
+          );
+        });
+        return NextResponse.json({
+          count: confirmable.length,
+          status: `Đã xác nhận ${confirmable.length} nguyên liệu đủ dữ liệu Kcal & cách cân.`,
+        });
+      }
       if (path === "kitchen/ingredients") {
         const v = z
           .object({
             id: z.string().regex(/^[a-z0-9-]{2,40}$/),
-            name: z.string().min(2).max(100),
-            unit: z.enum(["g", "ml", "gói"]),
+            name: z.string().trim().min(2).max(100),
+            category: z.string().trim().min(2).max(80).default("Chưa phân nhóm"),
+            unit: z.string().trim().min(1).max(20),
             kcal: z.number().min(0).max(10000),
             step: z.number().positive().max(1000),
+            weightBasis: z
+              .enum(["RAW", "PREPPED", "UNCONFIRMED"])
+              .default("UNCONFIRMED"),
             allergens: z.array(z.string().max(40)).max(10),
             constituents: z.array(z.string().max(80)).max(20),
             source: z.string().min(5).max(300),
@@ -428,6 +550,16 @@ async function handle(
                 "UNKNOWN",
               ])
               .default("UNKNOWN"),
+            conversions: z
+              .array(
+                z.object({
+                  unit: z.string().trim().min(1).max(30),
+                  factor: z.number().positive().max(1000000),
+                  source: z.string().min(5).max(200),
+                }),
+              )
+              .max(20)
+              .default([]),
             packSize: z.number().positive().nullable().optional(),
             packUnit: z.enum(["g", "ml"]).nullable().optional(),
           })
@@ -437,16 +569,22 @@ async function handle(
           s,
           v.dataStatus === "KNOWN" ? "RECIPE" : "RECEIVE",
         );
-        if (v.unit === "gói" && (!v.packSize || !v.packUnit || v.step !== 1))
+        const discrete = !isMassOrVolumeUnit(v.unit);
+        if (discrete && (!v.packSize || !v.packUnit || (v.unit === "gói" && v.step !== 1)))
           throw new AppError(
-            "Nguyên liệu tính theo gói cần cỡ gói g/ml và bước chia 1 gói.",
+            "Nguyên liệu theo đơn vị đóng gói/đếm cái cần cỡ quy đổi g/ml.",
+          );
+        if (v.dataStatus === "KNOWN" && v.weightBasis === "UNCONFIRMED")
+          throw new AppError(
+            "Xác nhận cách cân (trước/sau sơ chế) nếu đánh dấu dữ liệu đã xác định.",
           );
         await transaction(async (db) => {
           await db.query(
-            "INSERT INTO ingredients(id,name,unit,kcal_100,allergens,constituents,data_status,source,step,pack_size,pack_unit,dietary_class,inventory_mode) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+            "INSERT INTO ingredients(id,name,category,unit,kcal_100,allergens,constituents,data_status,source,step,weight_basis,conversions,pack_size,pack_unit,dietary_class,inventory_mode) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
             [
               v.id,
               v.name,
+              v.category,
               v.unit,
               v.kcal,
               v.allergens,
@@ -454,8 +592,10 @@ async function handle(
               v.dataStatus,
               v.source,
               v.step,
-              v.unit === "gói" ? v.packSize : null,
-              v.unit === "gói" ? v.packUnit : null,
+              v.weightBasis,
+              JSON.stringify(v.conversions),
+              discrete ? v.packSize : null,
+              discrete ? v.packUnit : null,
               v.dietaryClass,
               v.inventoryMode,
             ],
@@ -646,21 +786,90 @@ async function handle(
         await requireKitchenPermission(pool, s, "RECIPE");
         await rateLimit(`ai:${s.hash}`, 8);
         const c = await catalog(pool, true);
-        const day = z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .parse(body.day);
-        const stock = (await menuStock(pool, weekStart(day))).filter(
-          (r) => r.day === day && Number(r.expected) > 0,
+        const parsedInput = z
+          .object({
+            day: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .optional(),
+            weekStart: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .optional(),
+            prompt: z.string().trim().max(160).optional(),
+            cookingStyle: z.string().trim().max(40).optional(),
+            categories: z.array(z.string().max(80)).max(10).optional(),
+            ingredientIds: z.array(z.string()).max(25).optional(),
+          })
+          .parse(body ?? {});
+        const targetDay = parsedInput.day;
+        const week =
+          parsedInput.weekStart ??
+          (targetDay ? weekStart(targetDay) : weekStart(today()));
+        const stock = (await menuStock(pool, week)).filter(
+          (r) =>
+            (!targetDay || r.day === targetDay) &&
+            Number(r.expected) > 0,
         );
-        const available = c.ingredients.filter(
-          (i) =>
-            stock.some((x) => x.ingredient_id === i.id) &&
-            i.data_status === "KNOWN",
+        const stockPool = c.ingredients.filter((i) =>
+          stock.some((x) => x.ingredient_id === i.id),
         );
+        const basePool = stockPool.length ? stockPool : c.ingredients;
+        const selectedIds = new Set(parsedInput.ingredientIds ?? []);
+        const selectedCats = new Set(parsedInput.categories ?? []);
+        const normText = (txt: string) =>
+          txt
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/đ/g, "d")
+            .trim();
+        const promptWords = normText(parsedInput.prompt ?? "")
+          .split(/\s+/)
+          .filter((w) => w.length >= 2);
+        const hasFilter =
+          selectedIds.size > 0 ||
+          selectedCats.size > 0 ||
+          promptWords.length > 0;
+
+        let scoped: typeof basePool = [];
+        if (hasFilter) {
+          const matched = c.ingredients.filter((i) => {
+            if (selectedIds.has(i.id)) return true;
+            const inBase = basePool.some((b) => b.id === i.id);
+            if (!inBase) return false;
+            if (selectedCats.has(i.category ?? "")) return true;
+            if (promptWords.length > 0) {
+              const hay = normText(`${i.name} ${i.category ?? ""}`);
+              return promptWords.some((w) => hay.includes(w));
+            }
+            return false;
+          });
+          const pantrySeasonings = basePool
+            .filter(
+              (i) =>
+                i.inventory_mode === "PANTRY" &&
+                !matched.some((m) => m.id === i.id),
+            )
+            .slice(0, 12);
+          scoped = [...matched, ...pantrySeasonings].slice(0, 40);
+        } else {
+          scoped = basePool.slice(0, 45);
+        }
+        const available = scoped.length ? scoped : basePool.slice(0, 40);
         const item = z.object({
           name: z.string().min(3).max(100),
           ingredientIds: z.array(z.string()).min(2).max(12),
+          suggestedParts: z
+            .array(
+              z.object({
+                ingredientId: z.string(),
+                quantity: z.number().positive().max(2000),
+                prep: z.string().max(80),
+              }),
+            )
+            .max(12)
+            .optional(),
           method: z.string().max(500),
           missingIngredients: z.array(z.string().max(100)).max(8),
         });
@@ -674,6 +883,18 @@ async function handle(
                 properties: {
                   name: { type: "string" },
                   ingredientIds: { type: "array", items: { type: "string" } },
+                  suggestedParts: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        ingredientId: { type: "string" },
+                        quantity: { type: "number" },
+                        prep: { type: "string" },
+                      },
+                      required: ["ingredientId", "quantity", "prep"],
+                    },
+                  },
                   method: { type: "string" },
                   missingIngredients: {
                     type: "array",
@@ -683,25 +904,41 @@ async function handle(
                 required: [
                   "name",
                   "ingredientIds",
+                  "suggestedParts",
                   "method",
                   "missingIngredients",
                 ],
-                additionalProperties: false,
               },
             },
           },
           required: ["ideas"],
-          additionalProperties: false,
         };
-        const ai = await callAI(
-          "recipe_ideas",
-          {
-            day,
-            ingredients: available.map((i) => ({ id: i.id, name: i.name })),
-            existingNames: c.recipes.map((r) => r.name),
-          },
-          schema,
-        );
+        const ai = available.length
+          ? await callAI(
+              "recipe_ideas",
+              {
+                weekStart: week,
+                day: targetDay ?? "ALL_WEEK",
+                chefPrompt: parsedInput.prompt || undefined,
+                cookingStyle: parsedInput.cookingStyle || undefined,
+                selectedCategories: parsedInput.categories?.length
+                  ? parsedInput.categories
+                  : undefined,
+                priorityIngredientIds: parsedInput.ingredientIds?.length
+                  ? parsedInput.ingredientIds
+                  : undefined,
+                ingredients: available.map((i) => ({
+                  id: i.id,
+                  name: i.name,
+                  category: i.category ?? "Chưa phân nhóm",
+                  dietaryClass: i.dietary_class ?? "UNKNOWN",
+                  unit: i.unit,
+                })),
+                existingNames: c.recipes.map((r) => r.name).slice(0, 40),
+              },
+              schema,
+            )
+          : { value: null, status: "Tuần này chưa có nguyên liệu dự kiến" };
         const result = z
           .object({ ideas: z.array(item).max(5) })
           .safeParse(ai.value);
@@ -711,6 +948,46 @@ async function handle(
           result.data.ideas.every((x) =>
             x.ingredientIds.every((id) => available.some((i) => i.id === id)),
           );
+        const pickedFirst = available.filter((i) => selectedIds.has(i.id));
+        const proteins = pickedFirst.length
+          ? pickedFirst
+          : available.filter(
+              (i) =>
+                ["MEAT", "FISH", "SEAFOOD", "EGG"].includes(
+                  i.dietary_class ?? "",
+                ) || i.category === "Đạm thực vật",
+            );
+        const veggies = available.filter((i) =>
+          ["Rau", "Củ, rễ", "Quả dùng nấu ăn", "Nấm"].includes(i.category ?? ""),
+        );
+        const pantry = available.filter(
+          (i) => i.inventory_mode === "PANTRY",
+        );
+        const styleVerb = parsedInput.cookingStyle || "xào / nấu";
+        const fallbackIdeas = proteins.slice(0, 3).map((p, idx) => {
+          const veg = veggies[idx % Math.max(1, veggies.length)];
+          const sec = pantry[idx % Math.max(1, pantry.length)];
+          const picked = [...new Set([p, ...pickedFirst.slice(0, 3), veg, sec].filter(Boolean))];
+          return {
+            name:
+              parsedInput.prompt?.trim() && idx === 0
+                ? parsedInput.prompt.trim()
+                : veg && veg.id !== p.id
+                  ? `${p.name} ${styleVerb.toLowerCase()} ${veg.name.toLowerCase()}`
+                  : `${p.name} ${styleVerb.toLowerCase()}`,
+            ingredientIds: picked.map((x) => x!.id),
+            suggestedParts: picked.map((x) => ({
+              ingredientId: x!.id,
+              quantity:
+                x!.inventory_mode === "PANTRY"
+                  ? Math.max(Number(x!.step || 1), 10)
+                  : Math.max(Number(x!.step || 1), 100),
+              prep: "Sơ chế sạch",
+            })),
+            method: `Sơ chế ${picked.map((x) => x!.name).join(", ")}.\nChế biến ${p.name} chín hoàn toàn.\nNêm vừa ăn và chia phần theo định lượng bếp duyệt.`,
+            missingIngredients: [],
+          };
+        });
         return NextResponse.json({
           status: valid
             ? ai.status
@@ -719,19 +996,22 @@ async function handle(
               : ai.status,
           ideas: valid
             ? result.data.ideas
-            : [
-                {
-                  name: "Cơm rau củ theo mùa",
-                  ingredientIds: available
-                    .filter((i) =>
-                      ["rice", "carrot", "broccoli", "tofu"].includes(i.id),
-                    )
-                    .map((i) => i.id),
-                  method:
-                    "Xào rau củ, kết hợp đậu hũ và cơm. Bếp cần điền định lượng, giá, cách sơ chế và hướng dẫn trước khi duyệt.",
-                  missingIngredients: [],
-                },
-              ],
+            : fallbackIdeas.length
+              ? fallbackIdeas
+              : [
+                  {
+                    name: parsedInput.prompt?.trim() || "Món phối hợp theo dự kiến tuần",
+                    ingredientIds: available.slice(0, 4).map((i) => i.id),
+                    suggestedParts: available.slice(0, 4).map((i) => ({
+                      ingredientId: i.id,
+                      quantity: Math.max(Number(i.step || 1), 50),
+                      prep: "Sơ chế sạch",
+                    })),
+                    method:
+                      "Sơ chế nguyên liệu sẵn có từ lịch dự kiến.\nChế biến chín đều, nêm gia vị.\nBếp điền định lượng và kcal trước khi duyệt mở bán.",
+                    missingIngredients: [],
+                  },
+                ],
         });
       }
     }

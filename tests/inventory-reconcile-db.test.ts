@@ -43,6 +43,9 @@ test("Ghi đè thực nhập ngày thay cho dự kiến; thêm/bỏ/sửa, chố
     await db.query(
       "INSERT INTO ingredients SELECT * FROM public.ingredients WHERE id IN ('chicken','rice','spice')",
     );
+    await db.query(
+      "UPDATE ingredients SET inventory_mode=CASE WHEN id='chicken' THEN 'DAILY' ELSE 'PANTRY' END",
+    );
     await db.query("INSERT INTO inventory_state VALUES(1,1)");
     const day = today();
     await db.query(

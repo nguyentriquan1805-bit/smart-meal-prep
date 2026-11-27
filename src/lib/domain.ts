@@ -138,38 +138,85 @@ export function calculateMeal(
       packet: p.packet,
     };
   });
+  let factor = 1;
+  const computedBaseKcal = parts.reduce(
+    (n, p) =>
+      n +
+      (p.quantity *
+        (p.unit !== "g" && p.unit !== "ml" ? Number(p.pack_size || 1) : 1) *
+        p.kcal_100) /
+        100,
+    0,
+  );
+  const benchmarkKcal =
+    recipe.data.baseKcal && recipe.data.baseKcal > 0
+      ? recipe.data.baseKcal
+      : computedBaseKcal;
   if (target) {
-    const rice = parts.find((p) => p.id === "rice");
-    const ref = recipe.data.parts.find((p) => p.ingredientId === "rice");
-    if (rice && ref) {
-      const rest = parts
-        .filter((p) => p.id !== "rice")
-        .reduce(
-          (n, p) =>
-            n +
-            (p.quantity *
-              (p.unit === "gói" ? Number(p.pack_size) : 1) *
-              p.kcal_100) /
-              100,
-          0,
+    if (recipe.data.scaleMode === "PROPORTIONAL" && benchmarkKcal > 0) {
+      factor = Math.max(0.45, Math.min(2.8, target / benchmarkKcal));
+      for (const p of parts) {
+        const ref = recipe.data.parts.find((x) => x.ingredientId === p.id);
+        const scaled = p.quantity * factor;
+        p.quantity =
+          ref && ref.max > ref.min
+            ? Math.min(ref.max, Math.max(ref.min, scaled))
+            : scaled;
+      }
+    } else {
+      const rice = parts.find((p) => p.id === "rice");
+      const ref = recipe.data.parts.find((p) => p.ingredientId === "rice");
+      if (rice && ref) {
+        const rest = parts
+          .filter((p) => p.id !== "rice")
+          .reduce(
+            (n, p) =>
+              n +
+              (p.quantity *
+                (p.unit !== "g" && p.unit !== "ml"
+                  ? Number(p.pack_size || 1)
+                  : 1) *
+                p.kcal_100) /
+                100,
+            0,
+          );
+        rice.quantity = Math.min(
+          ref.max,
+          Math.max(ref.min, ((target - rest) * 100) / rice.kcal_100),
         );
-      rice.quantity = Math.min(
-        ref.max,
-        Math.max(ref.min, ((target - rest) * 100) / rice.kcal_100),
-      );
+      }
     }
   }
-  for (const p of parts)
-    p.quantity = Math.round((p.quantity * servings) / p.step) * p.step;
+  for (const p of parts) {
+    const raw = p.quantity * servings;
+    const rounded = Math.round(raw / p.step) * p.step;
+    const safe = raw > 0 && rounded <= 0 ? p.step : rounded;
+    p.quantity = Math.round(safe * 1000) / 1000;
+  }
+  const scaledSeasonings = recipe.data.seasonings?.map((s) => ({
+    ...s,
+    quantity: Math.round(s.quantity * factor * servings * 10) / 10,
+  }));
   const weight = parts.reduce(
     (n, p) =>
       n +
       (p.unit === "g"
         ? p.quantity
-        : p.unit === "gói" && p.pack_unit === "g"
-          ? p.quantity * Number(p.pack_size)
+        : p.unit !== "ml" && p.pack_unit === "g"
+          ? p.quantity * Number(p.pack_size || 0)
           : 0),
     0,
+  );
+  const partsKcal = Math.round(
+    parts.reduce(
+      (n, p) =>
+        n +
+        (p.quantity *
+          (p.unit !== "g" && p.unit !== "ml" ? Number(p.pack_size || 1) : 1) *
+          p.kcal_100) /
+          100,
+      0,
+    ) / servings,
   );
   return {
     id: `${slot.day}-${slot.meal}`,
@@ -187,17 +234,12 @@ export function calculateMeal(
     image: recipe.data.image,
     minutes: recipe.data.minutes,
     price: recipe.data.price * servings,
-    kcal: Math.round(
-      parts.reduce(
-        (n, p) =>
-          n +
-          (p.quantity *
-            (p.unit === "gói" ? Number(p.pack_size) : 1) *
-            p.kcal_100) /
-            100,
-        0,
-      ) / servings,
-    ),
+    kcal:
+      recipe.data.scaleMode === "PROPORTIONAL" &&
+      recipe.data.baseKcal &&
+      recipe.data.baseKcal > 0
+        ? Math.round(recipe.data.baseKcal * factor)
+        : partsKcal,
     totalWeight: weight,
     servings,
     day: slot.day,
@@ -205,9 +247,59 @@ export function calculateMeal(
     deliveryDay: slot.day,
     shift: slot.meal === "LUNCH" ? "LUNCH" : "EVENING",
     parts,
+    ...(scaledSeasonings?.length ? { seasonings: scaledSeasonings } : {}),
     steps: recipe.data.steps,
     tools: recipe.data.tools,
     version: recipe.version,
+  };
+}
+
+export function scaleRecipeForCalories(
+  recipe: Recipe,
+  ingredients: Ingredient[],
+  targetKcal: number,
+  servings = 1,
+) {
+  const safeServings = Math.max(1, Math.min(500, Math.round(servings)));
+  const safeTarget = Math.max(200, Math.min(2500, Math.round(targetKcal)));
+  const meal = calculateMeal(
+    {
+      ...recipe,
+      data: {
+        ...recipe.data,
+        scaleMode: recipe.data.scaleMode ?? "PROPORTIONAL",
+      },
+    },
+    ingredients,
+    safeServings,
+    { day: today(), meal: "LUNCH" },
+    safeTarget,
+  );
+  const baseKcal =
+    recipe.data.baseKcal && recipe.data.baseKcal > 0
+      ? recipe.data.baseKcal
+      : meal.kcal;
+  const factor = baseKcal > 0 ? Math.round((safeTarget / baseKcal) * 100) / 100 : 1;
+  return {
+    recipeId: recipe.id,
+    name: recipe.name,
+    baseKcal,
+    targetKcal: safeTarget,
+    actualKcal: meal.kcal,
+    factor,
+    servings: safeServings,
+    minutes: recipe.data.minutes,
+    scheduledSlot: recipe.data.scheduledSlot,
+    chefTips: recipe.data.chefTips ?? [],
+    parts: meal.parts.map((p) => ({
+      ingredientId: p.id,
+      name: p.name,
+      quantity: p.quantity,
+      unit: p.unit,
+      prep: p.prep,
+    })),
+    seasonings: meal.seasonings ?? [],
+    steps: meal.steps,
   };
 }
 export function demands(meals: Meal[]) {

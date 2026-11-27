@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { randomBytes, createHash } from "node:crypto";
-import { pool } from "./db";
+import { isCloudflareWorkers, pool } from "./db";
 import { AppError } from "./errors";
 import type { Session } from "./types";
 export const tokenHash = (value: string) =>
@@ -27,7 +27,9 @@ export async function createSession(
   );
   (await cookies()).set("meal_session", token, {
     httpOnly: true,
-    secure: process.env.SESSION_SECURE === "true",
+    secure:
+      process.env.SESSION_SECURE === "true" ||
+      (process.env.SESSION_SECURE !== "false" && isCloudflareWorkers()),
     sameSite: "lax",
     path: "/",
     maxAge: userId ? 604800 : 7200,

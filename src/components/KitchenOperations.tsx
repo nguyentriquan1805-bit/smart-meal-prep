@@ -405,7 +405,9 @@ export default function KitchenOperations({
                 </p>
                 <p className="small">
                   {dateLabel(leg.day)} · {shiftLabel(leg.shift)} ·{" "}
-                  {kit.recipient.name} · Công thức v{kit.meal_data.version}
+                  {kit.recipient.name} ·{" "}
+                  <strong>{kit.meal_data.kcal} kcal / phần</strong> · Công
+                  thức v{kit.meal_data.version}
                 </p>
                 <div className="table-wrap">
                   <table className="work-table">
@@ -450,6 +452,17 @@ export default function KitchenOperations({
                     </tbody>
                   </table>
                 </div>
+                {!!kit.meal_data.seasonings?.length && (
+                  <p className="small">
+                    <strong>Gia vị &amp; chi tiết đã quy đổi theo Kcal:</strong>{" "}
+                    {kit.meal_data.seasonings
+                      .map(
+                        (s) =>
+                          `${s.name}: ${s.quantity}${s.unit}${s.note ? ` (${s.note})` : ""}`,
+                      )
+                      .join(", ")}
+                  </p>
+                )}
                 <p>
                   <strong>Dị ứng:</strong>{" "}
                   {[

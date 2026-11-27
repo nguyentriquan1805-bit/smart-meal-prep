@@ -248,12 +248,32 @@ await transaction(async (db) => {
     allergens,
     constituents,
     step,
-  ] of ingredients)
+  ] of ingredients) {
+    const categoryMap: Record<string, string> = {
+      beef: "Thịt",
+      chicken: "Gia cầm",
+      fish: "Cá",
+      shrimp: "Hải sản",
+      tofu: "Đạm thực vật",
+      mushroom: "Nấm",
+      greens: "Rau",
+      broccoli: "Rau",
+      carrot: "Củ, rễ",
+      tomato: "Quả dùng nấu ăn",
+      ginger: "Rau thơm và gia vị tươi",
+      rice: "Ngũ cốc và tinh bột",
+      noodle: "Bún, mì và bánh",
+      broth: "Sốt và nước dùng",
+      sauce: "Gia vị lỏng và chất nêm",
+      spice: "Dầu và chất béo",
+    };
+    const category = categoryMap[id] ?? "Nguyên liệu bổ trợ";
     await db.query(
-      "INSERT INTO ingredients(id,name,unit,kcal_100,allergens,constituents,source,step,dietary_class) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING",
+      "INSERT INTO ingredients(id,name,category,unit,kcal_100,allergens,constituents,source,step,dietary_class) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO UPDATE SET archived_at=NULL, category=CASE WHEN ingredients.category IN ('Chưa phân nhóm','Thịt & Gia cầm','Cá & Hải sản','Rau củ & Thảo mộc','Tinh bột & Bún/Gạo','Đậu & Nấm','Nước dùng & Sốt','Gia vị & Dầu','Mới thêm từ Excel') THEN EXCLUDED.category ELSE ingredients.category END",
       [
         id,
         name,
+        category,
         unit,
         kcal,
         allergens,
@@ -269,6 +289,7 @@ await transaction(async (db) => {
               : "PLANT",
       ],
     );
+  }
   for (const userId of ["demo-customer", "demo-other"]) {
     await db.query(
       "INSERT INTO personalization_wallets(user_id) VALUES($1) ON CONFLICT DO NOTHING",

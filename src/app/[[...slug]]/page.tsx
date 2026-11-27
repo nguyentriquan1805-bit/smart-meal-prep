@@ -16,6 +16,13 @@ export default async function Page({
   const parts = (await params).slug || [];
   const path = "/" + parts.join("/");
   const query = await searchParams;
+  const isKitchenIngredientDay =
+    parts.length === 3 &&
+    parts[0] === "kitchen" &&
+    parts[1] === "ingredients" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(parts[2]) &&
+    !Number.isNaN(Date.parse(parts[2])) &&
+    new Date(parts[2] + "T12:00:00Z").toISOString().slice(0, 10) === parts[2];
   if (
     !(
       path === "/" ||
@@ -30,7 +37,7 @@ export default async function Page({
         "kitchen",
       ].includes(parts[0])
     ) ||
-    parts.length > 2
+    (parts.length > 2 && !isKitchenIngredientDay)
   )
     notFound();
   if (

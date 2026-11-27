@@ -70,6 +70,7 @@ export type ViewData = {
   inventoryMovements?: {
     id: string;
     day: string;
+    ingredient_id?: string;
     name: string;
     unit: string;
     kind: string;
@@ -78,7 +79,16 @@ export type ViewData = {
     actor_name: string;
     created_at: string;
   }[];
-  inventoryClosures?: { day: string; note: string; created_at: string }[];
+  inventoryClosures?: {
+    day: string;
+    note: string;
+    created_at: string;
+    summary?: {
+      nextDay?: string;
+      movedCount?: number;
+      moved?: { ingredientId: string; name: string; unit: string; quantity: number }[];
+    };
+  }[];
   inventoryRevision?: number;
   inventoryDays?: { day: string; confirmed_at: string }[];
   inventory?: import("./inventory").InventoryRow[];

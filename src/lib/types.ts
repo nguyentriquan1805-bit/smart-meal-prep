@@ -37,6 +37,23 @@ export type RecipeData = {
   sourceRecipeId?: string;
   sourceVersion?: number;
   menuOrigin?: "CHEF" | "WEB";
+  importedFromList?: boolean;
+  baseKcal?: number;
+  scaleMode?: "PROPORTIONAL" | "RICE_ONLY";
+  chefTips?: string[];
+  seasonings?: {
+    name: string;
+    quantity: number;
+    unit: string;
+    note?: string;
+  }[];
+  scheduledSlot?: {
+    dayIndex: number;
+    dayLabel: string;
+    meal: "LUNCH" | "DINNER";
+    option: number;
+    bonus?: boolean;
+  };
   proteinGroup?: string;
   cookingMethod?: string;
   source?: {
@@ -118,6 +135,12 @@ export type Meal = {
   deliveryDay: string;
   shift: "LUNCH" | "EVENING";
   parts: Part[];
+  seasonings?: {
+    name: string;
+    quantity: number;
+    unit: string;
+    note?: string;
+  }[];
   steps: string[];
   tools: string[];
   version: number;

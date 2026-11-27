@@ -297,7 +297,7 @@ test("Bếp: mẫu tải được, lịch kho, danh mục sửa và gói hiển 
     });
     await page
       .getByRole("button", {
-        name: "Danh mục / hoàn thiện dữ liệu",
+        name: "Danh sách nguyên liệu & Kcal",
         exact: true,
       })
       .click();

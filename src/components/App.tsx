@@ -589,13 +589,24 @@ function Product({ kit, data }: { kit: AvailableKit; data: ViewData }) {
                   Món thứ {i + 1} tạm ngừng bán. Chọn gói khác hoặc lịch khác.
                 </Notice>
               );
-            const meal = calculateMeal(r, data.ingredients, servings, {
-              day: addDays(
-                day || kit.data.openDays[0],
-                kit.data.schedule?.[i]?.dayOffset ?? i,
-              ),
-              meal: kit.data.schedule?.[i]?.meal ?? "DINNER",
-            });
+            let meal: ReturnType<typeof calculateMeal> | null = null;
+            try {
+              meal = calculateMeal(r, data.ingredients, servings, {
+                day: addDays(
+                  day || kit.data.openDays[0],
+                  kit.data.schedule?.[i]?.dayOffset ?? i,
+                ),
+                meal: kit.data.schedule?.[i]?.meal ?? "DINNER",
+              });
+            } catch {
+              meal = null;
+            }
+            if (!meal)
+              return (
+                <Notice key={`${id}-${i}`} error>
+                  Món &ldquo;{r.name}&rdquo; đang thiếu dữ liệu nguyên liệu trong danh mục kho.
+                </Notice>
+              );
             return (
               <article className="meal-row" key={`${id}-${i}`}>
                 <img

@@ -11,9 +11,10 @@ export function proteinSearchTerms(ingredients: Ingredient[]) {
   const terms = ingredients.flatMap((i) => {
     const name = normalizeFood(i.name);
     if (i.dietary_class === "MEAT") {
-      if (/\b(heo|lon|pork)\b/.test(name)) return ["heo"];
+      if (/\b(heo|lon|ba roi|ba chi|suon|pork)\b/.test(name)) return ["heo"];
       if (/\b(bo|beef)\b/.test(name)) return ["bò"];
       if (/\b(ga|chicken)\b/.test(name)) return ["gà"];
+      if (/\b(vit|duck)\b/.test(name)) return ["vịt"];
     }
     if (i.dietary_class === "FISH") return ["cá"];
     if (i.dietary_class === "SEAFOOD") return [i.name];
@@ -33,34 +34,43 @@ export async function discoverRecipes(
     ? [query]
     : [
         ...proteins,
-        ...(proteins.includes("bò") ? ["bún bò", "phở bò"] : []),
-        ...(proteins.includes("gà") ? ["phở gà"] : []),
-      ].slice(0, 8);
+        ...(proteins.includes("bò") ? ["bún bò"] : []),
+        ...(proteins.includes("gà") ? ["gà xào"] : []),
+      ].slice(0, 5);
   if (!terms.length)
     throw new AppError(
       "Chưa có nhóm đạm được xác định trong kho. Kiểm tra thịt heo/bò/gà/cá hoặc đạm thực vật và phân loại nguyên liệu.",
       422,
     );
+  const searchResults = await Promise.allSettled(
+    terms.map(async (term) =>
+      sourceSearchLinks(
+        await fetchSourceText(
+          sourceUrl("/?s=" + encodeURIComponent(term), true),
+          request,
+        ),
+      ),
+    ),
+  );
   const pools: string[][] = [];
-  for (const term of terms) {
-    const html = await fetchSourceText(
-      sourceUrl("/?s=" + encodeURIComponent(term), true),
-      request,
-    );
-    pools.push(sourceSearchLinks(html));
+  let firstSearchError: unknown = null;
+  for (const res of searchResults) {
+    if (res.status === "fulfilled") pools.push(res.value);
+    else if (!firstSearchError) firstSearchError = res.reason;
   }
+  if (!pools.length && firstSearchError) throw firstSearchError;
   // Round-robin the protein groups, so chicken cannot fill every result.
   const urls: string[] = [];
-  for (let index = 0; index < 8 && urls.length < 24; index++)
+  for (let index = 0; index < 6 && urls.length < 12; index++)
     for (const pool of pools)
-      if (pool[index] && !urls.includes(pool[index]) && urls.length < 24)
+      if (pool[index] && !urls.includes(pool[index]) && urls.length < 12)
         urls.push(pool[index]);
   const sources = [],
     warnings: string[] = [];
-  for (let index = 0; index < urls.length; index += 2) {
+  for (let index = 0; index < urls.length; index += 4) {
     const batch = await Promise.allSettled(
       urls
-        .slice(index, index + 2)
+        .slice(index, index + 4)
         .map(async (url) =>
           parseSourceRecipe(
             await fetchSourceText(sourceUrl(url), request),
