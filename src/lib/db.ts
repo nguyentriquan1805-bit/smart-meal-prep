@@ -64,10 +64,45 @@ function getNodePool(): Pool {
   return globalDb.mealPool;
 }
 
+// Limit concurrent TCP sockets per Workers isolate so Promise.all bursts (e.g.
+// kitchenData) never exceed Cloudflare Workers' 6-connection limit or PGlite's pool.
+const WORKER_MAX_CONCURRENT = 3;
+let activeWorkerClients = 0;
+const workerWaitQueue: Array<() => void> = [];
+
+async function acquireWorkerSlot(): Promise<void> {
+  if (activeWorkerClients < WORKER_MAX_CONCURRENT) {
+    activeWorkerClients++;
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    workerWaitQueue.push(() => {
+      activeWorkerClients++;
+      resolve();
+    });
+  });
+}
+
+function releaseWorkerSlot(): void {
+  activeWorkerClients = Math.max(0, activeWorkerClients - 1);
+  const next = workerWaitQueue.shift();
+  if (next) next();
+}
+
 async function connectWorkerClient(): Promise<PoolClient> {
+  await acquireWorkerSlot();
   const client = new Client({ connectionString: resolveConnectionString() });
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (err) {
+    releaseWorkerSlot();
+    throw err;
+  }
+  let released = false;
   const originalRelease = () => {
+    if (released) return;
+    released = true;
+    releaseWorkerSlot();
     void client.end().catch(() => {});
   };
   return Object.assign(client, { release: originalRelease }) as unknown as PoolClient;
@@ -80,11 +115,13 @@ export const pool: Pool = {
     }
     // Cloudflare Workers forbids sharing TCP sockets across requests in an isolate.
     // Open a short-lived Client per query (backed by Hyperdrive or cloud pooler).
+    await acquireWorkerSlot();
     const client = new Client({ connectionString: resolveConnectionString() });
-    await client.connect();
     try {
+      await client.connect();
       return await client.query(text as string, params);
     } finally {
+      releaseWorkerSlot();
       await client.end().catch(() => {});
     }
   },

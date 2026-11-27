@@ -5,6 +5,10 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
+    "cf:build": "opennextjs-cloudflare build",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -21,6 +25,7 @@
   "dependencies": {
     "@fontsource/be-vietnam-pro": "5.2.8",
     "@fontsource/lora": "5.2.8",
+    "@opennextjs/cloudflare": "^1.20.19",
     "exceljs": "4.4.0",
     "next": "16.4.6",
     "pg": "8.23.1",
@@ -41,7 +46,8 @@
     "eslint-config-next": "16.4.6",
     "prettier": "3.6.2",
     "tsx": "4.20.6",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "wrangler": "^4.169.0"
   },
   "type": "module",
   "overrides": {
