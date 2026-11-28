@@ -7,7 +7,6 @@ import { currency, dateLabel, calculateMeal, addDays } from "@/lib/domain";
 import {
   api,
   errorText,
-  Leaf,
   Notice,
   Field,
   Drawer,
@@ -18,6 +17,100 @@ import Planner from "./MealQuiz";
 import Credits from "./Credits";
 import { Plan, Checkout, Orders } from "./Commerce";
 import Kitchen from "./Kitchen";
+function IconPerson() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+function IconShoppingBag() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M6 7h12l1 13H5L6 7Z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 7V6a3 3 0 0 1 6 0v1"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+function IconMenuBook() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 6c-2.2-1.4-5-1.8-8-1.5v14c3-.3 5.8.1 8 1.5m0-14c2.2-1.4 5-1.8 8-1.5v14c-3-.3-5.8.1-8 1.5m0-14v14"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+function IconInventory() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 7h16v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3 4h18v3H3V4Zm6 7h6"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+function IconSkillet() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M3 13h12a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Zm12 0 6-2M7 9c0-1.5 1-2 1-3.5M11 9c0-1.5 1-2 1-3.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+function BrandLogo({ compact = false }: { compact?: boolean }) {
+  const size = compact ? 28 : 32;
+  return (
+    <span className={`ap-brand-logo ${compact ? "compact" : ""}`}>
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 36 36"
+        fill="none"
+        aria-hidden="true"
+      >
+        <circle cx="18" cy="18" r="14" stroke="#FCFBEC" strokeWidth="4.5" />
+        <circle cx="18" cy="18" r="5" fill="#D3160C" />
+      </svg>
+      <span className="ap-brand-text">À POINT</span>
+    </span>
+  );
+}
 export default function App({
   route,
   data,
@@ -31,6 +124,7 @@ export default function App({
 }) {
   const kitchen = route.startsWith("/kitchen");
   const [menu, setMenu] = useState(false);
+  const [accountMenu, setAccountMenu] = useState(false);
   if (route === "/planner")
     return (
       <>
@@ -49,92 +143,182 @@ export default function App({
         </main>
       </>
     );
+  const authHref = `/auth?next=${encodeURIComponent(route === "/" ? "/orders" : route)}`;
+  const orderCount = data.orders?.length ?? 0;
   return (
-    <>
+    <div className="ap-shell">
       <a className="skip-link" href="#main">
         Đến nội dung chính
       </a>
-      <header className="site-header">
-        <div className="container header-inner">
+      <header className="ap-header-wrap">
+        <div className="ap-header-pill">
           <Link
             href="/"
-            className="brand"
-            aria-label="Smart Meal-Prep, trang chủ"
+            className="ap-logo-link"
+            aria-label="À POINT Trang chủ"
           >
-            <Leaf />
-            <span>Smart Meal-Prep</span>
+            <BrandLogo />
           </Link>
-          <button
-            className="mobile-toggle"
-            aria-label="Mở menu điều hướng"
-            aria-expanded={menu}
-            aria-controls="main-navigation"
-            onClick={() => setMenu(!menu)}
-          >
-            Menu
-          </button>
-          <nav
-            id="main-navigation"
-            className={menu ? "mobile-open" : ""}
-            onClick={() => setMenu(false)}
-            aria-label="Điều hướng chính"
-          >
+          <nav className="ap-nav" aria-label="Điều hướng chính">
+            <Link
+              href="/"
+              className={`ap-nav-link ${route === "/" ? "active" : ""}`}
+              aria-current={route === "/" ? "page" : undefined}
+            >
+              Trang chủ
+            </Link>
             <Link
               href="/meal-kits"
+              className={`ap-nav-link ${route.startsWith("/meal-kits") ? "active" : ""}`}
               aria-current={route.startsWith("/meal-kits") ? "page" : undefined}
             >
-              Gói có sẵn
+              Thực đơn
             </Link>
             <Link
               href="/planner"
+              className={`ap-nav-link ${route === "/planner" ? "active" : ""}`}
               aria-current={route === "/planner" ? "page" : undefined}
             >
-              Tạo thực đơn
+              Meal Planner
             </Link>
+            <Link
+              href={route === "/" ? "#ve-a-point" : "/#ve-a-point"}
+              className="ap-nav-link"
+            >
+              Về À Point
+            </Link>
+            {user?.role === "KITCHEN" && (
+              <Link
+                href="/kitchen"
+                className={`ap-nav-link ${kitchen ? "active" : ""}`}
+                aria-current={kitchen ? "page" : undefined}
+              >
+                Khu bếp
+              </Link>
+            )}
+          </nav>
+          <div className="ap-header-actions">
+            <button
+              type="button"
+              className="ap-mobile-toggle"
+              aria-label="Mở menu điều hướng"
+              aria-expanded={menu}
+              aria-controls="main-navigation"
+              onClick={() => setMenu((v) => !v)}
+            >
+              Menu
+            </button>
+            {user ? (
+              <div className="ap-account-wrap">
+                <button
+                  type="button"
+                  className="ap-icon-btn"
+                  aria-label={`Tài khoản: ${user.name}`}
+                  aria-expanded={accountMenu}
+                  onClick={() => setAccountMenu((v) => !v)}
+                >
+                  <IconPerson />
+                </button>
+                {accountMenu && (
+                  <div className="ap-account-dropdown" role="menu">
+                    <p className="ap-account-name">{user.name}</p>
+                    <Link
+                      href="/orders"
+                      onClick={() => setAccountMenu(false)}
+                      role="menuitem"
+                    >
+                      Đơn hàng
+                    </Link>
+                    {user.role === "CUSTOMER" && (
+                      <Link
+                        href="/credits"
+                        onClick={() => setAccountMenu(false)}
+                        role="menuitem"
+                      >
+                        Lượt cá nhân hóa
+                      </Link>
+                    )}
+                    {user.role === "KITCHEN" && (
+                      <Link
+                        href="/kitchen"
+                        onClick={() => setAccountMenu(false)}
+                        role="menuitem"
+                      >
+                        Khu bếp
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={async () => {
+                        await api("auth/logout");
+                        location.href = "/";
+                      }}
+                    >
+                      Đăng xuất
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Link
+                href={authHref}
+                className="ap-icon-btn"
+                aria-label="Tài khoản"
+              >
+                <IconPerson />
+              </Link>
+            )}
             <Link
               href="/orders"
-              aria-current={route.startsWith("/orders") ? "page" : undefined}
+              className="ap-icon-btn"
+              aria-label={
+                orderCount > 0
+                  ? `Giỏ hàng, ${orderCount} đơn meal kit`
+                  : "Giỏ hàng & Đơn hàng"
+              }
             >
-              Đơn hàng
+              <IconShoppingBag />
+              {orderCount > 0 && (
+                <span className="ap-badge-num" aria-hidden="true">
+                  {orderCount}
+                </span>
+              )}
+            </Link>
+          </div>
+        </div>
+        {menu && (
+          <nav
+            id="main-navigation"
+            className="ap-mobile-drawer"
+            onClick={() => setMenu(false)}
+            aria-label="Điều hướng di động"
+          >
+            <Link href="/" className={route === "/" ? "active" : undefined}>
+              Trang chủ
             </Link>
             <Link
-              href="/credits"
-              aria-current={route === "/credits" ? "page" : undefined}
+              href="/meal-kits"
+              className={route.startsWith("/meal-kits") ? "active" : undefined}
             >
-              Lượt cá nhân hóa
+              Thực đơn
             </Link>
-            <div className="mobile-account">
-              {user ? (
-                <>
-                  {user.role === "KITCHEN" && (
-                    <Link href="/kitchen">Khu bếp</Link>
-                  )}
-                  <button
-                    className="text-button"
-                    onClick={async () => {
-                      await api("auth/logout");
-                      location.href = "/";
-                    }}
-                  >
-                    Đăng xuất
-                  </button>
-                </>
-              ) : (
-                <Link href={`/auth?next=${encodeURIComponent(route)}`}>
-                  Đăng nhập
-                </Link>
-              )}
-            </div>
-          </nav>
-          <div className="account">
+            <Link
+              href="/planner"
+              className={route === "/planner" ? "active" : undefined}
+            >
+              Meal Planner
+            </Link>
+            <Link href={route === "/" ? "#ve-a-point" : "/#ve-a-point"}>
+              Về À Point
+            </Link>
+            <Link href="/orders">Đơn hàng</Link>
+            <Link href="/credits">Lượt cá nhân hóa</Link>
             {user ? (
               <>
-                <span>{user.name}</span>
-                {user.role === "KITCHEN" && (
-                  <Link href="/kitchen">Khu bếp</Link>
-                )}
+                {user.role === "KITCHEN" && <Link href="/kitchen">Khu bếp</Link>}
                 <button
-                  className="text-button"
+                  type="button"
                   onClick={async () => {
                     await api("auth/logout");
                     location.href = "/";
@@ -144,19 +328,15 @@ export default function App({
                 </button>
               </>
             ) : (
-              <Link
-                href={`/auth?next=${encodeURIComponent(route === "/" ? "/orders" : route)}`}
-              >
-                Đăng nhập
-              </Link>
+              <Link href={authHref}>Đăng nhập</Link>
             )}
-          </div>
-        </div>
+          </nav>
+        )}
       </header>
       {kitchen ? (
         <Kitchen route={route} data={data} />
       ) : (
-        <main id="main" tabIndex={-1} key={route}>
+        <main id="main" className="ap-main" tabIndex={-1} key={route}>
           {route === "/" ? (
             <Home data={data} />
           ) : route === "/meal-kits" ? (
@@ -193,171 +373,623 @@ export default function App({
         </main>
       )}
       {!kitchen && (
-        <footer className="site-footer">
-          <div className="container footer-inner">
-            <div className="brand">
-              <Leaf size={24} />
-              <span>Smart Meal-Prep</span>
+        <footer className="ap-footer">
+          <div className="ap-wrap ap-footer-stack">
+            <div className="ap-footer-grid">
+              <div className="ap-footer-brand-col">
+                <div className="ap-footer-brand-row">
+                  <BrandLogo compact />
+                </div>
+                <p className="ap-footer-desc">
+                  Dịch vụ meal kit cá nhân hóa tại Việt Nam. Giao nguyên liệu
+                  tươi sơ chế sẵn và công thức từng bước để bạn tự tay nấu bữa
+                  ngon tại nhà.
+                </p>
+                <span className="ap-slogan-badge">
+                  Everything, at the right point.
+                </span>
+              </div>
+              <div className="ap-footer-nav-col">
+                <span className="ap-footer-heading">Khám phá</span>
+                <Link href="/" className="ap-footer-link">
+                  Trang chủ
+                </Link>
+                <Link href="/meal-kits" className="ap-footer-link">
+                  Thực đơn tuần này
+                </Link>
+                <Link href="/planner" className="ap-footer-link">
+                  Meal Planner
+                </Link>
+                <Link
+                  href={route === "/" ? "#ve-a-point" : "/#ve-a-point"}
+                  className="ap-footer-link"
+                >
+                  Về À Point
+                </Link>
+              </div>
+              <div className="ap-footer-contact-col">
+                <span className="ap-footer-heading">Liên hệ &amp; Mạng xã hội</span>
+                <span className="ap-footer-link">Email: hello@apoint.vn</span>
+                <span className="ap-footer-link num">
+                  Hotline: 1900 6868 (08:00 – 20:00)
+                </span>
+                <div className="ap-footer-socials">
+                  <a href="#top" className="ap-footer-social-link">
+                    Instagram
+                  </a>
+                  <a href="#top" className="ap-footer-social-link">
+                    Facebook
+                  </a>
+                  <a href="#top" className="ap-footer-social-link">
+                    TikTok
+                  </a>
+                </div>
+              </div>
             </div>
-            <p>Chuẩn bị chu đáo. Tự nấu theo cách của bạn.</p>
-            <small>Demo tại TP.HCM · Thanh toán & giao nhận mô phỏng</small>
+            <div className="ap-footer-bottom">
+              <span className="ap-footer-copy">
+                © 2026 À POINT Vietnam.{" "}
+                <span className="font-slogan">
+                  Chuẩn từng phần, chất từng bữa.
+                </span>
+              </span>
+              <span className="ap-footer-city">TP. Hồ Chí Minh • Hà Nội</span>
+            </div>
           </div>
         </footer>
       )}
-    </>
+    </div>
   );
 }
 function KitCard({ kit }: { kit: AvailableKit }) {
   return (
-    <article className="kit-card">
-      <Link href={`/meal-kits/${kit.id}`} className="image-link">
+    <article className="ap-kit-row-card">
+      <Link href={`/meal-kits/${kit.id}`} className="ap-kit-thumb">
         <img
           src={kit.data.image}
           alt={`Bộ nguyên liệu sơ chế của gói ${kit.name.toLowerCase()}`}
           loading="lazy"
         />
       </Link>
-      <div className="kit-meta">
-        <span>
-          {kit.data.recipes.length} bữa{" "}
-          {kit.data.schedule ? "trưa / tối" : "tối"} · 1 hoặc 2 phần
+      <div className="ap-meal-card-body">
+        <span className="ap-badge-pill ap-badge-yellow">
+          {kit.data.recipes.length} bữa {kit.data.schedule ? "trưa / tối" : "tối"} · 1–2 phần
         </span>
-        <span>Đặt từng lần</span>
-      </div>
-      <h3>
-        <Link href={`/meal-kits/${kit.id}`}>{kit.name}</Link>
-      </h3>
-      <p>{kit.data.description}</p>
-      <div className="kit-bottom">
-        <span>
-          Từ <strong>{currency(kit.data.price1)}</strong>
-        </span>
-        <Link className="text-link" href={`/meal-kits/${kit.id}`}>
-          Xem gói
-        </Link>
+        <h3 className="ap-meal-title">
+          <Link href={`/meal-kits/${kit.id}`}>{kit.name}</Link>
+        </h3>
+        <p className="ap-meal-desc">{kit.data.description}</p>
+        <div className="ap-meal-footer">
+          <span className="ap-meal-price">
+            {currency(kit.data.price1)}
+          </span>
+          <Link className="ap-card-btn" href={`/meal-kits/${kit.id}`}>
+            Chọn gói
+          </Link>
+        </div>
       </div>
     </article>
   );
 }
+function recipeCategories(r: ViewData["recipes"][number]): {
+  cats: ("high-protein" | "quick" | "balanced")[];
+  badge: string;
+  badgeClass: string;
+} {
+  const partIds = new Set(r.data.parts.map((p) => p.ingredientId));
+  const tags = r.data.tags.join(" ").toLowerCase();
+  const cats: ("high-protein" | "quick" | "balanced")[] = [];
+  const isProtein =
+    partIds.has("beef") ||
+    partIds.has("chicken") ||
+    partIds.has("fish") ||
+    partIds.has("shrimp") ||
+    tags.includes("bò") ||
+    tags.includes("gà") ||
+    tags.includes("hải sản");
+  const isQuick = r.data.minutes <= 20;
+  const isBalanced =
+    partIds.has("fish") ||
+    partIds.has("tofu") ||
+    partIds.has("broccoli") ||
+    partIds.has("greens") ||
+    tags.includes("chay");
+  if (isProtein) cats.push("high-protein");
+  if (isQuick) cats.push("quick");
+  if (isBalanced || !cats.length) cats.push("balanced");
+  if (r.data.minutes <= 15) {
+    return { cats, badge: "Nấu nhanh 15p", badgeClass: "ap-badge-orange" };
+  }
+  if (partIds.has("fish") || tags.includes("cá")) {
+    return { cats, badge: "Cân bằng • Omega-3", badgeClass: "ap-badge-green" };
+  }
+  if (tags.includes("chay") || partIds.has("tofu")) {
+    return { cats, badge: "Thanh đạm • Cân bằng", badgeClass: "ap-badge-green" };
+  }
+  if (partIds.has("shrimp") || tags.includes("hải sản")) {
+    return { cats, badge: "Vị cơm nhà", badgeClass: "ap-badge-yellow" };
+  }
+  return { cats, badge: "Giàu đạm", badgeClass: "ap-badge-yellow" };
+}
 function Home({ data }: { data: ViewData }) {
+  const [filter, setFilter] = useState<
+    "all" | "high-protein" | "quick" | "balanced"
+  >("all");
+  const [detail, setDetail] = useState<Meal | null>(null);
+  const enrichedRecipes = data.recipes.map((r) => {
+    let meal: Meal | null = null;
+    try {
+      meal = calculateMeal(r, data.ingredients, 1, {
+        day:
+          r.data.menuSlot?.day ??
+          data.planningDays?.[0] ??
+          r.data.openDays?.[0] ??
+          "",
+        meal: r.data.menuSlot?.meal ?? "DINNER",
+      });
+    } catch {
+      meal = null;
+    }
+    const meta = recipeCategories(r);
+    const matchingKit = data.kits.find((k) => k.data.recipes.includes(r.id));
+    return { recipe: r, meal, meta, matchingKit };
+  });
+  const filteredRecipes = enrichedRecipes
+    .filter((item) => filter === "all" || item.meta.cats.includes(filter))
+    .slice(0, 4);
+  const plannerSlots = enrichedRecipes.slice(0, 4);
+  const slotDays = ["Thứ Hai", "Thứ Tư", "Thứ Sáu", "Chủ Nhật"];
   return (
     <>
-      <section className="container hero">
-        <div className="hero-copy">
-          <h1>
-            Bữa nhà,
-            <br />
-            nguyên liệu
-            <br /> đã chuẩn bị.
-          </h1>
-          <p>
-            Chọn gói có sẵn hoặc tạo thực đơn theo khẩu vị. Nhận nguyên liệu đã
-            sơ chế, đủ gia vị để tự nấu.
-          </p>
-          <div className="hero-actions">
-            <Link className="btn" href="/meal-kits">
-              Xem gói có sẵn
-            </Link>
-            <Link className="btn secondary" href="/planner">
-              Tạo thực đơn cho tôi
-            </Link>
-          </div>
-          <div className="hero-note">
-            <Leaf size={20} />
-            <span>Sơ chế sẵn. Chia vừa phần. Bạn chỉ việc nấu.</span>
-          </div>
-        </div>
-        <figure className="hero-photo">
-          <img
-            src="/images/hero.png"
-            alt="Thịt bò, nấm, rau củ, gạo và các gói gia vị đã chia trên bàn gỗ"
-            fetchPriority="high"
-          />
-          <figcaption>
-            Mỗi bữa ngon bắt đầu từ những nguyên liệu tươi.
-          </figcaption>
-        </figure>
-      </section>
-      <div className="container">
-        <div className="how-it-works" aria-label="Ba bước mua meal kit">
-          {[
-            ["Chọn bữa", "Gói sẵn hoặc theo khẩu vị."],
-            ["Nhận kit", "Nguyên liệu đã sơ chế, chia phần."],
-            ["Tự nấu", "Theo hướng dẫn, trong 15–25 phút."],
-          ].map(([title, copy], i) => (
-            <div key={title}>
-              <span className="step-number">{i + 1}</span>
-              <div>
-                <h2>{title}</h2>
-                <p>{copy}</p>
+      {/* Section 1: Editorial Hero */}
+      <section id="top" className="ap-wrap ap-hero-section">
+        <div className="ap-hero-grid">
+          <div className="ap-hero-copy">
+            <div className="ap-eyebrow-pill">
+              <span className="ap-dot ap-dot-red" aria-hidden="true" />
+              <span>À POINT · A PERSONALIZED MEAL-KIT EXPERIENCE</span>
+            </div>
+            <h1 className="ap-hero-title font-slogan">
+              Chuẩn từng phần, chất từng bữa.
+            </h1>
+            <p className="ap-hero-desc">
+              Từ thực đơn hợp khẩu vị đến nguyên liệu được sơ chế và định lượng
+              sẵn, À Point giúp bạn bớt đi những công đoạn chuẩn bị mà vẫn giữ
+              trọn niềm vui tự tay nấu nướng.
+            </p>
+            <div className="ap-hero-ctas">
+              <Link href="/meal-kits" className="ap-btn-primary">
+                Khám phá thực đơn
+              </Link>
+              <Link href="/planner" className="ap-btn-secondary">
+                Để À Point gợi ý nhé!
+              </Link>
+            </div>
+            <div className="ap-tagline-strip">
+              <div className="ap-tagline-item strong">
+                <span className="ap-dot ap-dot-green" aria-hidden="true" />
+                <span>Everything, at the right point.</span>
+              </div>
+              <div className="ap-tagline-item">
+                <span className="ap-dot ap-dot-red" aria-hidden="true" />
+                <span>The best meals begin long before the first bite.</span>
               </div>
             </div>
-          ))}
+          </div>
+
+          <div className="ap-hero-visual">
+            <div className="ap-hero-frame">
+              <div className="ap-hero-img-box">
+                <img
+                  src="/images/hero.png"
+                  alt="Minh họa bữa ăn hoàn chỉnh cùng nguyên liệu tươi của À Point"
+                  fetchPriority="high"
+                />
+              </div>
+              <div className="ap-hero-sticker">
+                Chuẩn bị sẵn • Nấu tại nhà
+              </div>
+              <div className="ap-hero-ticket">
+                <div className="ap-ticket-left">
+                  <span className="ap-ticket-dot" aria-hidden="true" />
+                  <span className="ap-ticket-title">
+                    Hộp Meal Kit Cá Nhân Hóa
+                  </span>
+                </div>
+                <span className="ap-ticket-meta">1–2 phần • Đủ gia vị</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Bold Color-Block Slogan Band */}
+      <div className="ap-slogan-band">
+        <div className="ap-wrap ap-slogan-inner">
+          <span className="ap-slogan-txt font-slogan">
+            Chuẩn từng phần, chất từng bữa
+          </span>
+          <span className="ap-dot ap-dot-yellow" aria-hidden="true" />
+          <span className="ap-slogan-txt font-slogan">
+            Everything, at the right point
+          </span>
+          <span className="ap-dot ap-dot-yellow" aria-hidden="true" />
+          <span className="ap-slogan-badge">
+            Nguyên liệu tươi sơ chế trong ngày
+          </span>
+          <span className="ap-dot ap-dot-yellow" aria-hidden="true" />
+          <span className="ap-slogan-badge">
+            Tự tay nấu ngon không cần đi chợ
+          </span>
         </div>
       </div>
-      <section className="container home-section">
-        <div className="section-head">
-          <div>
-            <h2>
-              Bữa tối tuần này,
-              <br />
-              để bếp chuẩn bị.
-            </h2>
-            <p>Hai gói món Việt, đủ nguyên liệu và gia vị cho từng bữa.</p>
+
+      {/* Section 2: Featured Meal Kits & Weekly Menu */}
+      <section id="thuc-don" className="ap-wrap ap-section">
+        <div className="ap-menu-head">
+          <div className="ap-menu-titles">
+            <span className="ap-eyebrow-text">Thực đơn tuần này</span>
+            <h2 className="ap-headline-lg">Tuần này, mình nấu món gì nhỉ?</h2>
+            <p className="ap-body-md">
+              Những món ngon đã được chuẩn bị sẵn nguyên liệu, chờ bạn trổ tài.
+            </p>
           </div>
-          <Link className="text-link" href="/meal-kits">
-            Xem tất cả gói
-          </Link>
+          <div
+            className="ap-filter-tabs"
+            role="tablist"
+            aria-label="Lọc thực đơn"
+          >
+            {(
+              [
+                ["all", "Tất cả"],
+                ["high-protein", "Giàu đạm"],
+                ["quick", "Nấu nhanh 15p"],
+                ["balanced", "Cân bằng"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={filter === key}
+                className={`ap-filter-btn ${filter === key ? "active" : ""}`}
+                onClick={() => setFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="kit-grid">
-          {data.kits.map((k) => (
-            <KitCard key={k.id} kit={k} />
+
+        <div className="ap-meal-grid">
+          {filteredRecipes.map(({ recipe, meal, meta, matchingKit }) => (
+            <article key={recipe.id} className="ap-meal-card">
+              <div className="ap-meal-img-box">
+                <img
+                  src={recipe.data.image}
+                  alt={`Thành phẩm ${recipe.name.toLowerCase()}`}
+                  loading="lazy"
+                />
+              </div>
+              <div className="ap-meal-card-body">
+                <span className={`ap-badge-pill ${meta.badgeClass}`}>
+                  {meta.badge}
+                </span>
+                <h3 className="ap-meal-title">
+                  {matchingKit ? (
+                    <Link href={`/meal-kits/${matchingKit.id}`}>
+                      {recipe.name}
+                    </Link>
+                  ) : (
+                    recipe.name
+                  )}
+                </h3>
+                <p className="ap-meal-desc">{recipe.data.description}</p>
+              </div>
+              <div className="ap-meal-meta">
+                <span>{recipe.data.minutes} phút</span>
+                <span>{meal ? `${meal.kcal} kcal` : "Đủ dinh dưỡng"}</span>
+                <span>1–2 phần</span>
+              </div>
+              <div className="ap-meal-footer">
+                <span className="ap-meal-price">
+                  {currency(recipe.data.price)}
+                </span>
+                {meal ? (
+                  <button
+                    type="button"
+                    className="ap-card-btn"
+                    onClick={() => setDetail(meal)}
+                  >
+                    Xem chi tiết
+                  </button>
+                ) : (
+                  <Link
+                    href={matchingKit ? `/meal-kits/${matchingKit.id}` : "/meal-kits"}
+                    className="ap-card-btn"
+                  >
+                    Xem chi tiết
+                  </Link>
+                )}
+              </div>
+            </article>
           ))}
         </div>
-        <p className="caption">
-          Giá và lịch mở bán là dữ liệu demo. Phí giao hiển thị riêng trước khi
-          đặt.
-        </p>
+
+        {!!data.kits.length && (
+          <div className="ap-kits-sub">
+            <h3 className="ap-kits-sub-title">
+              Gói meal-kit chuẩn đặt trước theo tuần
+            </h3>
+            <div className="ap-kits-grid">
+              {data.kits.map((k) => (
+                <KitCard key={k.id} kit={k} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="ap-menu-cta-wrap">
+          <Link href="/meal-kits" className="ap-btn-outline">
+            Xem tất cả món ăn
+          </Link>
+        </div>
       </section>
-      <section className="kit-story">
-        <div className="container story-grid">
-          <img
-            src="/images/kit-open.png"
-            alt="Hộp kit mở với thịt, rau, gạo và hai gói gia vị chia riêng"
-            loading="lazy"
-          />
-          <div>
-            <h2>
-              Mở hộp.
-              <br />
-              Thảnh thơi vào bếp.
-            </h2>
-            <p>
-              Rau đã rửa. Thịt đã cắt. Gia vị được cân riêng cho đúng công thức.
-              Mỗi thành phần nằm trong một hộp nhỏ, để bạn biết mình đang nấu
-              gì.
-            </p>
-            <ul className="plain-list">
-              <li>Nguyên liệu và gia vị chia theo 1 hoặc 2 phần</li>
-              <li>Hướng dẫn nấu từng bước trong đơn hàng</li>
-              <li>Lịch nhận kit rõ cho từng bữa</li>
-            </ul>
-            <Link className="btn secondary" href="/planner">
-              Tạo thực đơn theo khẩu vị
-            </Link>
+
+      {/* Section 3: How It Works */}
+      <section className="ap-how-section">
+        <div className="ap-wrap ap-how-stack">
+          <div className="ap-how-head">
+            <div className="ap-how-copy">
+              <span className="ap-badge-pill ap-badge-yellow">
+                Cách À Point hoạt động
+              </span>
+              <h2 className="ap-display-lg">
+                Một chút chuẩn bị, thêm nhiều niềm vui.
+              </h2>
+              <p className="ap-body-lg">
+                Everything prepared just right, so you can cook your way.
+              </p>
+            </div>
+            <div className="ap-how-visual">
+              <div className="ap-how-frame">
+                <div className="ap-how-frame-inner">
+                  <img
+                    src="/images/kit-open.png"
+                    alt="Nguyên liệu đóng gói định lượng sẵn và thẻ công thức À Point"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+              <svg
+                className="ap-how-svg-accent"
+                viewBox="0 0 64 64"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M18 46C14 30 26 14 48 14C48 34 34 48 18 46Z"
+                  fill="#F1AA1A"
+                />
+                <path
+                  d="M21 44C17 28 29 16 50 16"
+                  stroke="#584D38"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+                <circle cx="46" cy="44" r="8" fill="#D3160C" />
+                <circle cx="46" cy="44" r="3" fill="#FCFBEC" />
+              </svg>
+            </div>
+          </div>
+
+          <div className="ap-steps-grid" aria-label="Ba bước mua meal kit">
+            <article className="ap-step-card">
+              <div className="ap-step-top">
+                <span className="ap-step-num">01</span>
+                <span className="ap-step-icon">
+                  <IconMenuBook />
+                </span>
+              </div>
+              <h3 className="ap-step-title">Chọn món vừa ý.</h3>
+              <p className="ap-step-desc">
+                Tự chọn món yêu thích hoặc để À Point gợi ý theo nhu cầu của bạn.
+              </p>
+            </article>
+
+            <article className="ap-step-card">
+              <div className="ap-step-top">
+                <span className="ap-step-num">02</span>
+                <span className="ap-step-icon">
+                  <IconInventory />
+                </span>
+              </div>
+              <h3 className="ap-step-title">Nhận nguyên liệu đã sẵn sàng.</h3>
+              <p className="ap-step-desc">
+                Nguyên liệu được sơ chế, chia khẩu phần và gia vị được định lượng
+                theo từng công thức.
+              </p>
+            </article>
+
+            <article className="ap-step-card">
+              <div className="ap-step-top">
+                <span className="ap-step-num">03</span>
+                <span className="ap-step-icon">
+                  <IconSkillet />
+                </span>
+              </div>
+              <h3 className="ap-step-title">Vào bếp thôi!</h3>
+              <p className="ap-step-desc">
+                Làm theo hướng dẫn, tự tay hoàn thiện món ăn và thưởng thức theo
+                cách của bạn.
+              </p>
+            </article>
           </div>
         </div>
       </section>
-      <section className="container delivery-note">
-        <Leaf size={36} />
-        <div>
-          <h2>Một bếp nhỏ, phục vụ bữa nhà tại TP.HCM.</h2>
-          <p>
-            Khu vực demo: Quận 1, Quận 3, Bình Thạnh và Phú Nhuận. Ca trưa
-            trưa, ca chiều tối. Giao nhận mô phỏng.
-          </p>
+
+      {/* Section 4: Meal Planner Highlight */}
+      <section id="meal-planner" className="ap-wrap ap-section">
+        <div className="ap-planner-grid">
+          <div className="ap-planner-copy">
+            <span className="ap-badge-pill ap-badge-orange">
+              Bạn đã biết mình muốn ăn gì chưa?
+            </span>
+            <h2 className="ap-display-lg ap-planner-title">
+              <span className="ap-planner-line">Hôm nay ăn gì?</span>
+              <span className="ap-planner-line">Để À Point gợi ý nhé!</span>
+            </h2>
+            <p className="ap-body-lg">
+              Chia sẻ khẩu vị, ngân sách và mục tiêu của bạn. À Point sẽ gợi ý
+              những món phù hợp từ thực đơn hiện có — hoặc tự chọn món theo ý
+              bạn từ thực đơn tuần.
+            </p>
+            <div className="ap-hero-ctas">
+              <Link href="/planner" className="ap-btn-primary ap-btn-sm">
+                Lên thực đơn cho tôi
+              </Link>
+              <Link href="/meal-kits" className="ap-btn-secondary ap-btn-sm">
+                Xem thực đơn tuần
+              </Link>
+            </div>
+            <div className="ap-planner-subblock">
+              <h3>Một bữa cho hôm nay, hay chuẩn bị cho cả tuần?</h3>
+              <p>
+                Chọn từng meal-kit riêng lẻ hoặc chọn gói 3–5 kit trả trước. Bạn
+                chủ động lựa chọn món và lịch giao phù hợp với kế hoạch nấu ăn
+                của mình.
+              </p>
+              <Link href="/meal-kits" className="ap-inline-cta">
+                Khám phá các gói meal-kit →
+              </Link>
+            </div>
+          </div>
+
+          <div className="ap-planner-board">
+            <div className="ap-planner-status">
+              <div className="ap-status-left">
+                <span className="ap-dot ap-dot-green" aria-hidden="true" />
+                <span>Kế hoạch tuần • 2 người • 4 bữa</span>
+              </div>
+              <span className="ap-status-right">
+                Giao hàng theo ca trưa / chiều tối
+              </span>
+            </div>
+
+            <div className="ap-slot-grid">
+              {plannerSlots.map(({ recipe, meal, meta }, idx) => (
+                <button
+                  key={recipe.id}
+                  type="button"
+                  className="ap-slot-card"
+                  onClick={() => (meal ? setDetail(meal) : (location.href = "/planner"))}
+                >
+                  <div className="ap-slot-thumb">
+                    <img
+                      src={recipe.data.image}
+                      alt={recipe.name}
+                      loading="lazy"
+                    />
+                  </div>
+                  <div className="ap-slot-info">
+                    <div className="ap-slot-top">
+                      <span className="ap-slot-day">
+                        {slotDays[idx] ?? `Ngày ${idx + 1}`}
+                      </span>
+                      <span className="ap-slot-kcal">
+                        {meal ? `${meal.kcal} kcal` : `${recipe.data.minutes} phút`}
+                      </span>
+                    </div>
+                    <h3 className="ap-slot-name">{recipe.name}</h3>
+                    <p className="ap-slot-sub">
+                      2 phần • {recipe.data.minutes} phút • {meta.badge}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
+
+      {/* Section 5: Brand Story */}
+      <section id="ve-a-point" className="ap-story-section">
+        <div className="ap-wrap ap-story-grid">
+          <div className="ap-story-visual-col">
+            <div className="ap-story-visual">
+              <div className="ap-story-visual-inner">
+                <img
+                  src="/images/kit-five.png"
+                  alt="Nguyên liệu tươi theo mùa và các phần gia vị được chuẩn bị bởi À Point"
+                  loading="lazy"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="ap-story-copy-col">
+            <div className="ap-story-head">
+              <span className="ap-badge-pill ap-badge-red">
+                Câu chuyện À Point
+              </span>
+              <h2 className="ap-display-lg">
+                Bữa ăn bắt đầu trước khi bật bếp.
+              </h2>
+            </div>
+
+            <p className="ap-body-lg">
+              Đằng sau một bữa ăn tự nấu là nhiều công đoạn hơn chúng ta nghĩ:
+              chọn món, mua nguyên liệu, sơ chế và cân đong từng thành phần. À
+              Point giúp bạn đơn giản hóa những bước chuẩn bị ấy, để vẫn giữ trọn
+              trải nghiệm tự tay nấu nướng.{" "}
+              <strong>
+                <em>The best meals begin long before the first bite.</em>
+              </strong>
+            </p>
+
+            <div className="ap-story-quote-bar">
+              <span className="ap-story-quote">
+                “Không cần nhiều hơn. Chỉ cần đúng hơn.”
+              </span>
+              <Link href="/planner" className="ap-story-btn">
+                Khám phá câu chuyện À Point
+              </Link>
+            </div>
+
+            <div className="ap-story-closing">
+              <h3>The art of getting it just right.</h3>
+              <p>
+                Không chỉ là chuẩn bị một bộ nguyên liệu. Đó là cách À Point chăm
+                chút để mọi thứ trở nên vừa vặn hơn với bạn.
+              </p>
+            </div>
+
+            <div className="ap-values-grid">
+              <div className="ap-value-pill">01 · Personalization</div>
+              <div className="ap-value-pill">02 · Precision</div>
+              <div className="ap-value-pill">03 · Convenience</div>
+              <div className="ap-value-pill">04 · Enjoyment</div>
+              <div className="ap-value-pill">05 · Thoughtfulness</div>
+              <div className="ap-value-pill">06 · Health &amp; Well-being</div>
+            </div>
+
+            <div className="ap-story-bottom-slogans">
+              <span className="ap-slogan-txt font-slogan">
+                Chuẩn từng phần, chất từng bữa.
+              </span>
+              <span className="ap-story-bottom-tag">
+                Everything, at the right point.
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {detail && (
+        <Drawer title={detail.name} onClose={() => setDetail(null)}>
+          <MealDetail meal={detail} />
+        </Drawer>
+      )}
     </>
   );
 }
