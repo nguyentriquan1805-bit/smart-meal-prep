@@ -5,7 +5,14 @@ import { pool } from "@/lib/db";
 import { creditOverview } from "@/lib/credits";
 import type { ViewData } from "@/lib/view";
 import App from "@/components/App";
-import { WEEKLY_PACK_IDS } from "@/components/WeeklyPacks";
+
+const WEEKLY_PACK_IDS = new Set([
+  "goi-3-ngay",
+  "goi-4-ngay",
+  "goi-5-ngay",
+  "goi-6-ngay",
+  "goi-7-ngay",
+]);
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
