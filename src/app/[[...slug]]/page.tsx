@@ -5,6 +5,7 @@ import { pool } from "@/lib/db";
 import { creditOverview } from "@/lib/credits";
 import type { ViewData } from "@/lib/view";
 import App from "@/components/App";
+import { WEEKLY_PACK_IDS } from "@/components/WeeklyPacks";
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
@@ -28,6 +29,7 @@ export default async function Page({
       path === "/" ||
       [
         "meal-kits",
+        "weekly-packs",
         "planner",
         "plan",
         "checkout",
@@ -110,6 +112,12 @@ export default async function Page({
       parts[0] === "meal-kits" &&
       parts[1] &&
       !data.kits.some((k) => k.id === parts[1])
+    )
+      notFound();
+    if (
+      parts[0] === "weekly-packs" &&
+      parts[1] &&
+      !WEEKLY_PACK_IDS.has(parts[1])
     )
       notFound();
     if (path === "/planner" && s?.user)

@@ -24,6 +24,7 @@ import Planner from "./MealQuiz";
 import Credits from "./Credits";
 import { Plan, Checkout, Orders } from "./Commerce";
 import Kitchen from "./Kitchen";
+import { WeeklyPacksList, WeeklyPackDetail } from "./WeeklyPacks";
 function IconPerson() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -182,6 +183,13 @@ export default function App({
               Thực đơn
             </Link>
             <Link
+              href="/weekly-packs"
+              className={`ap-nav-link ${route.startsWith("/weekly-packs") ? "active" : ""}`}
+              aria-current={route.startsWith("/weekly-packs") ? "page" : undefined}
+            >
+              Gói ăn theo tuần
+            </Link>
+            <Link
               href="/planner"
               className={`ap-nav-link ${route === "/planner" ? "active" : ""}`}
               aria-current={route === "/planner" ? "page" : undefined}
@@ -311,6 +319,12 @@ export default function App({
               Thực đơn
             </Link>
             <Link
+              href="/weekly-packs"
+              className={route.startsWith("/weekly-packs") ? "active" : undefined}
+            >
+              Gói ăn theo tuần
+            </Link>
+            <Link
               href="/planner"
               className={route === "/planner" ? "active" : undefined}
             >
@@ -352,6 +366,13 @@ export default function App({
             <Product
               kit={data.kits.find((k) => k.id === route.split("/")[2])!}
               data={data}
+            />
+          ) : route === "/weekly-packs" ? (
+            <WeeklyPacksList />
+          ) : route.startsWith("/weekly-packs/") ? (
+            <WeeklyPackDetail
+              packId={route.split("/")[2]}
+              kits={data.kits}
             />
           ) : route === "/planner" ? (
             <Planner
@@ -403,6 +424,9 @@ export default function App({
                 </Link>
                 <Link href="/meal-kits" className="ap-footer-link">
                   Thực đơn tuần này
+                </Link>
+                <Link href="/weekly-packs" className="ap-footer-link">
+                  Gói ăn theo tuần
                 </Link>
                 <Link href="/planner" className="ap-footer-link">
                   Meal Planner
