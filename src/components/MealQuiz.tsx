@@ -718,33 +718,54 @@ export default function MealQuiz({
           {q.kind === "setup" && (
             <div className="quiz-setup">
               <div
-                className="quiz-options two-columns"
+                className="quiz-options"
                 role="group"
                 aria-label="Số người ăn"
               >
-                {([1, 2] as const).map((n) => (
-                  <button
-                    type="button"
-                    key={n}
-                    className={
-                      "quiz-option " + (p.servings === n ? "selected" : "")
-                    }
-                    aria-pressed={p.servings === n}
-                    onClick={() => {
-                      update("servings", n);
-                      if (p.budget === (p.servings === 1 ? 1200000 : 2400000))
-                        update("budget", n === 1 ? 1200000 : 2400000);
-                    }}
-                  >
-                    <span className="quiz-option-icon" aria-hidden="true">
-                      {n === 1 ? "🍽️" : "🍽️🍽️"}
-                    </span>
-                    <span>{n} người</span>
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  className="quiz-option selected"
+                  aria-pressed={true}
+                  onClick={() => update("servings", 1)}
+                >
+                  <span className="quiz-option-icon" aria-hidden="true">
+                    🍽️
+                  </span>
+                  <span>1 người</span>
+                </button>
               </div>
               <div className="quiz-number-field">
-                <label htmlFor="quiz-budget">Ngân sách tiền kit (VND)</label>
+                <label>Chọn nhanh khoảng giá từ 300.000 ₫</label>
+                <div
+                  className="quiz-options two-columns"
+                  role="group"
+                  aria-label="Khoảng giá gợi ý"
+                >
+                  {[
+                    { value: 300000, label: "300.000 ₫" },
+                    { value: 500000, label: "500.000 ₫" },
+                    { value: 800000, label: "800.000 ₫" },
+                    { value: 1200000, label: "1.200.000 ₫" },
+                    { value: 1500000, label: "1.500.000 ₫" },
+                    { value: 2000000, label: "2.000.000 ₫" },
+                  ].map((opt) => (
+                    <button
+                      type="button"
+                      key={opt.value}
+                      className={
+                        "quiz-option " +
+                        (p.budget === opt.value ? "selected" : "")
+                      }
+                      aria-pressed={p.budget === opt.value}
+                      onClick={() => update("budget", opt.value)}
+                    >
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="quiz-number-field">
+                <label htmlFor="quiz-budget">Hoặc nhập ngân sách tiền kit (VND)</label>
                 <input
                   id="quiz-budget"
                   type="number"
@@ -759,20 +780,6 @@ export default function MealQuiz({
                   Cho toàn bộ các bữa đã chọn, chưa gồm phí giao. Bạn sẽ xem giá
                   thực tế trước khi đặt kit.
                 </small>
-              </div>
-              <div className="quiz-goal-select">
-                <label htmlFor="quiz-goal">Mục tiêu năng lượng chính</label>
-                <select
-                  id="quiz-goal"
-                  value={p.goal}
-                  onChange={(e) =>
-                    update("goal", e.target.value as Profile["goal"])
-                  }
-                >
-                  <option value="healthy">Duy trì / ăn lành mạnh</option>
-                  <option value="lose">Giảm cân</option>
-                  <option value="gain">Tăng cân</option>
-                </select>
               </div>
             </div>
           )}
@@ -943,12 +950,7 @@ export default function MealQuiz({
               <dl className="quiz-summary">
                 <div>
                   <dt>Kiểu ăn</dt>
-                  <dd>
-                    {dietNames[p.diet || "TRADITIONAL"]}
-                    <button type="button" onClick={() => editQuestion("diet")}>
-                      Chỉnh
-                    </button>
-                  </dd>
+                  <dd>{dietNames[p.diet || "TRADITIONAL"]}</dd>
                 </div>
                 <div>
                   <dt>Cần tránh</dt>
@@ -1052,6 +1054,22 @@ export default function MealQuiz({
                       " lượt đổi món còn lại."}
                 </p>
                 <p>Chỉ trừ lượt khi tạo thành công.</p>
+                {!user && (
+                  <div style={{ marginTop: 12 }}>
+                    <p>
+                      Vui lòng đăng nhập hoặc đăng ký tài khoản để nhận thực đơn
+                      miễn phí (câu trả lời khảo sát sẽ được giữ nguyên).
+                    </p>
+                    <button
+                      type="button"
+                      className="quiz-next"
+                      disabled={busy}
+                      onClick={() => void navigateWithDraft("auth")}
+                    >
+                      {busy ? "Đang chuyển hướng…" : "Đăng nhập ngay"}
+                    </button>
+                  </div>
+                )}
               </div>
               <label className="quiz-save-profile">
                 <input
