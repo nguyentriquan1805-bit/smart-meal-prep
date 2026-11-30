@@ -16,6 +16,7 @@ import {
   type KitchenConstraints,
 } from "@/lib/weekly-menu";
 import { api, errorText, Field, Notice } from "./ui";
+import KitchenCuration from "./KitchenCuration";
 import MenuMealPanel from "./MenuMealPanel";
 const status = (r: Recipe) =>
   r.status === "SELLING"
@@ -56,7 +57,7 @@ export default function KitchenMenu({
     ].sort();
     return stockWeeks[0] ?? minW;
   })();
-  const [tab, setTab] = useState("menu"),
+  const [tab, setTab] = useState("curation"),
     [view, setView] = useState("calendar"),
     [cycleId, setCycleId] = useState(""),
     [start, setStart] = useState(defaultWeek),
@@ -80,7 +81,7 @@ export default function KitchenMenu({
   const [importText, setImportText] = useState("");
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importApprove, setImportApprove] = useState(true);
-  const [importCreateMenu, setImportCreateMenu] = useState(false);
+  const importCreateMenu = false;
   const [importBusy, setImportBusy] = useState(false);
   const [importPanelOpen, setImportPanelOpen] = useState(false);
   const [approveBusy, setApproveBusy] = useState(false);
@@ -120,7 +121,8 @@ export default function KitchenMenu({
         });
       }
       const res = await response.json();
-      if (!response.ok) throw new Error(res.error || "Chưa nhập được danh sách món.");
+      if (!response.ok)
+        throw new Error(res.error || "Chưa nhập được danh sách món.");
       await refresh();
       if (res.cycleId) setCycleId(res.cycleId);
       setImportText("");
@@ -342,7 +344,7 @@ export default function KitchenMenu({
           </div>
         </div>
         <details className="menu-constraints">
-          <summary>Tùy chọn thêm (dán danh sách nhanh / xếp lịch luôn)</summary>
+          <summary>Tùy chọn nhập danh sách</summary>
           <div className="form-grid">
             <label className="check-line">
               <input
@@ -351,14 +353,6 @@ export default function KitchenMenu({
                 onChange={(e) => setImportApprove(e.target.checked)}
               />
               <span>Duyệt sẵn sau khi nhập</span>
-            </label>
-            <label className="check-line">
-              <input
-                type="checkbox"
-                checked={importCreateMenu}
-                onChange={(e) => setImportCreateMenu(e.target.checked)}
-              />
-              <span>Gán luôn vào Menu tuần ({start}) nếu file có lịch ngày</span>
             </label>
           </div>
           <Field label="Hoặc dán trực tiếp nội dung CSV / danh sách tên món">
@@ -385,9 +379,8 @@ export default function KitchenMenu({
     <>
       <div className="kitchen-view-tabs" aria-label="Nội dung quản lý thực đơn">
         {[
-          ["menu", "Menu tuần"],
-          ["recipes", "Thư viện công thức"],
-          ["kits", "Gói cho khách"],
+          ["curation", "Chọn món & tạo gói"],
+          ["recipes", "Nhập file món ăn"],
         ].map(([id, label]) => (
           <button
             key={id}
@@ -405,6 +398,18 @@ export default function KitchenMenu({
       </div>
       {error && <Notice error>{error}</Notice>}
       {message && <Notice>{message}</Notice>}
+      {tab === "curation" && (
+        <KitchenCuration
+          data={data}
+          refresh={refresh}
+          editRecipe={editRecipe}
+          newRecipe={newRecipe}
+          importRecipes={() => {
+            setTab("recipes");
+            setImportPanelOpen(true);
+          }}
+        />
+      )}
       {tab === "menu" && (
         <>
           <section className="menu-generator">

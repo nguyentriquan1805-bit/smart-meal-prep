@@ -25,6 +25,8 @@ export type Stock = {
   reserved: string;
 };
 export type ViewData = {
+  curation?: {weeks:import("./curation-types").CurationWeek[];packages:import("./curation-types").CuratedPackage[]};
+  weeklyPackages?:import("./curation-types").CuratedPackage[];
   menuOffers?: Recipe[];
   kitchenKits?: import("./kitchen-kits").KitchenKit[];
   kitchenIssues?: {

@@ -21,6 +21,7 @@ export async function saveRecipeVersion(
         recipe.id,
       ])
     ).rows[0] as Recipe | undefined;
+    if ((old as (Recipe & {archived_at?:string}) | undefined)?.archived_at) throw new AppError("Công thức đã bị xóa khỏi thư viện. Tạo công thức mới để nhập lại.",409);
     if (old && old.version !== expectedVersion)
       throw new AppError("Công thức đã thay đổi; tải lại trước khi lưu.", 409);
     if (old)

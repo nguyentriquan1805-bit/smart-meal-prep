@@ -1,3 +1,4 @@
+import { recipeImageData } from "./dish-images";
 import ExcelJS from "exceljs";
 import { createHash } from "node:crypto";
 import { today, addDays } from "./domain";
@@ -7,6 +8,7 @@ import { findCategoryMeta, inferIngredientDefaults } from "./ingredient-meta";
 import type { Ingredient, Recipe, RecipePart } from "./types";
 
 export type RawDishRow = {
+  code?: string;
   row: number;
   name: string;
   ingredientsText: string;
@@ -54,7 +56,10 @@ function roundToStep(raw: number, step: number): number {
 
 function slugifyRecipeId(name: string): string {
   const base = normalizeFood(name).replace(/\s+/g, "-").slice(0, 36);
-  const hash = createHash("sha256").update(name.trim()).digest("hex").slice(0, 8);
+  const hash = createHash("sha256")
+    .update(name.trim())
+    .digest("hex")
+    .slice(0, 8);
   return base.length >= 2 ? `mon-${base}-${hash}` : `mon-${hash}`;
 }
 
@@ -69,17 +74,6 @@ function defaultToolsForName(name: string, toolsText: string): string[] {
   if (/(canh|sup|hap|luoc|kho|om|ham|bun|pho|mien)/.test(n)) return ["Nồi"];
   if (/(nuong)/.test(n)) return ["Lò nướng / Nồi chiên không dầu"];
   return ["Chảo", "Nồi"];
-}
-
-function defaultImageForName(name: string): string {
-  const n = normalizeFood(name);
-  if (/(bo|thit bo)/.test(n) && /nam/.test(n)) return "/images/bo-nam.png";
-  if (/ga/.test(n)) return "/images/ga-gung.png";
-  if (/ca/.test(n)) return "/images/ca-chua.png";
-  if (/bun/.test(n)) return "/images/bun-bo.png";
-  if (/dau hu/.test(n)) return "/images/dau-hu.png";
-  if (/tom/.test(n)) return "/images/tom.png";
-  return "/images/kit-open.png";
 }
 
 function defaultStepsForDish(
@@ -123,7 +117,9 @@ function findIngredientMatch(
   if (byId.length) return rank(byId);
   const byExactNorm = ingredients.filter((i) => normalizeFood(i.name) === norm);
   if (byExactNorm.length) return rank(byExactNorm);
-  const byMatchFn = ingredients.filter((i) => ingredientNamesMatch(i.name, trimmed));
+  const byMatchFn = ingredients.filter((i) =>
+    ingredientNamesMatch(i.name, trimmed),
+  );
   if (byMatchFn.length) return rank(byMatchFn);
   const bySub = ingredients.filter((i) => {
     const iNorm = normalizeFood(i.name);
@@ -216,9 +212,7 @@ function parseThreeTabCardRows(
     const r = rows[rIdx] ?? [];
     const joined = r.join(" ");
     if (/MỤC TIÊU KCAL\s*\/\s*BỮA/i.test(joined)) {
-      const kNum = r
-        .map((c) => c.trim())
-        .find((c) => /^\d{3,4}$/.test(c));
+      const kNum = r.map((c) => c.trim()).find((c) => /^\d{3,4}$/.test(c));
       if (kNum) defaultTargetKcal = Number(kNum);
     }
 
@@ -232,7 +226,10 @@ function parseThreeTabCardRows(
     const headerLine = lines[0] ?? "";
     const dishName = (lines[1] ?? "").trim();
     if (!dishName || dishName.length < 2) {
-      errors.push({ row: rIdx + 1, message: "Thiếu tên món trong thẻ thực đơn." });
+      errors.push({
+        row: rIdx + 1,
+        message: "Thiếu tên món trong thẻ thực đơn.",
+      });
       continue;
     }
 
@@ -249,7 +246,9 @@ function parseThreeTabCardRows(
 
     // Benchmark kcal: ≈ 414 kcal
     const kcalMatch = col0.match(/[≈~]\s*(\d+(?:[.,]\d+)?)\s*kcal/i);
-    const baseKcal = kcalMatch ? Math.round(Number(kcalMatch[1].replace(",", "."))) : undefined;
+    const baseKcal = kcalMatch
+      ? Math.round(Number(kcalMatch[1].replace(",", ".")))
+      : undefined;
 
     // Split sections: Nhóm nguyên liệu chính vs Nhóm gia vị & dầu ăn
     const parts: RecipePart[] = [];
@@ -395,7 +394,7 @@ function parseThreeTabCardRows(
     const minMatch = col3.match(/(\d+)\s*phút/i);
     const minutes = minMatch
       ? Math.max(5, Math.min(120, Number(minMatch[1])))
-      : defaults.minutes ?? 25;
+      : (defaults.minutes ?? 25);
 
     const normDish = normalizeFood(dishName);
     const proteinGroup = normDish.includes("bo")
@@ -439,7 +438,7 @@ function parseThreeTabCardRows(
         description: chefTips[0]
           ? `${dishName}. Mách nhỏ: ${chefTips[0]}`
           : `${dishName}. Công thức bếp chuẩn tỷ lệ theo Kcal.`,
-        image: defaultImageForName(dishName),
+        ...recipeImageData(dishName, headerLine.match(/【#(\d+)/)?.[1]),
         price: defaults.price ?? 75000,
         minutes,
         difficulty: minutes <= 20 ? "EASY" : "MEDIUM",
@@ -557,7 +556,9 @@ function autoMatchIngredientsFromDishName(
         i.data_status === "KNOWN" &&
         i.inventory_mode === "PANTRY" &&
         !picked.some((p) => p.id === i.id) &&
-        /(dau an|nuoc mam|nuoc tuong|muoi|tieu|toi)/.test(normalizeFood(i.name)),
+        /(dau an|nuoc mam|nuoc tuong|muoi|tieu|toi)/.test(
+          normalizeFood(i.name),
+        ),
     );
     if (pantry) picked.push(pantry);
   }
@@ -649,13 +650,18 @@ function buildRecipesFromRows(
         description: autoMatched
           ? "Món bếp nhập từ danh sách (tự ghép nguyên liệu kho; vui lòng kiểm tra định lượng)."
           : "Món bếp nhập từ danh sách công thức.",
-        image: defaultImageForName(cleanName),
+        ...recipeImageData(cleanName, row.code),
         price,
         minutes,
         difficulty: row.difficulty,
         tools: defaultToolsForName(cleanName, row.toolsText),
         parts,
-        steps: defaultStepsForDish(cleanName, row.stepsText, parts, ingredients),
+        steps: defaultStepsForDish(
+          cleanName,
+          row.stepsText,
+          parts,
+          ingredients,
+        ),
         tags: [],
         openDays,
       },
@@ -672,7 +678,11 @@ function buildRecipesFromRows(
 function cellPlainText(cell: ExcelJS.Cell): string {
   const val = cell.value;
   if (val === null || val === undefined) return "";
-  if (typeof val === "object" && "richText" in val && Array.isArray(val.richText)) {
+  if (
+    typeof val === "object" &&
+    "richText" in val &&
+    Array.isArray(val.richText)
+  ) {
     return val.richText.map((x) => x.text ?? "").join("");
   }
   if (typeof val === "object" && "result" in val) {
@@ -700,7 +710,9 @@ function parseAllergensCell(raw: string): string[] {
 
 function slugCandidate(name: string): string {
   const base = normalizeFood(name).replace(/\s+/g, "-").slice(0, 36);
-  return base || "nl-" + createHash("md5").update(name).digest("hex").slice(0, 6);
+  return (
+    base || "nl-" + createHash("md5").update(name).digest("hex").slice(0, 6)
+  );
 }
 
 function parseStructuredThreeTabRows(
@@ -792,13 +804,14 @@ function parseStructuredThreeTabRows(
         (r[colIdx("Kcal_Tren_1_Don_Vi")] ?? "0").replace(",", "."),
       );
       const recipeUnit = (r[colIdx("Don_Vi_Cong_Thuc")] ?? "g").trim() || "g";
-      const stockUnit = (r[colIdx("Don_Vi_Nhap_Kho")] ?? recipeUnit).trim() || recipeUnit;
+      const stockUnit =
+        (r[colIdx("Don_Vi_Nhap_Kho")] ?? recipeUnit).trim() || recipeUnit;
       const storageRaw = normalizeFood(r[colIdx("Cach_Luu_Kho")] ?? "");
       const inventoryMode: "DAILY" | "PANTRY" = storageRaw.includes("dung dan")
         ? "PANTRY"
         : storageRaw.includes("dung dung ngay")
           ? "DAILY"
-          : catMeta?.defaultInventoryMode ?? inferred.inventoryMode;
+          : (catMeta?.defaultInventoryMode ?? inferred.inventoryMode);
       const allergens = parseAllergensCell(r[colIdx("Canh_Bao_Di_Ung")] ?? "");
       const isEggOrCount = !["g", "ml"].includes(recipeUnit.toLowerCase());
       const kcal100 = isEggOrCount
@@ -824,7 +837,9 @@ function parseStructuredThreeTabRows(
       const code = (r[colIdx("Ma_Mon")] ?? "").trim();
       const iName = (r[colIdx("Ten_Nguyen_Lieu")] ?? "").trim();
       if (!code || !iName) continue;
-      const qty = Number((r[colIdx("Dinh_Luong_Chuan")] ?? "0").replace(",", "."));
+      const qty = Number(
+        (r[colIdx("Dinh_Luong_Chuan")] ?? "0").replace(",", "."),
+      );
       if (!Number.isFinite(qty) || qty <= 0) continue;
       const list = detailByDishCode.get(code) ?? [];
       list.push({
@@ -857,7 +872,10 @@ function parseStructuredThreeTabRows(
         ingRatioText: (r[colIdx("Nguyen_Lieu_Ty_Le")] ?? "").trim(),
         stepsText: (r[colIdx("Thuc_Hien")] ?? "").trim(),
         tipsText: (r[colIdx("Mach_Nho")] ?? "").trim(),
-        minutes: Number.isFinite(minRaw) && minRaw >= 5 ? Math.round(minRaw) : defaults.minutes ?? 25,
+        minutes:
+          Number.isFinite(minRaw) && minRaw >= 5
+            ? Math.round(minRaw)
+            : (defaults.minutes ?? 25),
         ...(Number.isFinite(kcalRaw) && kcalRaw > 0
           ? { baseKcal: Math.round(kcalRaw) }
           : {}),
@@ -928,7 +946,9 @@ function parseStructuredThreeTabRows(
       for (const line of dish.ingRatioText.split(/\r?\n/)) {
         const clean = line.replace(/^[•\-]\s*/, "").trim();
         const isMainLine = /^Chính\s*:/i.test(clean);
-        const content = clean.replace(/^(Chính|Gia vị\s*&\s*Dầu)\s*:/i, "").trim();
+        const content = clean
+          .replace(/^(Chính|Gia vị\s*&\s*Dầu)\s*:/i, "")
+          .trim();
         const tokens = content
           .split(isMainLine ? /\|/ : /,/)
           .map((x) => x.trim())
@@ -970,7 +990,10 @@ function parseStructuredThreeTabRows(
     }
 
     if (parts.length < 2) {
-      const auto = autoMatchIngredientsFromDishName(dish.name, effectiveIngredients);
+      const auto = autoMatchIngredientsFromDishName(
+        dish.name,
+        effectiveIngredients,
+      );
       for (const a of auto) {
         if (!seenPartIds.has(a.ingredientId)) {
           seenPartIds.add(a.ingredientId);
@@ -987,7 +1010,9 @@ function parseStructuredThreeTabRows(
     }
 
     const dayMeta = dayIndexFromViLabel(dish.dayLabel);
-    const meal: "LUNCH" | "DINNER" = /tối/i.test(dish.mealRaw) ? "DINNER" : "LUNCH";
+    const meal: "LUNCH" | "DINNER" = /tối/i.test(dish.mealRaw)
+      ? "DINNER"
+      : "LUNCH";
     const optNum = Number(dish.optionRaw.match(/\d+/)?.[0] ?? 1);
     const bonus = optNum > 3 || /bonus/i.test(dish.optionRaw);
 
@@ -1042,7 +1067,7 @@ function parseStructuredThreeTabRows(
         description: chefTips[0]
           ? `${dish.name}. Mách nhỏ: ${chefTips[0]}`
           : `${dish.name}. Công thức bếp chuẩn tỷ lệ theo Kcal.`,
-        image: defaultImageForName(dish.name),
+        ...recipeImageData(dish.name, dish.code),
         price: defaults.price ?? 75000,
         minutes: dish.minutes,
         difficulty: dish.minutes <= 20 ? "EASY" : "MEDIUM",
@@ -1051,7 +1076,12 @@ function parseStructuredThreeTabRows(
         steps:
           steps.length >= 3
             ? steps.slice(0, 12)
-            : defaultStepsForDish(dish.name, dish.stepsText, parts, effectiveIngredients),
+            : defaultStepsForDish(
+                dish.name,
+                dish.stepsText,
+                parts,
+                effectiveIngredients,
+              ),
         tags: ["Bếp tự nhập", dayMeta.dayLabel],
         openDays,
       },
@@ -1119,7 +1149,11 @@ export async function parseRecipesImportFile(
     }
   }
   if (allRows.some((r) => /^【#\d+/.test((r[0] ?? "").trim()))) {
-    const parsedThreeTab = parseThreeTabCardRows(allRows, ingredients, defaults);
+    const parsedThreeTab = parseThreeTabCardRows(
+      allRows,
+      ingredients,
+      defaults,
+    );
     if (parsedThreeTab.recipes.length || parsedThreeTab.errors.length) {
       return parsedThreeTab;
     }
@@ -1137,7 +1171,9 @@ export async function parseRecipesImportFile(
   }
   const rows: RawDishRow[] = [];
   for (let i = 2; i <= sheet.rowCount; i++) {
-    const vals = [1, 2, 3, 4, 5, 6, 7].map((c) => sheet.getRow(i).getCell(c).value);
+    const vals = [1, 2, 3, 4, 5, 6, 7].map(
+      (c) => sheet.getRow(i).getCell(c).value,
+    );
     if (vals.every((v) => v === null || v === "")) continue;
     const name = String(vals[0] ?? "").trim();
     if (!name) continue;
@@ -1148,6 +1184,7 @@ export async function parseRecipesImportFile(
       diffRaw === "EASY" || diffRaw === "ADVANCED" ? diffRaw : "MEDIUM";
     rows.push({
       row: i,
+      code: String(sheet.getRow(i).getCell(8).value ?? "").trim(),
       name,
       ingredientsText: String(vals[1] ?? "").trim(),
       minutes: Number(vals[2] ?? 25),
@@ -1165,12 +1202,13 @@ export function parseRecipesImportText(
   ingredients: Ingredient[],
   defaults: { price?: number; minutes?: number } = {},
 ): RecipeImportResult {
-  if (
-    text.includes("Ma_Mon") ||
-    text.includes("Nguyen_Lieu_Ty_Le")
-  ) {
+  if (text.includes("Ma_Mon") || text.includes("Nguyen_Lieu_Ty_Le")) {
     const csvRows = parseCsvRows(text);
-    const structured = parseStructuredThreeTabRows(csvRows, ingredients, defaults);
+    const structured = parseStructuredThreeTabRows(
+      csvRows,
+      ingredients,
+      defaults,
+    );
     if (structured.recipes.length || structured.errors.length) {
       return structured;
     }
@@ -1194,10 +1232,11 @@ export function parseRecipesImportText(
     const cols = line.split("|").map((c) => c.trim());
     return {
       row: idx + 1,
+      code: cols[7],
       name: cols[0] ?? "",
       ingredientsText: cols[1] ?? "",
-      minutes: cols[2] ? Number(cols[2]) : defaults.minutes ?? 25,
-      price: cols[3] ? Number(cols[3]) : defaults.price ?? 75000,
+      minutes: cols[2] ? Number(cols[2]) : (defaults.minutes ?? 25),
+      price: cols[3] ? Number(cols[3]) : (defaults.price ?? 75000),
       stepsText: cols[4] ?? "",
       toolsText: cols[5] ?? "",
       difficulty: "MEDIUM",
@@ -1220,6 +1259,7 @@ export async function generateRecipeTemplateBuffer(
     { header: "Cách nấu", key: "steps", width: 48 },
     { header: "Dụng cụ", key: "tools", width: 18 },
     { header: "Độ khó", key: "difficulty", width: 14 },
+    { header: "Mã món (khớp ảnh)", key: "code", width: 18 },
   ];
   sheet.views = [{ state: "frozen", ySplit: 1 }];
   sheet.addRow([

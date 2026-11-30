@@ -1,6 +1,10 @@
 <!-- Operational contract updated 25/11/2026; older QA evidence remains dated historical evidence. -->
 # Smart Meal-Prep
 
+**Cập nhật 30/11/2026:** bếp chủ động biên soạn tại `/kitchen/recipes`: nhập/thêm công thức → chọn 42 món cho từng tuần (7 ngày × trưa/tối × 3) → tinh chỉnh định lượng và duyệt → ghép gói gồm tên, mô tả, cặp món cố định theo ngày, giá cộng tự động và ảnh tổng hợp từ thư viện. Khách chỉ thấy gói tuần hiện tại đã công bố với đúng phiên bản công thức được duyệt; dữ liệu mẫu cố định phía khách đã được thay bằng dữ liệu của bếp. Migration `021_manual_weekly_curation.sql` bổ sung lưu tuần, gói và xóa công thức khỏi thư viện theo cơ chế lưu trữ, giữ lịch sử đơn. Sau khi kéo mã cần chạy `npm run db:migrate` trước khi mở web.
+
+**Ảnh món:** 42 ảnh có sẵn M01–M42 được khớp chính xác theo mã hoặc tên đầy đủ khi nhập món. Có chọn ảnh/xem trước trong màn chỉnh công thức; file mẫu Excel thêm cột mã món tùy chọn. Không suy đoán ảnh theo nhóm thực phẩm. Xem [kiểm chứng luồng bếp mới](qa/curation-verification.md) và [kiểm chứng gắn ảnh](qa/dish-images-verification.md). Các bản sao dữ liệu nằm trong `.local/backups`, không đưa lên Git.
+
 **Luồng bếp hiện tại:** tải dự kiến tuần để có sẵn phiếu nhập cho từng ngày. Đến ngày, bếp **Xác nhận nhập theo dự kiến**; có thể thêm/bớt trước hoặc sau khi nhập. Gia vị dùng dần chuyển tồn. Soạn menu nháp theo dự kiến/nguồn công thức; duyệt nội dung theo từng bữa; chỉ mở bán bữa đủ thực nhập, giờ nhận đơn và năng lực ca. Xem [luồng hiện hành](docs/kitchen-workflow.md) và [kiểm chứng kho theo ngày](qa/daily-inventory/verification.md).
 
 **Nguồn công thức mới:** AI kéo HTTP trực tiếp từ Món Ngon Mỗi Ngày theo nhóm đạm/rau, có bún/phở, không lưu thư viện nguồn local. Bếp tự thêm công thức và chọn món ưu tiên từng bữa; AI bổ sung sau. Thời gian là tổng khách chuẩn bị+nấu. Xem [luồng bếp](docs/kitchen-workflow.md) và [kiểm chứng nguồn](qa/recipe-source/verification.md).

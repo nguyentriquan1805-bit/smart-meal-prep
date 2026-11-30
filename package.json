@@ -15,7 +15,7 @@
     "db:local": "pglite-server --db=.local/pglite --host=127.0.0.1 --port=54329 --max-connections=10",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "test": "tsx --test tests/domain.test.ts tests/weekly-menu.test.ts tests/recipe-source.test.ts tests/inventory.test.ts",
+    "test": "tsx --test tests/domain.test.ts tests/weekly-menu.test.ts tests/weekly-packs.test.ts tests/curation.test.ts tests/dish-images.test.ts tests/recipe-source.test.ts tests/inventory.test.ts",
     "test:inventory-db": "tsx --test tests/inventory-db.test.ts tests/inventory-reconcile-db.test.ts tests/stock-operations-db.test.ts tests/menu-meals-db.test.ts tests/kitchen-operations-db.test.ts",
     "test:e2e": "playwright test",
     "ai:smoke": "tsx scripts/ai-smoke.ts",

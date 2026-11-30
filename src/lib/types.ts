@@ -33,6 +33,7 @@ export type RecipePart = {
   packet?: string;
 };
 export type RecipeData = {
+  dishCode?:string;
   menuState?: string;
   sourceRecipeId?: string;
   sourceVersion?: number;

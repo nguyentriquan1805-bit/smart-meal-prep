@@ -1331,3 +1331,27 @@ thead .sticky-col, tfoot .sticky-col {
 .forecast-ideas-grid {
   margin-top: 16px;
 }
+.curation-workspace { display: grid; gap: 24px; }
+.curation-workspace .curation-recipe-grid { grid-template-columns: repeat(auto-fill,minmax(280px,1fr)); }
+.curation-workspace .curation-recipe-card { min-width: 0; }
+.curation-workspace .curation-recipe-card > img { width: 100%; height: 180px; object-fit: cover; }
+.curation-workspace .curation-recipe-card .button-row { flex-wrap: wrap; gap: 8px; }
+.curation-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding-block: 16px; border-block: 1px solid var(--line,#d4d9cc); }
+.curation-slot-counts { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 12px; }
+.curation-slot-counts > div { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line,#d4d9cc); }
+.curation-package-days { display: grid; gap: 16px; }
+.curation-package-days > div { display: grid; grid-template-columns: 80px minmax(0,1fr) minmax(0,1fr); gap: 16px; align-items: center; }
+.curation-package-days select { width: 100%; min-width: 0; }
+.curation-package-editor { display: grid; gap: 20px; padding-top: 24px; border-top: 1px solid var(--line,#d4d9cc); }
+.curation-prices { display: grid; gap: 8px; max-width: 520px; }
+.curation-prices > div { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line,#d4d9cc); font-variant-numeric: tabular-nums; }
+.curation-collage { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); max-width: 440px; overflow: hidden; aspect-ratio: 4 / 3; }
+.curation-collage img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.curation-package-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: 16px; }
+.curation-package-list article { padding: 16px; border: 1px solid var(--line,#d4d9cc); }
+.curation-review > summary { min-height: 44px; padding: 12px 0; cursor: pointer; }
+@media(max-width:600px) { .curation-package-days > div { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; } .curation-package-days > div > strong { grid-column: 1 / -1; } .curation-workspace .curation-recipe-grid { grid-template-columns: minmax(0,1fr); } }
+
+.curation-recipe-card > div { display: grid; gap: 12px; width: 100%; }
+.curation-recipe-card h3 { font-size: 18px; line-height: 1.45; margin: 0; }
+.recipe-image-preview { width: min(100%,320px); aspect-ratio: 4 / 3; object-fit: contain; display: block; }

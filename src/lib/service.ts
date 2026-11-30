@@ -1,3 +1,4 @@
+import { curationData } from "./curation-service";
 import { adjustServiceCapacity } from "./service-capacity";
 import { createKitchenKits } from "./kitchen-kits";
 import { offeredRecipes, menuMeals, serviceFailures } from "./menu-meals";
@@ -49,7 +50,7 @@ export async function catalog(
 ) {
   const library = (
     await db.query(
-      `SELECT * FROM recipes WHERE COALESCE(data->>'retiredMenu','false')!='true' ${all ? "" : "AND status='SELLING' AND reviewed_at IS NOT NULL AND reviewed_by IS NOT NULL AND (NOT(data ? 'menuSlot') OR EXISTS (SELECT 1 FROM kitchen_menu_cycles c WHERE c.id=recipes.data->'menuSlot'->>'cycleId' AND EXISTS(SELECT 1 FROM kitchen_menu_days md WHERE md.cycle_id=c.id AND md.day=recipes.data->'menuSlot'->>'day')))"} ORDER BY id ${lock ? "FOR SHARE" : ""}`,
+      `SELECT * FROM recipes WHERE archived_at IS NULL AND COALESCE(data->>'retiredMenu','false')!='true' ${all ? "" : "AND status='SELLING' AND reviewed_at IS NOT NULL AND reviewed_by IS NOT NULL AND (NOT(data ? 'menuSlot') OR EXISTS (SELECT 1 FROM kitchen_menu_cycles c WHERE c.id=recipes.data->'menuSlot'->>'cycleId' AND EXISTS(SELECT 1 FROM kitchen_menu_days md WHERE md.cycle_id=c.id AND md.day=recipes.data->'menuSlot'->>'day')))"} ORDER BY id ${lock ? "FOR SHARE" : ""}`,
     )
   ).rows as Recipe[];
   const recipes = all ? library : await offeredRecipes(db, planning);
@@ -248,6 +249,7 @@ export async function publicCatalog() {
     recipes: c.recipes,
     ingredients: c.ingredients,
     kits,
+    weeklyPackages: (await curationData(pool,true)).packages,
     planningDays: [...new Set(planning.map((r) => r.data.menuSlot!.day))]
       .filter((d) => d >= today())
       .sort(),
@@ -837,6 +839,7 @@ export async function kitchenData(s: Session) {
   ]);
   return {
     ...c,
+    curation: await curationData(pool),
     permissions: stockOperations[0],
     inventoryShortages: stockOperations[1],
     inventoryReceipts: stockOperations[2].rows,

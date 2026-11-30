@@ -1,3 +1,5 @@
+import { DEFAULT_RECIPE_IMAGE } from "@/lib/dish-images";
+import { curationAction } from "@/lib/curation-service";
 import { requireKitchenPermission } from "@/lib/kitchen-permissions";
 import { kitchenOperation } from "@/lib/kitchen-operations";
 import { saveRecipeVersion } from "@/lib/recipe-versions";
@@ -53,7 +55,8 @@ const recipeSchema = z.object({
   name: z.string().min(3).max(100),
   status: z.enum(["DRAFT", "PENDING", "APPROVED", "SELLING", "RETIRED"]),
   data: z.object({
-    image: z.string().regex(/^\/images\/[a-z0-9-]+\.png$/),
+    image: z.string().regex(/^\/images\/[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/).or(z.literal(DEFAULT_RECIPE_IMAGE)),
+    dishCode: z.string().trim().max(20).optional(),
     description: z.string().max(500),
     price: z.number().int().min(10000).max(1000000),
     minutes: z.number().int().min(5).max(120),
@@ -378,6 +381,7 @@ async function handle(
     }
     if (path.startsWith("kitchen/") || path === "ai/kitchen/recipe-ideas") {
       const s = await requireUser("KITCHEN");
+      if (["kitchen/curation-week","kitchen/curation-package","kitchen/recipe-delete"].includes(path)) return NextResponse.json(await curationAction(path,body,s));
       if (path === "kitchen/state")
         return NextResponse.json(await kitchenData(s));
       if (path.startsWith("kitchen/inventory-"))

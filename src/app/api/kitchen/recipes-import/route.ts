@@ -166,7 +166,7 @@ export async function POST(req: NextRequest) {
       const versionMap = new Map<string, number>();
       for (const r of parsed.recipes) {
         const upserted = await db.query(
-          "INSERT INTO recipes(id,name,status,data,reviewed_by,reviewed_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,status=CASE WHEN recipes.status IN ('APPROVED','SELLING') THEN recipes.status ELSE EXCLUDED.status END,data=EXCLUDED.data,reviewed_by=COALESCE(recipes.reviewed_by,EXCLUDED.reviewed_by),reviewed_at=COALESCE(recipes.reviewed_at,EXCLUDED.reviewed_at),version=recipes.version+1 RETURNING version",
+          "INSERT INTO recipes(id,name,status,data,reviewed_by,reviewed_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,status=EXCLUDED.status,data=EXCLUDED.data,reviewed_by=EXCLUDED.reviewed_by,reviewed_at=EXCLUDED.reviewed_at,archived_at=NULL,version=recipes.version+1 RETURNING version",
           [
             r.id,
             r.name,
@@ -180,9 +180,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (createWeeklyMenu && hasSchedule && parsed.recipes.length >= 3) {
-        const core = parsed.recipes.filter(
-          (r) => !r.data.scheduledSlot?.bonus,
-        );
+        const core = parsed.recipes.filter((r) => !r.data.scheduledSlot?.bonus);
         const poolList = core.length >= 3 ? core : parsed.recipes;
         const entries: MenuEntry[] = [];
         let fallbackIdx = 0;

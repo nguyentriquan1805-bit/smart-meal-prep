@@ -5556,3 +5556,86 @@ input[type="radio"]:checked::after {
   font-weight: 700;
   color: #44403c;
 }
+/* Package styles: identity first, days selected within each package. */
+.wp-styles h1, .wp-styles h2, .wp-styles h3 { text-wrap: balance; }
+.wp-styles .wp-card-price { white-space: normal; margin: 4px 0 0; }
+.wp-styles .wp-card-price small { display: block; font-size: 12px; font-weight: 400; color: #5c4b40; }
+.wp-styles .wp-card-body h2 { font-size: 22px; line-height: 1.3; margin: 0; }
+.wp-styles .wp-info h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.2; margin: 0 0 12px; }
+.wp-styles .wp-info-sub { font-size: 17px; line-height: 1.6; }
+.wp-image-caption { font-size: 13px; margin: 10px 0; }
+.wp-option-hint { font-size: 14px; line-height: 1.7; }
+.wp-day-options, .wp-portions { border: 0; padding: 0; margin: 24px 0; min-width: 0; }
+.wp-day-options legend, .wp-portions legend { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+.wp-quick-days, .wp-day-checkboxes, .wp-portions > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.wp-quick-days { margin-bottom: 12px; }
+.wp-quick-days button { min-height: 44px; }
+.wp-day-checkboxes label { display: flex; align-items: center; gap: 8px; border: 1px solid var(--color-olive); padding: 10px 12px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.wp-day-checkboxes label.selected { background: var(--color-green); color: #fff; }
+.wp-styles input { accent-color: var(--color-green); }
+.wp-portions label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px 8px 0; cursor: pointer; }
+.wp-selection-total { display: grid; gap: 6px; padding: 18px 0; border-block: 1px solid var(--color-olive); margin-bottom: 18px; }
+.wp-selection-total strong { font-size: 28px; font-variant-numeric: tabular-nums; color: var(--color-green); }
+.wp-selection-total small { font-size: 13px; line-height: 1.6; }
+.wp-styles .wp-action-buttons { flex-wrap: wrap; }
+.wp-styles .wp-btn-cart:disabled { opacity: .5; cursor: not-allowed; }
+.wp-empty { padding: 28px 0; }
+.wp-styles :focus-visible { outline: 3px solid var(--color-green); outline-offset: 3px; }
+@media(prefers-reduced-motion:reduce) { .wp-styles .wp-card { transition: none; } .wp-styles .wp-card:hover { transform: none; } }
+@media (max-width: 480px) {
+  .ap-header-wrap { padding: 16px 16px 0; }
+  .ap-header-pill { padding: 8px 12px; gap: 12px; }
+  .ap-header-pill .ap-brand-text { font-size: 22px; }
+}
+.wp-styles .wp-card-badge { background: #b91c1c; }
+/* Fixed lunch/dinner board: one horizontal slice for each selected day. */
+.wp-fixed-menu { margin-top: 32px; }
+.wp-fixed-menu h2 { font-size: 24px; margin: 0 0 8px; }
+.wp-fixed-help { margin: 0 0 16px; font-size: 13px; line-height: 1.6; }
+.wp-calendar-frame { padding: 12px; border: 6px solid #d62626; border-radius: 28px; background: #fff8e7; }
+.wp-fixed-calendar { width: 100%; table-layout: fixed; border-collapse: collapse; background: transparent; }
+.wp-fixed-calendar caption { caption-side: top; padding: 4px 4px 16px; font-weight: 600; text-align: left; font-size: 14px; color: var(--color-brown); }
+.wp-fixed-calendar .wp-date-column { width: 18%; }
+.wp-fixed-calendar th, .wp-fixed-calendar td { border: 0; background: transparent; padding: 12px 6px; text-align: center; vertical-align: top; overflow-wrap: anywhere; }
+.wp-fixed-calendar thead th { font-size: 13px; padding: 0 4px 12px; vertical-align: middle; }
+.wp-fixed-calendar tbody tr + tr { border-top: 1px solid #d9cbb4; }
+.wp-fixed-calendar tbody th { vertical-align: middle; padding-left: 0; }
+.wp-lunch-label, .wp-dinner-label { display: inline-block; min-width: 74px; padding: 6px 12px; border-radius: 18px; color: #fff; font-weight: 700; }
+.wp-lunch-label { background: #995000; }
+.wp-dinner-label, .wp-day-marker { background: #b91c1c; }
+.wp-day-marker { display: block; color: #fff; text-transform: uppercase; font-size: 12px; font-weight: 700; line-height: 1.4; padding: 10px 14px 10px 6px; clip-path: polygon(0 0, 84% 0, 100% 50%, 84% 100%, 0 100%); }
+.wp-fixed-calendar figure { margin: 0; }
+.wp-fixed-calendar figure img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 8px; }
+.wp-fixed-calendar figcaption { display: grid; gap: 5px; margin-top: 8px; }
+.wp-fixed-code { font-size: 11px; color: #694738; font-variant-numeric: tabular-nums; }
+.wp-fixed-calendar figcaption strong { font-size: 12px; line-height: 1.5; text-transform: uppercase; color: #3a291f; }
+.wp-fixed-calendar figcaption small { font-size: 11px; line-height: 1.5; color: #694738; }
+.wp-fixed-calendar details { margin-top: 6px; font-size: 11px; text-align: left; }
+.wp-fixed-calendar summary { min-height: 44px; padding-block: 10px; cursor: pointer; line-height: 1.5; }
+.wp-fixed-calendar details p { white-space: pre-line; line-height: 1.6; margin: 6px 0; }
+.wp-fixed-menu .wp-board-footnote { line-height: 1.6; font-size: 11px; }
+.wp-fixed-calendar tbody tr:hover { background: transparent; }
+@media (max-width: 480px) {
+  .wp-calendar-frame { padding: 8px 5px; border-width: 4px; border-radius: 20px; }
+  .wp-fixed-calendar th, .wp-fixed-calendar td { padding: 10px 4px; }
+  .wp-fixed-calendar .wp-date-column { width: 17%; }
+  .wp-day-marker { font-size: 10px; padding: 8px 10px 8px 3px; }
+  .wp-lunch-label, .wp-dinner-label { min-width: 0; width: 100%; padding: 5px; }
+  .wp-fixed-calendar figcaption strong { font-size: 11px; }
+  .wp-fixed-calendar figcaption small { font-size: 10px; }
+}
+.wp-fixed-menu .wp-calendar-frame { max-width: 720px; }
+.wp-fixed-calendar figure img { max-width: 160px; margin-inline: auto; }
+.wp-fixed-calendar figcaption { max-width: 240px; margin-inline: auto; }
+.wp-pack-ingredients { margin-top: 12px; border-top: 1px solid #d9cbb4; font-size: 12px; }
+.wp-pack-ingredients > summary { min-height: 44px; padding: 12px 4px; cursor: pointer; }
+.wp-pack-ingredients section { padding: 12px 4px; border-top: 1px solid #d9cbb4; }
+.wp-pack-ingredients h3 { font-size: 14px; margin: 0 0 8px; }
+.wp-pack-ingredients p { white-space: pre-line; line-height: 1.6; margin: 8px 0; }
+.wp-current-week { font-size: 14px; font-weight: 600; color: var(--color-green); margin: 12px 0 20px; font-variant-numeric: tabular-nums; }
+.wp-day-date { display: grid; gap: 3px; text-align: left; }
+.wp-day-date time { font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.wp-day-marker time { display: block; margin-top: 4px; font-size: 10px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.wp-styles .curation-collage { max-width: none; }
+.wp-card .curation-collage { aspect-ratio: 16 / 10; }
+.curation-collage[data-count="1"] { grid-template-columns: minmax(0,1fr); }

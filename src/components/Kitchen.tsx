@@ -1,5 +1,10 @@
 "use client";
 import Link from "next/link";
+import {
+  DISH_IMAGE_LIBRARY,
+  DEFAULT_RECIPE_IMAGE,
+  matchDishImage,
+} from "@/lib/dish-images";
 import { useState } from "react";
 import type { ViewData } from "@/lib/view";
 import type { Recipe, Kit, Order, Ingredient, RecipePart } from "@/lib/types";
@@ -192,32 +197,35 @@ export default function Kitchen({
         {route !== "/kitchen/recipes" &&
           route !== "/kitchen/ingredients" &&
           !isIngredientDay && (
-          <div className="kitchen-toolbar">
-            <Field label="Ngày khả dụng / giao">
-              <select value={day} onChange={(e) => setDay(e.target.value)}>
-                {dates.map((d) => (
-                  <option key={d} value={d}>
-                    {dateLabel(d)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Ca giao">
-              <select value={shift} onChange={(e) => setShift(e.target.value)}>
-                <option value="ALL">Tất cả ca</option>
-                <option value="LUNCH">Ca trưa</option>
-                <option value="EVENING">Ca tối</option>
-              </select>
-            </Field>
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => act("kitchen/state", {}, "Đã tải dữ liệu mới.")}
-            >
-              Tải lại dữ liệu
-            </button>
-          </div>
-        )}
+            <div className="kitchen-toolbar">
+              <Field label="Ngày khả dụng / giao">
+                <select value={day} onChange={(e) => setDay(e.target.value)}>
+                  {dates.map((d) => (
+                    <option key={d} value={d}>
+                      {dateLabel(d)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Ca giao">
+                <select
+                  value={shift}
+                  onChange={(e) => setShift(e.target.value)}
+                >
+                  <option value="ALL">Tất cả ca</option>
+                  <option value="LUNCH">Ca trưa</option>
+                  <option value="EVENING">Ca tối</option>
+                </select>
+              </Field>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => act("kitchen/state", {}, "Đã tải dữ liệu mới.")}
+              >
+                Tải lại dữ liệu
+              </button>
+            </div>
+          )}
         {message && <Notice>{message}</Notice>}
         {error && <Notice error>{error}</Notice>}
         {shortage.length > 0 && (
@@ -364,7 +372,7 @@ export default function Kitchen({
                 version: 1,
                 data: {
                   description: "",
-                  image: "/images/kit-open.png",
+                  image: DEFAULT_RECIPE_IMAGE,
                   price: 70000,
                   minutes: 25,
                   tools: ["Chảo"],
@@ -596,6 +604,17 @@ function RecipeForm({
           required
           value={r.name}
           onChange={(e) => setR({ ...r, name: e.target.value })}
+          onBlur={() => {
+            const matched = matchDishImage({
+              code: r.data.dishCode,
+              name: r.name,
+            });
+            if (matched && r.data.image === DEFAULT_RECIPE_IMAGE)
+              update({
+                image: matched.image,
+                dishCode: r.data.dishCode || matched.code,
+              });
+          }}
         />
       </Field>
       <Field label="Mô tả">
@@ -641,26 +660,64 @@ function RecipeForm({
           <option value="ADVANCED">Cần kinh nghiệm</option>
         </select>
       </Field>
-      <Field label="Ảnh minh họa">
+      <Field label="Mã món · khớp với thư viện ảnh">
+        <input
+          maxLength={20}
+          placeholder="Ví dụ: M01"
+          value={r.data.dishCode ?? ""}
+          onChange={(e) => {
+            const code = e.target.value.toUpperCase();
+            const matched = matchDishImage({ code });
+            update({
+              dishCode: code,
+              ...(matched ? { image: matched.image } : {}),
+            });
+          }}
+        />
+      </Field>
+      <Field label="Ảnh món ăn">
         <select
           value={r.data.image}
           onChange={(e) => update({ image: e.target.value })}
         >
-          {[
-            ["kit-open", "Bộ nguyên liệu"],
-            ["bo-nam", "Cơm bò xào nấm"],
-            ["ga-gung", "Gà kho gừng"],
-            ["ca-chua", "Cá sốt cà chua"],
-            ["bun-bo", "Bún bò Huế"],
-            ["dau-hu", "Đậu hũ om nấm"],
-            ["tom", "Tôm xào rau củ"],
-          ].map(([id, label]) => (
-            <option key={id} value={`/images/${id}.png`}>
-              {label}
+          <option value={DEFAULT_RECIPE_IMAGE}>Chưa gắn ảnh</option>
+          {!DISH_IMAGE_LIBRARY.some((i) => i.image === r.data.image) &&
+            r.data.image !== DEFAULT_RECIPE_IMAGE && (
+              <option value={r.data.image}>Ảnh đang dùng</option>
+            )}
+          {DISH_IMAGE_LIBRARY.map((i) => (
+            <option key={i.code} value={i.image}>
+              {i.code} · {i.name}
             </option>
           ))}
         </select>
       </Field>
+      <button
+        type="button"
+        className="secondary"
+        disabled={
+          !matchDishImage({ code: r.data.dishCode, name: r.name, id: r.id })
+        }
+        onClick={() => {
+          const matched = matchDishImage({
+            code: r.data.dishCode,
+            name: r.name,
+            id: r.id,
+          });
+          if (matched)
+            update({
+              image: matched.image,
+              dishCode: r.data.dishCode || matched.code,
+            });
+        }}
+      >
+        Gắn ảnh theo mã / tên món
+      </button>
+      <img
+        className="recipe-image-preview"
+        src={r.data.image}
+        alt={r.name || "Xem trước ảnh món"}
+      />
       <h3 id="recipe-portions">Định lượng mỗi phần</h3>
       <p className="small">
         Bật nguyên liệu cần dùng. Lượng chuẩn nằm giữa giới hạn min/max và theo

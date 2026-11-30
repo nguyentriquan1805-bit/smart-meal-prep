@@ -117,7 +117,7 @@ export async function offeredRecipes(db: DB, planning = false) {
   for (const state of states) {
     const ids = state.recipe_refs.map((r) => r.recipeId);
     const source = (
-      await db.query("SELECT * FROM recipes WHERE id=ANY($1::text[])", [ids])
+      await db.query("SELECT * FROM recipes WHERE archived_at IS NULL AND id=ANY($1::text[])", [ids])
     ).rows as Recipe[];
     if (
       state.recipe_refs.length !== 3 ||
@@ -300,7 +300,7 @@ export async function menuMealAction(
       await db.query("SELECT * FROM ingredients WHERE archived_at IS NULL")
     ).rows as Ingredient[];
     const recipes = (
-      await db.query("SELECT * FROM recipes WHERE id=ANY($1::text[])", [
+      await db.query("SELECT * FROM recipes WHERE archived_at IS NULL AND id=ANY($1::text[])", [
         entries.map((e) => e.recipeId),
       ])
     ).rows as Recipe[];

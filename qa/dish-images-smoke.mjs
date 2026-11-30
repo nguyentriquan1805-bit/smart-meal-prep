@@ -1,0 +1,17 @@
+import{chromium}from'@playwright/test';import{mkdir,writeFile}from'node:fs/promises';
+const base='http://127.0.0.1:3000';const browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:1000}});
+const headers={Origin:base};const login=await page.request.post(base+'/api/auth/login',{headers,data:{email:'bep@mealprep.vn',password:'Mealprep123!'}});if(!login.ok())throw new Error('Kitchen login failed');
+await page.goto(base+'/kitchen/recipes');await page.getByRole('button',{name:'42 món của tuần',exact:true}).click();await page.getByRole('button',{name:'Thư viện món',exact:true}).click();await page.locator('.curation-recipe-grid').waitFor();
+const cards=page.locator('.curation-recipe-card');if(await cards.count()!==42)throw new Error('Expected 42 live recipes');
+await page.evaluate(async()=>{await Promise.all([...document.querySelectorAll('.curation-recipe-card img')].map(img=>{img.loading='eager';return img.decode();}));});
+const actual=await cards.evaluateAll(cards=>cards.map(card=>({code:card.querySelector('p.small')?.textContent,image:card.querySelector('img')?.getAttribute('src')})));
+if(actual.some(r=>!r.code||!r.image?.toLowerCase().includes('/images/'+r.code.toLowerCase()+'_')))throw new Error('Recipe code does not match image filename');
+await mkdir('.impeccable/review/dish-images',{recursive:true});await page.locator('.curation-recipe-grid').scrollIntoViewIfNeeded();await page.screenshot({path:'.impeccable/review/dish-images/library-1440.png'});
+await cards.first().getByRole('button',{name:'Tinh chỉnh món',exact:true}).click();
+const code=page.getByLabel('Mã món · khớp với thư viện ảnh',{exact:true});await code.fill('M28');await page.getByRole('button',{name:'Gắn ảnh theo mã / tên món',exact:true}).click();
+await page.locator('.recipe-image-preview').scrollIntoViewIfNeeded();if(!(await page.locator('.recipe-image-preview').getAttribute('src')).includes('/images/m28_'))throw new Error('Editor code-match preview failed');
+if(await page.getByLabel('Ảnh món ăn',{exact:true}).locator('option').count()<43)throw new Error('Missing image choices');
+await page.screenshot({path:'.impeccable/review/dish-images/editor-1440.png'});await page.setViewportSize({width:390,height:900});await page.screenshot({path:'.impeccable/review/dish-images/editor-390.png'});
+const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);if(overflow)throw new Error('Mobile overflow');
+await writeFile('.impeccable/review/dish-images/verification.json',JSON.stringify({liveRecipes:42,matchedImages:42,allImagesLoaded:true,editorCodeMatch:true,mobileOverflow:false,savedEditorChanges:false},null,2));
+await page.request.post(base+'/api/auth/logout',{headers,data:{}});await browser.close();console.log('PASS: all 42 live recipe images loaded and match their codes; editor image selector/preview works; no editor changes saved.');

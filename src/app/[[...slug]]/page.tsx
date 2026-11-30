@@ -6,13 +6,6 @@ import { creditOverview } from "@/lib/credits";
 import type { ViewData } from "@/lib/view";
 import App from "@/components/App";
 
-const WEEKLY_PACK_IDS = new Set([
-  "goi-3-ngay",
-  "goi-4-ngay",
-  "goi-5-ngay",
-  "goi-6-ngay",
-  "goi-7-ngay",
-]);
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
@@ -124,7 +117,7 @@ export default async function Page({
     if (
       parts[0] === "weekly-packs" &&
       parts[1] &&
-      !WEEKLY_PACK_IDS.has(parts[1])
+      !data.weeklyPackages?.some(p=>p.id===parts[1])
     )
       notFound();
     if (path === "/planner" && s?.user)
