@@ -381,7 +381,7 @@ async function handle(
     }
     if (path.startsWith("kitchen/") || path === "ai/kitchen/recipe-ideas") {
       const s = await requireUser("KITCHEN");
-      if (["kitchen/curation-week","kitchen/curation-package","kitchen/recipe-delete"].includes(path)) return NextResponse.json(await curationAction(path,body,s));
+      if (["kitchen/curation-week","kitchen/curation-week-review","kitchen/curation-package","kitchen/recipe-delete"].includes(path)) return NextResponse.json(await curationAction(path,body,s));
       if (path === "kitchen/state")
         return NextResponse.json(await kitchenData(s));
       if (path.startsWith("kitchen/inventory-"))

@@ -85,8 +85,8 @@ export default function MenuMealPanel({
         <div>
           <h2>Duyệt nội dung · mở bán từng bữa</h2>
           <p>
-            Nội dung đã duyệt dùng cho kế hoạch tuần. Mở bán cần thực nhập, giờ
-            nhận đơn và năng lực của ca.
+            Thực đơn tuần đã duyệt được xem trước. Mở bán từng bữa cần thực
+            nhập, giờ nhận đơn và năng lực của ca.
           </p>
         </div>
         <Field label="Ngày kiểm tra">

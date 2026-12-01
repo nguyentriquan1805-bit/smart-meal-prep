@@ -1,6 +1,8 @@
 <!-- Operational contract updated 25/11/2026; older QA evidence remains dated historical evidence. -->
 # Smart Meal-Prep
 
+**Hiển thị thực đơn và mở bán:** sau migration `022_weekly_menu_publication.sql`, bếp chọn món → **Lưu danh sách tuần** → xác nhận đã kiểm tra → **Duyệt & hiển thị thực đơn**. Khách xem được thực đơn đã duyệt ngay cả khi chưa thực nhập; món chưa mở bán được ghi rõ là xem trước. Nhận đặt vẫn đi qua kiểm tra thực nhập, số phần và ca giao. Sửa danh sách hoặc phiên bản công thức làm mất hiệu lực lần duyệt cũ; bếp cần duyệt lại. Gói tuần vẫn phải tạo và công bố riêng.
+
 **Cập nhật 30/11/2026:** bếp chủ động biên soạn tại `/kitchen/recipes`: nhập/thêm công thức → chọn 42 món cho từng tuần (7 ngày × trưa/tối × 3) → tinh chỉnh định lượng và duyệt → ghép gói gồm tên, mô tả, cặp món cố định theo ngày, giá cộng tự động và ảnh tổng hợp từ thư viện. Khách chỉ thấy gói tuần hiện tại đã công bố với đúng phiên bản công thức được duyệt; dữ liệu mẫu cố định phía khách đã được thay bằng dữ liệu của bếp. Migration `021_manual_weekly_curation.sql` bổ sung lưu tuần, gói và xóa công thức khỏi thư viện theo cơ chế lưu trữ, giữ lịch sử đơn. Sau khi kéo mã cần chạy `npm run db:migrate` trước khi mở web.
 
 **Ảnh món:** 42 ảnh có sẵn M01–M42 được khớp chính xác theo mã hoặc tên đầy đủ khi nhập món. Có chọn ảnh/xem trước trong màn chỉnh công thức; file mẫu Excel thêm cột mã món tùy chọn. Không suy đoán ảnh theo nhóm thực phẩm. Xem [kiểm chứng luồng bếp mới](qa/curation-verification.md) và [kiểm chứng gắn ảnh](qa/dish-images-verification.md). Các bản sao dữ liệu nằm trong `.local/backups`, không đưa lên Git.

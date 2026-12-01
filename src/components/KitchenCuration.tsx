@@ -7,10 +7,13 @@ import { addDays, currency, today, weekStart } from "@/lib/domain";
 import { PACK_DAYS } from "@/lib/weekly-packs";
 import {
   curationPackageTotals,
+  addRecipesToWeek,
   type CurationEntry,
   type CuratedPackage,
 } from "@/lib/curation-types";
 import MenuMealPanel from "./MenuMealPanel";
+import WeekRecipePicker from "./WeekRecipePicker";
+import PackageImageEditor from "./PackageImageEditor";
 export default function KitchenCuration({
   data,
   refresh,
@@ -39,8 +42,20 @@ export default function KitchenCuration({
   const [editing, setEditing] = useState<CuratedPackage | null>(null),
     [name, setName] = useState(""),
     [description, setDescription] = useState(""),
+    [packageImages, setPackageImages] = useState<string[]>([]),
+    [uploading, setUploading] = useState(false),
     [items, setItems] = useState<CurationEntry[]>([]);
+  useEffect(() => {
+    setEditing(null);
+    setName("");
+    setDescription("");
+    setItems([]);
+    setPackageImages([]);
+  }, [start]);
   const recipes = data.recipes.filter((r) => !r.data.retiredMenu);
+  const filteredRecipes = recipes.filter((r) =>
+    r.name.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi")),
+  );
   const recipeIds = recipes
     .map((r) => r.id)
     .sort()
@@ -58,15 +73,59 @@ export default function KitchenCuration({
     (p) => p.week_start === start,
   );
   const totals = curationPackageTotals(items, recipes);
+  const weekRecipes = (saved?.entries ?? []).flatMap((entry) => {
+    const recipe = recipes.find((recipe) => recipe.id === entry.recipeId);
+    return recipe ? [recipe] : [];
+  });
   const dirty = JSON.stringify(entries) !== seed;
+  const weekPublished = !!saved?.reviewed_at && !saved.needsReview && !dirty;
+  const missingMeals = (list: CurationEntry[]) =>
+    PACK_DAYS.flatMap((day, dayIndex) =>
+      (["LUNCH", "DINNER"] as const)
+        .filter(
+          (meal) =>
+            !list.some(
+              (item) => item.dayIndex === dayIndex && item.meal === meal,
+            ),
+        )
+        .map((meal) => `${day} · ${meal === "LUNCH" ? "Trưa" : "Tối"}`),
+    );
+  const missing = missingMeals(items);
+  const pendingRecipes = [
+    ...new Set(items.map((item) => item.recipeId)),
+  ].flatMap((id) => {
+    const recipe = recipes.find((recipe) => recipe.id === id);
+    return !recipe ||
+      !recipe.reviewed_at ||
+      !recipe.reviewed_by ||
+      !["APPROVED", "SELLING"].includes(recipe.status)
+      ? [recipe?.name ?? "Món đã xóa"]
+      : [];
+  });
+  const packageBlockers = [
+    ...(dirty || !saved ? ["Lưu danh sách tuần trước khi công bố gói."] : []),
+    ...(entries.length !== 42
+      ? [`Danh sách tuần đang có ${entries.length}/42 món.`]
+      : []),
+    ...(missing.length ? [`Gói còn thiếu bữa: ${missing.join(", ")}.`] : []),
+    ...(pendingRecipes.length
+      ? [`Công thức cần duyệt: ${pendingRecipes.join(", ")}.`]
+      : []),
+  ];
   const cycle = data.menus?.find((c) => c.id === "manual-week-" + start);
-  async function act(path: string, body: unknown, message: string) {
+  async function act(
+    path: string,
+    body: unknown,
+    message: string,
+    onSuccess?: (result: { id: string; revision?: number }) => void,
+  ) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await api(path, body);
+      const result = await api(path, body);
       await refresh();
+      onSuccess?.(result);
       setNotice(message);
       return true;
     } catch (e) {
@@ -86,24 +145,18 @@ export default function KitchenCuration({
       setError("Tuần đã đủ 42 món. Bỏ một món trước khi chọn thêm.");
       return;
     }
-    const slots = Array.from({ length: 14 }, (_, i) => ({
-      dayIndex: Math.floor(i / 2),
-      meal: i % 2 ? ("DINNER" as const) : ("LUNCH" as const),
-    }));
-    const slot =
-      slots.find(
-        (x) =>
-          x.dayIndex === r.data.scheduledSlot?.dayIndex &&
-          x.meal === r.data.scheduledSlot?.meal &&
-          entries.filter((e) => e.dayIndex === x.dayIndex && e.meal === x.meal)
-            .length < 3,
-      ) ??
-      slots.find(
-        (x) =>
-          entries.filter((e) => e.dayIndex === x.dayIndex && e.meal === x.meal)
-            .length < 3,
-      )!;
-    setEntries([...entries, { recipeId: r.id, ...slot }]);
+    setEntries(addRecipesToWeek(entries, [r]));
+  }
+  function chooseAll() {
+    const next = addRecipesToWeek(entries, filteredRecipes);
+    setEntries(next);
+    setError("");
+    const remaining = filteredRecipes.filter(
+      (recipe) => !next.some((entry) => entry.recipeId === recipe.id),
+    ).length;
+    setNotice(
+      `Đã chọn thêm ${next.length - entries.length} món, tổng cộng ${next.length}/42 món. ${remaining ? `${remaining} món chưa được chọn vì tuần đã đủ 42 món. ` : ""}Bấm “Lưu danh sách tuần” để lưu.`,
+    );
   }
   function move(id: string, dayIndex: number, meal: "LUNCH" | "DINNER") {
     if (
@@ -137,6 +190,8 @@ export default function KitchenCuration({
     setEditing(p ?? null);
     setName(p?.name ?? "");
     setDescription(p?.description ?? "");
+    setPackageImages(p?.packageImages ?? []);
+    setError("");
     setItems(
       p?.entries.map(({ recipeId, dayIndex, meal }) => ({
         recipeId,
@@ -166,14 +221,41 @@ export default function KitchenCuration({
         name,
         description,
         entries: items,
+        packageImages,
         active,
       },
-      active ? "Đã duyệt và công bố gói cho tuần đã chọn." : "Đã lưu gói nháp.",
+      active
+        ? "Đã duyệt và công bố gói cho tuần đã chọn."
+        : "Đã lưu gói nháp. Bạn có thể tiếp tục chỉnh sửa và công bố tại đây.",
+      (result) => {
+        if (!active)
+          setEditing({
+            id: result.id,
+            revision: result.revision ?? (editing ? editing.revision + 1 : 1),
+            week_start: start,
+            name,
+            description,
+            active: false,
+            packageImages,
+            ...totals,
+            images: [...new Set([...packageImages, ...totals.images])],
+            entries: items.map((item) => ({
+              ...item,
+              version: recipes.find((recipe) => recipe.id === item.recipeId)!
+                .version,
+            })),
+            recipes: recipes.filter((recipe) =>
+              items.some((item) => item.recipeId === recipe.id),
+            ),
+            needsReview: missing.length > 0 || pendingRecipes.length > 0,
+          });
+      },
     );
-    if (ok) {
+    if (ok && active) {
       setEditing(null);
       setName("");
       setDescription("");
+      setPackageImages([]);
       setItems([]);
     }
   }
@@ -230,6 +312,28 @@ export default function KitchenCuration({
         >
           Lưu danh sách tuần
         </button>
+        <button
+          type="button"
+          disabled={
+            busy || dirty || !saved || entries.length !== 42 || weekPublished
+          }
+          title={
+            weekPublished
+              ? "Thực đơn tuần đã được duyệt và đang hiển thị."
+              : dirty
+                ? "Lưu danh sách tuần trước khi duyệt."
+                : "Duyệt danh sách tuần để khách xem thực đơn."
+          }
+          onClick={() =>
+            void act(
+              "kitchen/curation-week-review",
+              { weekStart: start, revision: saved?.revision, confirmed: true },
+              "Đã duyệt và hiển thị thực đơn tuần cho khách.",
+            )
+          }
+        >
+          {weekPublished ? "Đã hiển thị thực đơn" : "Duyệt & hiển thị thực đơn"}
+        </button>
       </div>
       <nav className="button-row" aria-label="Biên soạn tuần">
         {[
@@ -259,6 +363,20 @@ export default function KitchenCuration({
                 onChange={(e) => setSearch(e.target.value)}
               />
             </Field>
+            <button
+              type="button"
+              disabled={
+                busy ||
+                entries.length >= 42 ||
+                !filteredRecipes.some(
+                  (recipe) =>
+                    !entries.some((entry) => entry.recipeId === recipe.id),
+                )
+              }
+              onClick={chooseAll}
+            >
+              {search ? "Chọn hết kết quả tìm kiếm" : "Chọn hết"}
+            </button>
             <button
               className="danger-button"
               disabled={busy || !recipes.length}
@@ -295,58 +413,50 @@ export default function KitchenCuration({
             </div>
           ) : (
             <div className="recipe-card-grid curation-recipe-grid">
-              {recipes
-                .filter((r) =>
-                  r.name
-                    .toLocaleLowerCase("vi")
-                    .includes(search.toLocaleLowerCase("vi")),
-                )
-                .map((r) => (
-                  <article
-                    className="recipe-library-card curation-recipe-card"
-                    key={r.id}
-                  >
-                    <img src={r.data.image} alt={r.name} loading="lazy" />
-                    <div>
-                      <h3>{r.name}</h3>
-                      {r.data.dishCode && (
-                        <p className="small">{r.data.dishCode}</p>
-                      )}
-                      <p>
-                        {currency(r.data.price)} / phần · {r.data.minutes} phút
-                      </p>
-                      <p className="small">
-                        {r.reviewed_at ? "Đã duyệt" : "Cần bếp duyệt"} · phiên
-                        bản {r.version}
-                      </p>
-                      <div className="button-row">
-                        <button
-                          aria-pressed={entries.some(
-                            (e) => e.recipeId === r.id,
-                          )}
-                          onClick={() => choose(r)}
-                        >
-                          {entries.some((e) => e.recipeId === r.id)
-                            ? "Bỏ chọn"
-                            : "Chọn cho tuần"}
-                        </button>
-                        <button
-                          className="secondary"
-                          onClick={() => editRecipe(r)}
-                        >
-                          Tinh chỉnh món
-                        </button>
-                        <button
-                          className="text-button"
-                          disabled={busy}
-                          onClick={() => void remove(r)}
-                        >
-                          Xóa công thức
-                        </button>
-                      </div>
+              {filteredRecipes.map((r) => (
+                <article
+                  className="recipe-library-card curation-recipe-card"
+                  key={r.id}
+                >
+                  <img src={r.data.image} alt={r.name} loading="lazy" />
+                  <div>
+                    <h3>{r.name}</h3>
+                    {r.data.dishCode && (
+                      <p className="small">{r.data.dishCode}</p>
+                    )}
+                    <p>
+                      {currency(r.data.price)} / phần · {r.data.minutes} phút
+                    </p>
+                    <p className="small">
+                      {r.reviewed_at ? "Đã duyệt" : "Cần bếp duyệt"} · phiên bản{" "}
+                      {r.version}
+                    </p>
+                    <div className="button-row">
+                      <button
+                        aria-pressed={entries.some((e) => e.recipeId === r.id)}
+                        onClick={() => choose(r)}
+                      >
+                        {entries.some((e) => e.recipeId === r.id)
+                          ? "Bỏ chọn"
+                          : "Chọn cho tuần"}
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => editRecipe(r)}
+                      >
+                        Tinh chỉnh món
+                      </button>
+                      <button
+                        className="text-button"
+                        disabled={busy}
+                        onClick={() => void remove(r)}
+                      >
+                        Xóa công thức
+                      </button>
                     </div>
-                  </article>
-                ))}
+                  </div>
+                </article>
+              ))}
             </div>
           )}
         </>
@@ -448,7 +558,7 @@ export default function KitchenCuration({
           )}
           {cycle && (
             <details className="curation-review">
-              <summary>Duyệt từng bữa, kiểm tra kho và mở bán</summary>
+              <summary>Mở bán từng bữa · kiểm tra thực nhập và số phần</summary>
               <MenuMealPanel
                 key={cycle.id}
                 data={data}
@@ -463,7 +573,11 @@ export default function KitchenCuration({
         <>
           <div className="section-head">
             <h3>Các gói của tuần</h3>
-            <button className="secondary" onClick={() => editPackage()}>
+            <button
+              className="secondary"
+              disabled={uploading}
+              onClick={() => editPackage()}
+            >
               Tạo gói mới
             </button>
           </div>
@@ -478,7 +592,17 @@ export default function KitchenCuration({
                     ? "Đã công bố"
                     : "Nháp / cần duyệt lại"}
                 </p>
-                <button className="secondary" onClick={() => editPackage(p)}>
+                <p>
+                  {p.entries.length}/14 bữa
+                  {missingMeals(p.entries).length
+                    ? ` · Còn thiếu: ${missingMeals(p.entries).join(", ")}`
+                    : " · Đủ bữa trưa và tối"}
+                </p>
+                <button
+                  className="secondary"
+                  disabled={uploading}
+                  onClick={() => editPackage(p)}
+                >
                   Chỉnh gói
                 </button>
               </article>
@@ -490,7 +614,7 @@ export default function KitchenCuration({
               e.preventDefault();
               const action = (e.nativeEvent as SubmitEvent)
                 .submitter as HTMLButtonElement;
-              void savePackage(action.value === "publish");
+              void savePackage(action?.value === "publish");
             }}
           >
             <h3>{editing ? "Chỉnh gói" : "Gói mới"}</h3>
@@ -514,33 +638,27 @@ export default function KitchenCuration({
               />
             </Field>
             <h4>Chọn món cố định cho từng ngày</h4>
+            <p>
+              Tìm theo tên hoặc mã trong toàn bộ {weekRecipes.length} món đã lưu
+              của tuần. Mỗi ô được chọn bất kỳ món nào trong danh sách này.
+            </p>
             <div className="curation-package-days">
               {PACK_DAYS.map((day, d) => (
                 <div key={day}>
                   <strong>{day}</strong>
                   {(["LUNCH", "DINNER"] as const).map((meal) => (
-                    <Field
+                    <WeekRecipePicker
                       key={meal}
                       label={day + " · " + (meal === "LUNCH" ? "Trưa" : "Tối")}
-                    >
-                      <select
-                        value={
-                          items.find((e) => e.dayIndex === d && e.meal === meal)
-                            ?.recipeId ?? ""
-                        }
-                        onChange={(e) => slotItem(d, meal, e.target.value)}
-                      >
-                        <option value="">Chọn món từ danh sách tuần</option>
-                        {(saved?.entries ?? [])
-                          .filter((e) => e.dayIndex === d && e.meal === meal)
-                          .map((e) => (
-                            <option key={e.recipeId} value={e.recipeId}>
-                              {recipes.find((r) => r.id === e.recipeId)?.name ??
-                                "Món đã xóa"}
-                            </option>
-                          ))}
-                      </select>
-                    </Field>
+                      recipes={weekRecipes}
+                      value={
+                        items.find(
+                          (entry) =>
+                            entry.dayIndex === d && entry.meal === meal,
+                        )?.recipeId ?? ""
+                      }
+                      onChange={(recipeId) => slotItem(d, meal, recipeId)}
+                    />
                   ))}
                 </div>
               ))}
@@ -558,32 +676,59 @@ export default function KitchenCuration({
                 <strong>{currency(totals.price)}</strong>
               </div>
             </div>
-            <h4>4. Hình tổng hợp từ món đã chọn</h4>
+            <h4>4. Ảnh riêng của gói</h4>
+            <PackageImageEditor
+              key={start + (editing?.id ?? "new")}
+              images={packageImages}
+              onChange={setPackageImages}
+              busy={uploading || busy}
+              onBusy={setUploading}
+              onError={setError}
+            />
+            <h4>Ảnh các món trong gói · tự thêm vào thư viện ảnh</h4>
             {totals.images.length ? (
-              <div
-                className="curation-collage"
-                data-count={totals.images.length}
-              >
-                {totals.images.map((src) => (
-                  <img key={src} src={src} alt="Món trong gói" />
-                ))}
+              <div className="package-dish-images">
+                {[...new Set(items.map((entry) => entry.recipeId))].map(
+                  (recipeId) => {
+                    const recipe = recipes.find(
+                      (recipe) => recipe.id === recipeId,
+                    );
+                    return (
+                      recipe && (
+                        <figure key={recipeId}>
+                          <img src={recipe.data.image} alt={recipe.name} />
+                          <figcaption>
+                            {recipe.data.dishCode && (
+                              <strong>{recipe.data.dishCode} · </strong>
+                            )}
+                            {recipe.name}
+                          </figcaption>
+                        </figure>
+                      )
+                    );
+                  },
+                )}
               </div>
             ) : (
-              <p>Chọn món để tự ghép ảnh gói.</p>
+              <p>Chọn món để tự thêm ảnh món vào gói.</p>
             )}
+            <div className="package-publish-status" role="status">
+              <strong>{items.length}/14 bữa đã chọn</strong>
+              {packageBlockers.map((message) => (
+                <p key={message}>{message}</p>
+              ))}
+            </div>
             <div className="button-row">
               <button
                 value="draft"
                 className="secondary"
-                disabled={busy || dirty}
+                disabled={busy || uploading || dirty}
               >
                 Lưu gói nháp
               </button>
               <button
                 value="publish"
-                disabled={
-                  busy || dirty || entries.length !== 42 || items.length !== 14
-                }
+                disabled={busy || uploading || packageBlockers.length > 0}
               >
                 Duyệt & công bố gói
               </button>

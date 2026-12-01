@@ -8,11 +8,13 @@ import { lockInventory } from "./inventory";
 import { defaultKitchenConstraints } from "./weekly-menu";
 import {
   curationPackageTotals,
+  isCurationWeekReviewed,
   type CurationWeek,
   type CuratedPackage,
   type CurationEntry,
 } from "./curation-types";
-import type { Recipe, Session } from "./types";
+import type { Ingredient, Recipe, Session } from "./types";
+import { sourceIngredientIssues } from "./ingredient-match";
 
 const weekDate = z
   .string()
@@ -95,12 +97,70 @@ export async function curationData(db: DB = pool, publicOnly = false) {
       return {
         ...p,
         ...curationPackageTotals(p.entries, selected),
+        packageImages: p.package_images ?? [],
+        images: [
+          ...new Set([
+            ...(p.package_images ?? []),
+            ...curationPackageTotals(p.entries, selected).images,
+          ]),
+        ],
         recipes: selected,
         needsReview,
       };
     })
     .filter((p) => !publicOnly || !p.needsReview);
-  return { weeks, packages };
+  return {
+    weeks: weeks.map((week) => ({
+      ...week,
+      needsReview: !isCurationWeekReviewed(week, recipes),
+    })),
+    packages,
+  };
+}
+export async function reviewedWeekMenu(
+  db: DB = pool,
+  day = today(),
+): Promise<Recipe[]> {
+  const week = (
+    await db.query(
+      "SELECT * FROM kitchen_weekly_selections WHERE week_start=$1",
+      [weekStart(day)],
+    )
+  ).rows[0] as CurationWeek | undefined;
+  if (!week) return [];
+  const recipes = await recipeRows(
+    db,
+    week.entries.map((entry) => entry.recipeId),
+  );
+  if (!isCurationWeekReviewed(week, recipes)) return [];
+  return week.entries.map((entry) => {
+    const recipe = recipes.find((recipe) => recipe.id === entry.recipeId)!;
+    const menuDay = addDays(week.week_start, entry.dayIndex);
+    const option =
+      week.entries
+        .filter(
+          (other) =>
+            other.dayIndex === entry.dayIndex && other.meal === entry.meal,
+        )
+        .findIndex((other) => other.recipeId === entry.recipeId) + 1;
+    return {
+      ...recipe,
+      id: `preview-${week.week_start}-${recipe.id}`,
+      data: {
+        ...recipe.data,
+        sourceRecipeId: recipe.id,
+        sourceVersion: recipe.version,
+        openDays: [menuDay],
+        menuState: "PREVIEW",
+        menuSlot: {
+          cycleId: "manual-week-" + week.week_start,
+          day: menuDay,
+          meal: entry.meal,
+          option,
+        },
+      },
+    };
+  });
 }
 async function audit(
   db: DB,
@@ -157,7 +217,7 @@ export async function archiveCurationRecipes(
       [ids],
     );
     await db.query(
-      "UPDATE kitchen_weekly_selections SET entries=(SELECT COALESCE(jsonb_agg(e),'[]') FROM jsonb_array_elements(entries) e WHERE NOT(e->>'recipeId'=ANY($1::text[]))),revision=revision+1,updated_at=now()",
+      "UPDATE kitchen_weekly_selections SET entries=(SELECT COALESCE(jsonb_agg(e),'[]') FROM jsonb_array_elements(entries) e WHERE NOT(e->>'recipeId'=ANY($1::text[]))),reviewed_at=NULL,reviewed_by=NULL,reviewed_recipes='[]',revision=revision+1,updated_at=now() WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(entries) e WHERE e->>'recipeId'=ANY($1::text[]))",
       [ids],
     );
     await db.query(
@@ -204,6 +264,93 @@ export async function curationAction(
   const execute = async (db: DB) => {
     await requireKitchenPermission(db, s, "MENU");
     await lockInventory(db);
+    if (path === "kitchen/curation-week-review") {
+      const value = z
+        .object({
+          weekStart: weekDate,
+          revision: z.number().int().min(0),
+          confirmed: z.boolean(),
+        })
+        .parse(raw);
+      if (!value.confirmed)
+        throw new AppError(
+          "Xác nhận đã kiểm tra danh sách món và các công thức trước khi hiển thị.",
+          422,
+        );
+      const week = (
+        await db.query(
+          "SELECT * FROM kitchen_weekly_selections WHERE week_start=$1 FOR UPDATE",
+          [value.weekStart],
+        )
+      ).rows[0] as CurationWeek | undefined;
+      if (!week || week.revision !== value.revision)
+        throw new AppError(
+          "Danh sách tuần đã thay đổi. Tải lại trước khi duyệt.",
+          409,
+        );
+      if (
+        !curationWeekSchema.safeParse({
+          weekStart: week.week_start,
+          revision: week.revision,
+          entries: week.entries,
+        }).success ||
+        week.entries.length !== 42
+      )
+        throw new AppError(
+          "Cần đủ 42 món, mỗi ngày 3 món trưa và 3 món tối, trước khi duyệt thực đơn.",
+          422,
+        );
+      const recipes = await recipeRows(
+        db,
+        week.entries.map((entry) => entry.recipeId),
+      );
+      if (
+        recipes.length !== 42 ||
+        recipes.some(
+          (recipe) =>
+            !["APPROVED", "SELLING"].includes(recipe.status) ||
+            !recipe.reviewed_at ||
+            !recipe.reviewed_by,
+        )
+      )
+        throw new AppError(
+          "Cần duyệt phiên bản công thức của cả 42 món trước khi hiển thị thực đơn.",
+          422,
+        );
+      const ingredients = (
+        await db.query("SELECT * FROM ingredients WHERE archived_at IS NULL")
+      ).rows as Ingredient[];
+      const unmatched = recipes.filter(
+        (recipe) =>
+          sourceIngredientIssues(recipe, ingredients).length > 0 ||
+          recipe.data.parts.some(
+            (part) =>
+              !ingredients.some(
+                (ingredient) => ingredient.id === part.ingredientId,
+              ),
+          ),
+      );
+      if (unmatched.length)
+        throw new AppError(
+          `Món chưa khớp danh mục nguyên liệu: ${unmatched
+            .slice(0, 3)
+            .map((recipe) => recipe.name)
+            .join(", ")}. Kiểm tra công thức trước khi hiển thị.`,
+          422,
+        );
+      const refs = recipes.map((recipe) => ({
+        recipeId: recipe.id,
+        version: recipe.version,
+      }));
+      await db.query(
+        "UPDATE kitchen_weekly_selections SET reviewed_at=now(),reviewed_by=$2,reviewed_recipes=$3,revision=revision+1,updated_at=now(),updated_by=$2 WHERE week_start=$1",
+        [value.weekStart, s.user!.id, JSON.stringify(refs)],
+      );
+      await audit(db, s, "CURATION_WEEK_REVIEW", value.weekStart, week, {
+        reviewedRecipes: refs,
+      });
+      return { ok: true, visibleRecipes: 42 };
+    }
     if (path === "kitchen/curation-week") {
       const v = curationWeekSchema.parse(raw);
       await db.query(
@@ -228,7 +375,7 @@ export async function curationAction(
       if (recipes.length !== v.entries.length)
         throw new AppError("Có món đã bị xóa hoặc không thuộc thư viện.", 422);
       await db.query(
-        "UPDATE kitchen_weekly_selections SET entries=$2,revision=revision+1,updated_by=$3,updated_at=now() WHERE week_start=$1",
+        "UPDATE kitchen_weekly_selections SET entries=$2,reviewed_at=NULL,reviewed_by=NULL,reviewed_recipes='[]',revision=revision+1,updated_by=$3,updated_at=now() WHERE week_start=$1",
         [v.weekStart, JSON.stringify(v.entries), s.user!.id],
       );
       await db.query(
@@ -277,6 +424,16 @@ export async function curationAction(
           name: z.string().trim().min(2).max(100),
           description: z.string().trim().min(1).max(500),
           active: z.boolean(),
+          packageImages: z
+            .array(
+              z
+                .string()
+                .regex(
+                  /^\/api\/package-images\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+                ),
+            )
+            .max(6)
+            .optional(),
           entries: z.array(entry).max(14),
         })
         .parse(raw);
@@ -292,17 +449,11 @@ export async function curationAction(
         new Set(v.entries.map((e) => e.dayIndex + e.meal)).size !==
           v.entries.length ||
         v.entries.some(
-          (e) =>
-            !week.entries.some(
-              (x) =>
-                x.recipeId === e.recipeId &&
-                x.dayIndex === e.dayIndex &&
-                x.meal === e.meal,
-            ),
+          (e) => !week.entries.some((x) => x.recipeId === e.recipeId),
         )
       )
         throw new AppError(
-          "Mỗi ngày/bữa chọn đúng một món từ danh sách tuần đã lưu.",
+          "Mỗi ngày/bữa chọn đúng một món trong toàn bộ danh sách tuần đã lưu.",
           422,
         );
       const recipes = await recipeRows(
@@ -339,13 +490,28 @@ export async function curationAction(
         (!old || old.revision !== v.revision || old.week_start !== v.weekStart)
       )
         throw new AppError("Gói đã thay đổi. Tải lại trước khi lưu.", 409);
+      const packageImages = [
+        ...new Set(v.packageImages ?? old?.package_images ?? []),
+      ] as string[];
+      if (packageImages.length) {
+        const ids = packageImages.map((url) => url.split("/").at(-1));
+        const found = await db.query(
+          "SELECT id FROM kitchen_package_images WHERE id=ANY($1::uuid[])",
+          [ids],
+        );
+        if (found.rows.length !== ids.length)
+          throw new AppError(
+            "Ảnh gói không còn tồn tại. Tải ảnh lên lại.",
+            422,
+          );
+      }
       const entries = v.entries.map((e) => ({
         ...e,
         version: recipes.find((r) => r.id === e.recipeId)!.version,
       }));
       const id = v.id ?? randomUUID();
       await db.query(
-        "INSERT INTO kitchen_weekly_packages(id,week_start,name,description,entries,active,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO UPDATE SET name=$3,description=$4,entries=$5,active=$6,updated_by=$7,revision=kitchen_weekly_packages.revision+1,updated_at=now()",
+        "INSERT INTO kitchen_weekly_packages(id,week_start,name,description,entries,active,updated_by,package_images) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET name=$3,description=$4,entries=$5,active=$6,updated_by=$7,package_images=$8,revision=kitchen_weekly_packages.revision+1,updated_at=now()",
         [
           id,
           v.weekStart,
@@ -354,13 +520,14 @@ export async function curationAction(
           JSON.stringify(entries),
           v.active,
           s.user!.id,
+          JSON.stringify(packageImages),
         ],
       );
       await audit(db, s, "CURATION_PACKAGE", id, old, {
         ...v,
         ...curationPackageTotals(entries, recipes),
       });
-      return { id };
+      return { id, revision: old ? old.revision + 1 : 1 };
     }
     throw new AppError("Thao tác không tồn tại.", 404);
   };

@@ -1,6 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import SloganMarquee from "./SloganMarquee";
+import DishImage from "./DishImage";
+import HomeMenuCarousel from "./HomeMenuCarousel";
+import AboutPoint from "./AboutPoint";
+import { DISH_IMAGE_LIBRARY } from "@/lib/dish-image-library";
 import type { Session, Meal } from "@/lib/types";
 import type { ViewData, AvailableKit } from "@/lib/view";
 import { currency, dateLabel, calculateMeal, addDays } from "@/lib/domain";
@@ -22,6 +27,8 @@ import {
   LiveMealCatalog,
   CuratedWeeklyPacksList,
   CuratedWeeklyPackDetail,
+  HomeWeeklyPackages,
+  useCatalogRefresh,
 } from "./CuratedWeeklyPacks";
 function IconPerson() {
   return (
@@ -227,20 +234,12 @@ export default function App({
               Meal Planner
             </Link>
             <Link
-              href={route === "/" ? "#ve-a-point" : "/#ve-a-point"}
-              className="ap-nav-link"
+              href="/about"
+              className={`ap-nav-link ${route === "/about" ? "active" : ""}`}
+              aria-current={route === "/about" ? "page" : undefined}
             >
               Về À Point
             </Link>
-            {user?.role === "KITCHEN" && (
-              <Link
-                href="/kitchen"
-                className={`ap-nav-link ${kitchen ? "active" : ""}`}
-                aria-current={kitchen ? "page" : undefined}
-              >
-                Khu bếp
-              </Link>
-            )}
           </nav>
           <div className="ap-header-actions">
             <button
@@ -362,7 +361,10 @@ export default function App({
             >
               Meal Planner
             </Link>
-            <Link href={route === "/" ? "#ve-a-point" : "/#ve-a-point"}>
+            <Link
+              href="/about"
+              className={route === "/about" ? "active" : undefined}
+            >
               Về À Point
             </Link>
             <Link href="/orders">Đơn hàng</Link>
@@ -394,8 +396,13 @@ export default function App({
         <main id="main" className="ap-main" tabIndex={-1} key={route}>
           {route === "/" ? (
             <Home data={data} />
+          ) : route === "/about" ? (
+            <AboutPoint />
           ) : route === "/meal-kits" ? (
-            <LiveMealCatalog recipes={data.recipes} />
+            <LiveMealCatalog
+              recipes={data.menuRecipes ?? data.recipes}
+              catalogDay={data.catalogDay}
+            />
           ) : route.startsWith("/meal-kits/") ? (
             <Product
               kit={data.kits.find((k) => k.id === route.split("/")[2])!}
@@ -502,7 +509,7 @@ export default function App({
                   Chuẩn từng phần, chất từng bữa.
                 </span>
               </span>
-              <span className="ap-footer-city">TP. Hồ Chí Minh • Hà Nội</span>
+              <span className="ap-footer-city">TP. Hồ Chí Minh</span>
             </div>
           </div>
         </footer>
@@ -511,11 +518,11 @@ export default function App({
   );
 }
 const STITCH_HOME_IMAGES = {
-  hero: "https://lh3.googleusercontent.com/aida/ALJJyrBWU_fFnP3WzZLRc0CtaFffYKE4HqTsvR4WUxlztsMeQFqAUNXz01FEmx_5K5gbh1BNYUeEoERVhyzb1MYIuSi-nyoR4CPuDcxGog45OCmQRgTYoMsu6-isM7mDNR5E41vUNvQSQ7syRDE20efTiI6qpNNdSl9dTl-MUPKe94wCb1uywUHSmP0dOexe5La1o246pzk3RBVVbmu3nJ6mMEgsKqomGRfvpIyrP2TPTnnLpgYaR2IL6odn",
+  hero: "https://lh3.googleusercontent.com/aida/ALJJyrBv6Dxn3L5LkHmaEBoH8fLPbvv1hIrDLbzsarMffsZOUCaGfgzfwasNwhT0MX_om7HvgUQRUzFmkLRZVuVanJzPPy1bx90RN8ZozXvi2Jb6mVEL51ymTLDfzsTh5w8izqohFCDHH7aoWAKUGzjFVfsft6fz1ydImWQkit2-6oRuLUpL8QNAxsyjDVaUdld5wfd_bS_UCdQhs2CKh5Fm-4Hzg22JBfZPh2rBlYW0SAtIyvhysankl3br5V492bMLRFIjjkJ38zr9",
   howItWorks:
     "https://lh3.googleusercontent.com/aida/ALJJyrB2-ojz-iSS5JYGyB4rtcuCtuaQsKMHyQ9d7ynKx_SK5SN6bgMoB97laAvfzdRZj_5obzVVnPoWNtzdbbw4Or7lIJrIf9hnaBwFdt3hjPCqtWrkkFf2ncSRB3_MGUELhRYIj9hgxMPz1R6Knt4-Kyxg41JiErLOxcbGJRCNc7UTaIXJf0iY5fuDQkpaZk0RHGyX6lhMJ1nnFQej1pzjvjK1MKulAur2StpCRoLmWLszRtcuJLQI2eVBYSKd5tIUQg",
   story:
-    "https://lh3.googleusercontent.com/aida/ALJJyrBPMAv58Qn-8DMEwTdXE5j0-oHL2SDLtFKcoJjytmXk-iMBoqUmuOOVWejH-RxqHNqOuhu4v7auH9qqEfPboCHi-mP14PdiRSbAJKNiRbQVrwnmjmC8GAfqjbgpH2WTH3-bswwErMEF8w0VjOi4DOr6623bYNWYvx3BjnrS5CJ9jM7YgPe582rB2N_htPnYF2myZRt6bi-UJXx0lM9C97YlkrmNiSKi8OaqFP18-vtuOGwcZxAeL5BMC_rWHaFStZS5fnXY",
+    "https://lh3.googleusercontent.com/aida/ALJJyrDSmUfr-hGRm8Tf-ZOr-NnCNOHR8-2r6C38809UpK4ZTOXoq-yiKuT6ycmYL5qZaO2D_nX9ra6toHkTmokFPeZsguOi5FA0tXYUsO5YQ0MdaREMP73cHy5_M6iK2tkBOo8NSgNFluY0kHdDRtLRs2qUAKBkU2rUt8jVplLA5nAtc61gj-YLQyqxDJNJimlmrbPjxr_J3d_lscK5PX3e9U2zdjUYweyeBVHHMO95vZWpntQzuY7ow70gfEeijGIWrecpkw",
   dishes: [
     "https://lh3.googleusercontent.com/aida/ALJJyrAaKp_k-gfaGyTQh_aqy1gmCbxFgbmwfJ2tIUFszxaC0fCUu7_SS2gQWrvGfvfpMAfd4DpVKu09VSgZewy7Xcy6TaATjSCCSCeB-yqv_48zaQwJRuaB9R7LIjIcm-kagoSp4gqY3-qxVFze2Wcx_ZnJ2ix7WN6-zXvegnB9cLEInTlrYAhGMMevBdUYBP-70U6YOKC0Xij-xNbs2uK5N8Df5gpNonsFzUlHEgx-hiLj-H4KWIDQK7AZIPJ8Xxaa0lI",
     "https://lh3.googleusercontent.com/aida/ALJJyrArSwY5nnJCHmx87QPA-1OfnFW7yUhXdiJNH5MMJ7VfacWnWYkas3Xf0Tlz5LeAc7VGxkj2Jfjxah42J8EaW0lYNmdLxQ3_qWKc3ZLfyJRPbtt1JXikeEcSBqnW7Cq_UVchusXwzeWyxDegxzVrtTJfRkGRcPjT6pQ0zIanq9mcsx92Fk2htNahgrqTDKRo5tT9ACjqBfom-hQXkquSaRomp2Sfme0k1Nc81DSCS0R6SC6W2LNvSxHisT_zUtq3rA60Z2iC",
@@ -524,191 +531,31 @@ const STITCH_HOME_IMAGES = {
   ],
 };
 
-function resolveHomeImageCandidates(src: string, slotIndex = 0): string[] {
-  if (/^https?:\/\//i.test(src) || /^\/images\/m\d{2}_/i.test(src)) {
-    return [src, "/images/m04_c_m_g_g_ng_c_i_th_a.jpeg"];
-  }
-  if (src.includes("kit-open")) {
-    return [
-      STITCH_HOME_IMAGES.howItWorks,
-      "/images/m15_c_m_chi_n_tr_ng_c_r_t_b_p_d_a_leo.jpeg",
-    ];
-  }
-  if (src.includes("kit-five")) {
-    return [STITCH_HOME_IMAGES.story, "/images/m05_b_x_o_b_ng_c_i_xanh.jpeg"];
-  }
-  if (src.includes("kit-three") || src.includes("hero")) {
-    return [STITCH_HOME_IMAGES.hero, "/images/m04_c_m_g_g_ng_c_i_th_a.jpeg"];
-  }
-  if (src.includes("ga-gung")) {
-    return [
-      STITCH_HOME_IMAGES.dishes[0],
-      "/images/m04_c_m_g_g_ng_c_i_th_a.jpeg",
-    ];
-  }
-  if (src.includes("dau-hu")) {
-    return [
-      STITCH_HOME_IMAGES.dishes[1],
-      "/images/m06_u_h_s_t_c_chua_h_nh_l.jpeg",
-    ];
-  }
-  if (src.includes("ca-chua")) {
-    return [
-      STITCH_HOME_IMAGES.dishes[1],
-      "/images/m02_c_basa_h_p_g_ng_h_nh_l_c_i_th_a.jpeg",
-    ];
-  }
-  if (src.includes("bo-nam") || src.includes("bun-bo")) {
-    return [
-      STITCH_HOME_IMAGES.dishes[2],
-      "/images/m05_b_x_o_b_ng_c_i_xanh.jpeg",
-    ];
-  }
-  if (src.includes("tom")) {
-    return [
-      STITCH_HOME_IMAGES.dishes[3],
-      "/images/m12_t_m_s_t_c_chua_h_ng_qu.jpeg",
-    ];
-  }
-  const idx = slotIndex % STITCH_HOME_IMAGES.dishes.length;
-  const localFallbacks = [
-    "/images/m04_c_m_g_g_ng_c_i_th_a.jpeg",
-    "/images/m02_c_basa_h_p_g_ng_h_nh_l_c_i_th_a.jpeg",
-    "/images/m05_b_x_o_b_ng_c_i_xanh.jpeg",
-    "/images/m12_t_m_s_t_c_chua_h_ng_qu.jpeg",
-  ];
-  return [STITCH_HOME_IMAGES.dishes[idx], localFallbacks[idx]];
-}
-
-function DishImage({
-  candidates,
-  alt,
-  className,
-  loading = "lazy",
-  fetchPriority,
-}: {
-  candidates: string[];
-  alt: string;
-  className?: string;
-  loading?: "lazy" | "eager";
-  fetchPriority?: "high" | "low" | "auto";
-}) {
-  const [idx, setIdx] = useState(0);
-  const src = candidates[idx] ?? "/images/m01_th_t_heo_x_o_ti_u_en_u_que.jpeg";
-  return (
-    <img
-      src={src}
-      alt={alt}
-      className={className}
-      loading={loading}
-      fetchPriority={fetchPriority}
-      onError={() => {
-        setIdx((prev) => (prev + 1 < candidates.length ? prev + 1 : prev));
-      }}
-    />
-  );
-}
-function KitCard({ kit }: { kit: AvailableKit }) {
-  return (
-    <article className="ap-kit-row-card">
-      <Link href={`/meal-kits/${kit.id}`} className="ap-kit-thumb">
-        <DishImage
-          key={kit.data.image}
-          candidates={resolveHomeImageCandidates(kit.data.image)}
-          alt={`Bộ nguyên liệu sơ chế của gói ${kit.name.toLowerCase()}`}
-        />
-      </Link>
-      <div className="ap-meal-card-body">
-        <span className="ap-badge-pill ap-badge-yellow">
-          {kit.data.recipes.length} bữa{" "}
-          {kit.data.schedule ? "trưa / tối" : "tối"} · 1–2 phần
-        </span>
-        <h3 className="ap-meal-title">
-          <Link href={`/meal-kits/${kit.id}`}>{kit.name}</Link>
-        </h3>
-        <p className="ap-meal-desc">{kit.data.description}</p>
-        <div className="ap-meal-footer">
-          <span className="ap-meal-price">{currency(kit.data.price1)}</span>
-          <Link className="ap-card-btn" href={`/meal-kits/${kit.id}`}>
-            Chọn gói
-          </Link>
-        </div>
-      </div>
-    </article>
-  );
-}
-function recipeCategories(r: ViewData["recipes"][number]): {
-  cats: ("high-protein" | "quick" | "balanced")[];
-  badge: string;
-  badgeClass: string;
-} {
-  const partIds = new Set(r.data.parts.map((p) => p.ingredientId));
-  const tags = r.data.tags.join(" ").toLowerCase();
-  const cats: ("high-protein" | "quick" | "balanced")[] = [];
-  const isProtein =
-    partIds.has("beef") ||
-    partIds.has("chicken") ||
-    partIds.has("fish") ||
-    partIds.has("shrimp") ||
-    tags.includes("bò") ||
-    tags.includes("gà") ||
-    tags.includes("hải sản");
-  const isQuick = r.data.minutes <= 20;
-  const isBalanced =
-    partIds.has("fish") ||
-    partIds.has("tofu") ||
-    partIds.has("broccoli") ||
-    partIds.has("greens") ||
-    tags.includes("chay");
-  if (isProtein) cats.push("high-protein");
-  if (isQuick) cats.push("quick");
-  if (isBalanced || !cats.length) cats.push("balanced");
-  if (r.data.minutes <= 15) {
-    return { cats, badge: "Nấu nhanh 15p", badgeClass: "ap-badge-orange" };
-  }
-  if (partIds.has("fish") || tags.includes("cá")) {
-    return { cats, badge: "Cân bằng • Omega-3", badgeClass: "ap-badge-green" };
-  }
-  if (tags.includes("chay") || partIds.has("tofu")) {
-    return {
-      cats,
-      badge: "Thanh đạm • Cân bằng",
-      badgeClass: "ap-badge-green",
-    };
-  }
-  if (partIds.has("shrimp") || tags.includes("hải sản")) {
-    return { cats, badge: "Vị cơm nhà", badgeClass: "ap-badge-yellow" };
-  }
-  return { cats, badge: "Giàu đạm", badgeClass: "ap-badge-yellow" };
-}
+const HOME_SAMPLE_SCHEDULE = [
+  {
+    day: "Thứ 2",
+    meals: [
+      { code: "M01", name: "Heo xào tiêu đen" },
+      { code: "M02", name: "Cá basa hấp gừng" },
+    ],
+  },
+  {
+    day: "Thứ 3",
+    meals: [
+      { code: "M04", name: "Cơm gà gừng cải thìa" },
+      { code: "M06", name: "Đậu hũ sốt cà chua" },
+    ],
+  },
+  {
+    day: "Thứ 4",
+    meals: [
+      { code: "M05", name: "Bò xào bông cải xanh" },
+      { code: "M03", name: "Trứng xào cà chua" },
+    ],
+  },
+];
 function Home({ data }: { data: ViewData }) {
-  const [filter, setFilter] = useState<
-    "all" | "high-protein" | "quick" | "balanced"
-  >("all");
-  const [detail, setDetail] = useState<Meal | null>(null);
-  const enrichedRecipes = data.recipes.map((r) => {
-    let meal: Meal | null = null;
-    try {
-      meal = calculateMeal(r, data.ingredients, 1, {
-        day:
-          r.data.menuSlot?.day ??
-          data.planningDays?.[0] ??
-          r.data.openDays?.[0] ??
-          "",
-        meal: r.data.menuSlot?.meal ?? "DINNER",
-      });
-    } catch {
-      meal = null;
-    }
-    const meta = recipeCategories(r);
-    const matchingKit = data.kits.find((k) => k.data.recipes.includes(r.id));
-    return { recipe: r, meal, meta, matchingKit };
-  });
-  const filteredRecipes = enrichedRecipes
-    .filter((item) => filter === "all" || item.meta.cats.includes(filter))
-    .slice(0, 4);
-  const plannerSlots = enrichedRecipes.slice(0, 4);
-  const slotDays = ["Thứ Hai", "Thứ Tư", "Thứ Sáu", "Chủ Nhật"];
+  useCatalogRefresh();
   return (
     <>
       {/* Section 1: Editorial Hero */}
@@ -717,7 +564,7 @@ function Home({ data }: { data: ViewData }) {
           <div className="ap-hero-copy">
             <div className="ap-eyebrow-pill">
               <span className="ap-dot ap-dot-red" aria-hidden="true" />
-              <span>À POINT · A PERSONALIZED MEAL-KIT EXPERIENCE</span>
+              <span>À POINT · BỮA ĂN ĐÚNG VỚI BẠN</span>
             </div>
             <h1 className="ap-hero-title font-slogan">
               Chuẩn từng phần, chất từng bữa.
@@ -728,21 +575,21 @@ function Home({ data }: { data: ViewData }) {
               trọn niềm vui tự tay nấu nướng.
             </p>
             <div className="ap-hero-ctas">
-              <Link href="/meal-kits" className="ap-btn-primary">
-                Khám phá thực đơn
+              <Link href="/planner" className="ap-btn-primary">
+                CÁ NHÂN HÓA THEO TUẦN NGAY
               </Link>
-              <Link href="/planner" className="ap-btn-secondary">
-                Để À Point gợi ý nhé!
+              <Link href="/meal-kits" className="ap-btn-secondary">
+                KHÁM PHÁ THỰC ĐƠN TUẦN
               </Link>
             </div>
             <div className="ap-tagline-strip">
-              <div className="ap-tagline-item strong">
+              <div className="ap-tagline-item">
                 <span className="ap-dot ap-dot-green" aria-hidden="true" />
                 <span>Everything, at the right point.</span>
               </div>
               <div className="ap-tagline-item">
                 <span className="ap-dot ap-dot-red" aria-hidden="true" />
-                <span>The best meals begin long before the first bite.</span>
+                <span>Bữa ngon bắt đầu từ những điều đúng nhất.</span>
               </div>
             </div>
           </div>
@@ -755,20 +602,10 @@ function Home({ data }: { data: ViewData }) {
                     STITCH_HOME_IMAGES.hero,
                     "/images/m04_c_m_g_g_ng_c_i_th_a.jpeg",
                   ]}
-                  alt="Minh họa bữa ăn hoàn chỉnh cùng nguyên liệu tươi của À Point"
+                  alt="Minh họa bộ nguyên liệu nấu ăn À Point trên thớt gỗ"
                   loading="eager"
                   fetchPriority="high"
                 />
-              </div>
-              <div className="ap-hero-sticker">Chuẩn bị sẵn • Nấu tại nhà</div>
-              <div className="ap-hero-ticket">
-                <div className="ap-ticket-left">
-                  <span className="ap-ticket-dot" aria-hidden="true" />
-                  <span className="ap-ticket-title">
-                    Hộp Meal Kit Cá Nhân Hóa
-                  </span>
-                </div>
-                <span className="ap-ticket-meta">1–2 phần • Đủ gia vị</span>
               </div>
             </div>
           </div>
@@ -776,144 +613,7 @@ function Home({ data }: { data: ViewData }) {
       </section>
 
       {/* Bold Color-Block Slogan Band */}
-      <div className="ap-slogan-band">
-        <div className="ap-wrap ap-slogan-inner">
-          <span className="ap-slogan-txt font-slogan">
-            Chuẩn từng phần, chất từng bữa
-          </span>
-          <span className="ap-dot ap-dot-yellow" aria-hidden="true" />
-          <span className="ap-slogan-txt font-slogan">
-            Everything, at the right point
-          </span>
-          <span className="ap-dot ap-dot-yellow" aria-hidden="true" />
-          <span className="ap-slogan-badge">
-            Nguyên liệu tươi sơ chế trong ngày
-          </span>
-          <span className="ap-dot ap-dot-yellow" aria-hidden="true" />
-          <span className="ap-slogan-badge">
-            Tự tay nấu ngon không cần đi chợ
-          </span>
-        </div>
-      </div>
-
-      {/* Section 2: Featured Meal Kits & Weekly Menu */}
-      <section id="thuc-don" className="ap-wrap ap-section">
-        <div className="ap-menu-head">
-          <div className="ap-menu-titles">
-            <span className="ap-eyebrow-text">Thực đơn tuần này</span>
-            <h2 className="ap-headline-lg">Tuần này, mình nấu món gì nhỉ?</h2>
-            <p className="ap-body-md">
-              Những món ngon đã được chuẩn bị sẵn nguyên liệu, chờ bạn trổ tài.
-            </p>
-          </div>
-          <div
-            className="ap-filter-tabs"
-            role="tablist"
-            aria-label="Lọc thực đơn"
-          >
-            {(
-              [
-                ["all", "Tất cả"],
-                ["high-protein", "Giàu đạm"],
-                ["quick", "Nấu nhanh 15p"],
-                ["balanced", "Cân bằng"],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={filter === key}
-                className={`ap-filter-btn ${filter === key ? "active" : ""}`}
-                onClick={() => setFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="ap-meal-grid">
-          {filteredRecipes.map(({ recipe, meal, meta, matchingKit }, idx) => (
-            <article key={recipe.id} className="ap-meal-card">
-              <div className="ap-meal-img-box">
-                <DishImage
-                  key={recipe.data.image}
-                  candidates={resolveHomeImageCandidates(
-                    recipe.data.image,
-                    idx,
-                  )}
-                  alt={`Thành phẩm ${recipe.name.toLowerCase()}`}
-                />
-              </div>
-              <div className="ap-meal-card-body">
-                <span className={`ap-badge-pill ${meta.badgeClass}`}>
-                  {meta.badge}
-                </span>
-                <h3 className="ap-meal-title">
-                  {matchingKit ? (
-                    <Link href={`/meal-kits/${matchingKit.id}`}>
-                      {recipe.name}
-                    </Link>
-                  ) : (
-                    recipe.name
-                  )}
-                </h3>
-                <p className="ap-meal-desc">{recipe.data.description}</p>
-              </div>
-              <div className="ap-meal-meta">
-                <span>{recipe.data.minutes} phút</span>
-                <span>{meal ? `${meal.kcal} kcal` : "Đủ dinh dưỡng"}</span>
-                <span>1–2 phần</span>
-              </div>
-              <div className="ap-meal-footer">
-                <span className="ap-meal-price">
-                  {currency(recipe.data.price)}
-                </span>
-                {meal ? (
-                  <button
-                    type="button"
-                    className="ap-card-btn"
-                    onClick={() => setDetail(meal)}
-                  >
-                    Xem chi tiết
-                  </button>
-                ) : (
-                  <Link
-                    href={
-                      matchingKit
-                        ? `/meal-kits/${matchingKit.id}`
-                        : "/meal-kits"
-                    }
-                    className="ap-card-btn"
-                  >
-                    Xem chi tiết
-                  </Link>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-
-        {!!data.kits.length && (
-          <div className="ap-kits-sub">
-            <h3 className="ap-kits-sub-title">
-              Gói meal-kit chuẩn đặt trước theo tuần
-            </h3>
-            <div className="ap-kits-grid">
-              {data.kits.map((k) => (
-                <KitCard key={k.id} kit={k} />
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="ap-menu-cta-wrap">
-          <Link href="/meal-kits" className="ap-btn-outline">
-            Xem tất cả món ăn
-          </Link>
-        </div>
-      </section>
+      <SloganMarquee />
 
       {/* Section 3: How It Works */}
       <section className="ap-how-section">
@@ -924,86 +624,59 @@ function Home({ data }: { data: ViewData }) {
                 Cách À Point hoạt động
               </span>
               <h2 className="ap-display-lg">
-                Một chút chuẩn bị, thêm nhiều niềm vui.
+                Thèm món gì, chọn món đó. Phần chuẩn bị để tụi mình lo!
               </h2>
               <p className="ap-body-lg">
-                Everything prepared just right, so you can cook your way.
+                Bữa cơm nhà ngon lành không cần phải bắt đầu từ buổi sáng đi chợ
+                vội vã. Chỉ với 3 bước gọn nhẹ cùng À Point:
               </p>
-            </div>
-            <div className="ap-how-visual">
-              <div className="ap-how-frame">
-                <div className="ap-how-frame-inner">
-                  <DishImage
-                    candidates={[
-                      STITCH_HOME_IMAGES.howItWorks,
-                      "/images/m15_c_m_chi_n_tr_ng_c_r_t_b_p_d_a_leo.jpeg",
-                    ]}
-                    alt="Nguyên liệu đóng gói định lượng sẵn và thẻ công thức À Point"
-                  />
-                </div>
-              </div>
-              <svg
-                className="ap-how-svg-accent"
-                viewBox="0 0 64 64"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M18 46C14 30 26 14 48 14C48 34 34 48 18 46Z"
-                  fill="#F1AA1A"
-                />
-                <path
-                  d="M21 44C17 28 29 16 50 16"
-                  stroke="#584D38"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                />
-                <circle cx="46" cy="44" r="8" fill="#D3160C" />
-                <circle cx="46" cy="44" r="3" fill="#FCFBEC" />
-              </svg>
             </div>
           </div>
 
           <div className="ap-steps-grid" aria-label="Ba bước mua meal kit">
             <article className="ap-step-card">
               <div className="ap-step-top">
-                <span className="ap-step-num">01</span>
+                <span className="ap-step-num">Bước 01</span>
                 <span className="ap-step-icon">
                   <IconMenuBook />
                 </span>
               </div>
-              <h3 className="ap-step-title">Chọn món vừa ý.</h3>
+              <h3 className="ap-step-title">01. Chọn món hợp gu</h3>
               <p className="ap-step-desc">
-                Tự chọn món yêu thích hoặc để À Point gợi ý theo nhu cầu của
-                bạn.
+                Lướt thực đơn tuần hoặc để À Point gợi ý lịch ăn theo khẩu vị,
+                mức calo và thời gian nấu của riêng bạn.
               </p>
             </article>
 
             <article className="ap-step-card">
               <div className="ap-step-top">
-                <span className="ap-step-num">02</span>
+                <span className="ap-step-num">Bước 02</span>
                 <span className="ap-step-icon">
                   <IconInventory />
                 </span>
               </div>
-              <h3 className="ap-step-title">Nhận nguyên liệu đã sẵn sàng.</h3>
+              <h3 className="ap-step-title">
+                02. Tụi mình sơ chế & giao tận nơi
+              </h3>
               <p className="ap-step-desc">
-                Nguyên liệu được sơ chế, chia khẩu phần và gia vị được định
-                lượng theo từng công thức.
+                Nguyên liệu tươi trong ngày được nhặt rửa sạch, cắt thái vừa ăn
+                và chia sẵn gói gia vị chuẩn vị từng bữa.
               </p>
             </article>
 
             <article className="ap-step-card">
               <div className="ap-step-top">
-                <span className="ap-step-num">03</span>
+                <span className="ap-step-num">Bước 03</span>
                 <span className="ap-step-icon">
                   <IconSkillet />
                 </span>
               </div>
-              <h3 className="ap-step-title">Vào bếp thôi!</h3>
+              <h3 className="ap-step-title">
+                03. Bật bếp thôi, tới lượt bạn rồi!
+              </h3>
               <p className="ap-step-desc">
-                Làm theo hướng dẫn, tự tay hoàn thiện món ăn và thưởng thức theo
-                cách của bạn.
+                Mở hộp ra là nấu ngay theo thẻ hướng dẫn từng bước. Gọn gàng sau
+                20–25 phút, không thừa thãi, không lỉnh kỉnh.
               </p>
             </article>
           </div>
@@ -1014,95 +687,87 @@ function Home({ data }: { data: ViewData }) {
       <section id="meal-planner" className="ap-wrap ap-section">
         <div className="ap-planner-grid">
           <div className="ap-planner-copy">
-            <span className="ap-badge-pill ap-badge-orange">
-              Bạn đã biết mình muốn ăn gì chưa?
-            </span>
             <h2 className="ap-display-lg ap-planner-title">
-              <span className="ap-planner-line">Hôm nay ăn gì?</span>
-              <span className="ap-planner-line">Để À Point gợi ý nhé!</span>
+              <span className="ap-planner-line">Chưa biết tuần này ăn gì?</span>
+              <span className="ap-planner-line">
+                Để À Point lên lịch cùng bạn nhé!
+              </span>
             </h2>
             <p className="ap-body-lg">
-              Chia sẻ khẩu vị, ngân sách và mục tiêu của bạn. À Point sẽ gợi ý
-              những món phù hợp từ thực đơn hiện có — hoặc tự chọn món theo ý
-              bạn từ thực đơn tuần.
+              Chọn mục tiêu dinh dưỡng, nguyên liệu ưu tiên và số bữa mỗi tuần.
+              À Point sẽ sắp xếp thực đơn phù hợp để bạn duyệt lại trước khi
+              đặt.
             </p>
             <div className="ap-hero-ctas">
               <Link href="/planner" className="ap-btn-primary ap-btn-sm">
-                Lên thực đơn cho tôi
-              </Link>
-              <Link href="/meal-kits" className="ap-btn-secondary ap-btn-sm">
-                Xem thực đơn tuần
-              </Link>
-            </div>
-            <div className="ap-planner-subblock">
-              <h3>Một bữa cho hôm nay, hay chuẩn bị cho cả tuần?</h3>
-              <p>
-                Chọn từng meal-kit riêng lẻ hoặc chọn gói 3–5 kit trả trước. Bạn
-                chủ động lựa chọn món và lịch giao phù hợp với kế hoạch nấu ăn
-                của mình.
-              </p>
-              <Link href="/meal-kits" className="ap-inline-cta">
-                Khám phá các gói meal-kit →
+                CÁ NHÂN HÓA THEO TUẦN NGAY
               </Link>
             </div>
           </div>
 
-          <div className="ap-planner-board">
-            <div className="ap-planner-status">
-              <div className="ap-status-left">
-                <span className="ap-dot ap-dot-green" aria-hidden="true" />
-                <span>Kế hoạch tuần • 2 người • 4 bữa</span>
-              </div>
-              <span className="ap-status-right">
-                Giao hàng theo ca trưa / chiều tối
-              </span>
+          <div className="ap-sample-board" aria-label="Lịch ăn mẫu minh họa">
+            <div className="ap-sample-heading">
+              <h3 className="font-slogan">Lịch ăn mẫu</h3>
+              <span>1.850 kcal/ngày · Minh họa</span>
             </div>
-
-            <div className="ap-slot-grid">
-              {plannerSlots.map(({ recipe, meal, meta }, idx) => (
-                <button
-                  key={recipe.id}
-                  type="button"
-                  className="ap-slot-card"
-                  onClick={() =>
-                    meal ? setDetail(meal) : (location.href = "/planner")
-                  }
-                >
-                  <div className="ap-slot-thumb">
-                    <DishImage
-                      key={`${recipe.id}-${idx}`}
-                      candidates={resolveHomeImageCandidates(
-                        recipe.data.image,
-                        idx,
-                      )}
-                      alt={recipe.name}
-                    />
-                  </div>
-                  <div className="ap-slot-info">
-                    <div className="ap-slot-top">
-                      <span className="ap-slot-day">
-                        {slotDays[idx] ?? `Ngày ${idx + 1}`}
-                      </span>
-                      <span className="ap-slot-kcal">
-                        {meal
-                          ? `${meal.kcal} kcal`
-                          : `${recipe.data.minutes} phút`}
-                      </span>
-                    </div>
-                    <h3 className="ap-slot-name">{recipe.name}</h3>
-                    <p className="ap-slot-sub">
-                      2 phần • {recipe.data.minutes} phút • {meta.badge}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
+            <p className="ap-sample-meta">
+              Cân bằng dinh dưỡng · Trưa & tối · Nấu 20–25 phút
+            </p>
+            <table className="ap-sample-table">
+              <caption className="sr-only">
+                Thực đơn trưa và tối mẫu cho ba ngày
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span className="sr-only">Ngày</span>
+                  </th>
+                  <th scope="col" className="font-slogan">
+                    Trưa
+                  </th>
+                  <th scope="col" className="font-slogan">
+                    Tối
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {HOME_SAMPLE_SCHEDULE.map(({ day, meals }) => (
+                  <tr className="ap-sample-day" key={day}>
+                    <th scope="row" className="ap-sample-weekday font-slogan">
+                      {day}
+                    </th>
+                    {meals.map((dish) => (
+                      <td key={dish.code}>
+                        <div className="ap-sample-meal">
+                          <DishImage
+                            candidates={[
+                              DISH_IMAGE_LIBRARY.find(
+                                (image) => image.code === dish.code,
+                              )!.image,
+                            ]}
+                            alt={dish.name}
+                          />
+                          <span>{dish.name}</span>
+                        </div>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
 
       {/* Section 5: Brand Story */}
-      <section id="ve-a-point" className="ap-story-section">
+      <HomeWeeklyPackages packages={data.weeklyPackages ?? []} />
+      <HomeMenuCarousel
+        recipes={data.menuRecipes ?? data.recipes}
+        ingredients={data.ingredients}
+        catalogDay={data.catalogDay}
+      />
+
+      <section id="ve-a-point" className="ap-story-section ap-story-teaser">
         <div className="ap-wrap ap-story-grid">
           <div className="ap-story-visual-col">
             <div className="ap-story-visual">
@@ -1120,67 +785,43 @@ function Home({ data }: { data: ViewData }) {
 
           <div className="ap-story-copy-col">
             <div className="ap-story-head">
-              <span className="ap-badge-pill ap-badge-red">
-                Câu chuyện À Point
-              </span>
-              <h2 className="ap-display-lg">
+              <span className="ap-badge-pill ap-badge-red">Về À Point</span>
+              <h2 className="ap-headline-lg">
                 Bữa ăn bắt đầu trước khi bật bếp.
               </h2>
             </div>
 
-            <p className="ap-body-lg">
-              Đằng sau một bữa ăn tự nấu là nhiều công đoạn hơn chúng ta nghĩ:
-              chọn món, mua nguyên liệu, sơ chế và cân đong từng thành phần. À
-              Point giúp bạn đơn giản hóa những bước chuẩn bị ấy, để vẫn giữ
-              trọn trải nghiệm tự tay nấu nướng.{" "}
-              <strong>
-                <em>The best meals begin long before the first bite.</em>
-              </strong>
+            <p className="ap-body-md">
+              Nghĩ món, đi chợ, nhặt rau rồi cân đong gia vị... Có quá nhiều
+              việc lặt vặt trước khi một bữa cơm thực sự bắt đầu. À Point chuẩn
+              bị sẵn nguyên liệu tươi mỗi ngày, chia định lượng theo từng công
+              thức — giữ lại cho bạn phần vui nhất: tự tay nấu một bữa ngon lành
+              cho chính mình.
             </p>
 
             <div className="ap-story-quote-bar">
               <span className="ap-story-quote">
                 “Không cần nhiều hơn. Chỉ cần đúng hơn.”
               </span>
-              <Link href="/planner" className="ap-story-btn">
-                Khám phá câu chuyện À Point
+              <Link href="/about" className="ap-story-btn font-slogan">
+                ĐỌC CÂU CHUYỆN CỦA À POINT →
               </Link>
             </div>
 
-            <div className="ap-story-closing">
-              <h3>The art of getting it just right.</h3>
-              <p>
-                Không chỉ là chuẩn bị một bộ nguyên liệu. Đó là cách À Point
-                chăm chút để mọi thứ trở nên vừa vặn hơn với bạn.
-              </p>
-            </div>
-
-            <div className="ap-values-grid">
-              <div className="ap-value-pill">01 · Personalization</div>
-              <div className="ap-value-pill">02 · Precision</div>
-              <div className="ap-value-pill">03 · Convenience</div>
-              <div className="ap-value-pill">04 · Enjoyment</div>
-              <div className="ap-value-pill">05 · Thoughtfulness</div>
-              <div className="ap-value-pill">06 · Health &amp; Well-being</div>
-            </div>
-
-            <div className="ap-story-bottom-slogans">
-              <span className="ap-slogan-txt font-slogan">
-                Chuẩn từng phần, chất từng bữa.
+            <div className="ap-story-values">
+              <span className="font-slogan">
+                01 · Cá nhân hóa theo thể trạng
               </span>
-              <span className="ap-story-bottom-tag">
-                Everything, at the right point.
+              <span className="font-slogan">
+                02 · Định lượng chuẩn từng bữa
+              </span>
+              <span className="font-slogan">
+                03 · Nguyên liệu tươi mỗi ngày
               </span>
             </div>
           </div>
         </div>
       </section>
-
-      {detail && (
-        <Drawer title={detail.name} onClose={() => setDetail(null)}>
-          <MealDetail meal={detail} />
-        </Drawer>
-      )}
     </>
   );
 }

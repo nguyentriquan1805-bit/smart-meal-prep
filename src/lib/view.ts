@@ -25,8 +25,13 @@ export type Stock = {
   reserved: string;
 };
 export type ViewData = {
-  curation?: {weeks:import("./curation-types").CurationWeek[];packages:import("./curation-types").CuratedPackage[]};
-  weeklyPackages?:import("./curation-types").CuratedPackage[];
+  catalogDay?: string;
+  menuRecipes?: Recipe[];
+  curation?: {
+    weeks: import("./curation-types").CurationWeek[];
+    packages: import("./curation-types").CuratedPackage[];
+  };
+  weeklyPackages?: import("./curation-types").CuratedPackage[];
   menuOffers?: Recipe[];
   kitchenKits?: import("./kitchen-kits").KitchenKit[];
   kitchenIssues?: {
@@ -88,7 +93,12 @@ export type ViewData = {
     summary?: {
       nextDay?: string;
       movedCount?: number;
-      moved?: { ingredientId: string; name: string; unit: string; quantity: number }[];
+      moved?: {
+        ingredientId: string;
+        name: string;
+        unit: string;
+        quantity: number;
+      }[];
     };
   }[];
   inventoryRevision?: number;

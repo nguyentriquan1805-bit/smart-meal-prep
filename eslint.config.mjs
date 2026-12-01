@@ -6,8 +6,11 @@ export default defineConfig([
   ...ts,
   globalIgnores([
     ".next/**",
+    ".open-next/**",
+    ".wrangler/**",
     ".agents/**",
     ".codex/**",
+    ".impeccable/**",
     ".local/**",
     "qa/**",
     "playwright-report/**",

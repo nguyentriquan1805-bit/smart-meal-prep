@@ -37,13 +37,15 @@ export default async function Page({
         "auth",
         "credits",
         "kitchen",
+        "about",
       ].includes(parts[0])
     ) ||
     (parts.length > 2 && !isKitchenIngredientDay)
   )
     notFound();
   if (
-    (["planner", "auth", "credits"].includes(parts[0]) && parts.length !== 1) ||
+    (["planner", "auth", "credits", "about"].includes(parts[0]) &&
+      parts.length !== 1) ||
     (["plan", "checkout"].includes(parts[0]) && parts.length !== 2)
   )
     notFound();
@@ -106,7 +108,7 @@ export default async function Page({
     } catch {
       notFound();
     }
-  } else if (path !== "/auth") {
+  } else if (path !== "/auth" && path !== "/about") {
     Object.assign(data, await publicCatalog());
     if (
       parts[0] === "meal-kits" &&
@@ -117,7 +119,7 @@ export default async function Page({
     if (
       parts[0] === "weekly-packs" &&
       parts[1] &&
-      !data.weeklyPackages?.some(p=>p.id===parts[1])
+      !data.weeklyPackages?.some((p) => p.id === parts[1])
     )
       notFound();
     if (path === "/planner" && s?.user)

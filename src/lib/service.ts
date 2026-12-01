@@ -1,4 +1,4 @@
-import { curationData } from "./curation-service";
+import { curationData, reviewedWeekMenu } from "./curation-service";
 import { adjustServiceCapacity } from "./service-capacity";
 import { createKitchenKits } from "./kitchen-kits";
 import { offeredRecipes, menuMeals, serviceFailures } from "./menu-meals";
@@ -244,12 +244,31 @@ export async function publicCatalog() {
       ),
     })),
   );
-  const planning = await offeredRecipes(pool, true);
+  const [planning, curated, previews] = await Promise.all([
+    offeredRecipes(pool, true),
+    curationData(pool, true),
+    reviewedWeekMenu(),
+  ]);
+  const offerKey = (recipe: Recipe) =>
+    `${recipe.data.sourceRecipeId ?? recipe.id}|${recipe.data.menuSlot?.day}|${recipe.data.menuSlot?.meal}`;
+  const menuRecipes = [...c.recipes];
+  for (const recipe of previews) {
+    if (
+      !menuRecipes.some((offer) => offerKey(offer) === offerKey(recipe)) &&
+      sourceIngredientIssues(recipe, c.ingredients).length === 0 &&
+      recipe.data.parts.every((part) =>
+        c.ingredients.some((ingredient) => ingredient.id === part.ingredientId),
+      )
+    )
+      menuRecipes.push(recipe);
+  }
   return {
+    catalogDay: today(),
     recipes: c.recipes,
+    menuRecipes,
     ingredients: c.ingredients,
     kits,
-    weeklyPackages: (await curationData(pool,true)).packages,
+    weeklyPackages: curated.packages,
     planningDays: [...new Set(planning.map((r) => r.data.menuSlot!.day))]
       .filter((d) => d >= today())
       .sort(),

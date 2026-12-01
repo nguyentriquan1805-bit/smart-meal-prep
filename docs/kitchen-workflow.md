@@ -1,12 +1,18 @@
 # Luồng vận hành bếp hiện hành — 25/11/2026
 
+**Thao tác duyệt gọn:** nút **Duyệt & hiển thị thực đơn** nằm cạnh **Lưu danh sách tuần**, không cần checkbox hay khung xác nhận riêng. Gói nháp giữ nội dung sau khi lưu; trước nút công bố hiển thị số bữa đã chọn và tên bữa còn thiếu. Gói đầy đủ cần 14 bữa (trưa/tối × 7 ngày) với công thức đã duyệt.
+
+**Gói tuần và ảnh riêng — migration 023:** Mỗi ô trưa/tối của gói tìm được bất kỳ món nào trong toàn bộ 42 món đã lưu, bằng mã hoặc vài chữ trong tên (có thể gõ không dấu). Bếp tự xếp món vào ngày/bữa của gói. Giá từng ngày vẫn cộng từ hai món. Mục **Ảnh riêng của gói** nhận tối đa 6 ảnh JPG/PNG/WebP; ảnh đầu tiên làm đại diện, có nút đổi ảnh đại diện và bỏ ảnh khỏi gói. Ảnh được lưu trong database, không phụ thuộc ổ đĩa local. Lưu gói để gắn ảnh; ảnh của các món được thêm tự động, không bị giới hạn 4 ảnh. Khách xem ảnh đại diện, bấm ảnh nhỏ hoặc mũi tên để xem các ảnh còn lại. Lịch món bên dưới vẫn lọc theo ngày khách chọn. Lưu nháp và duyệt/công bố là hai thao tác riêng.
+
+**Cập nhật 01/12/2026 — xem thực đơn khác với mở bán:** chạy migration 022. Bếp chọn tối đa 42 món (có nút **Chọn hết**) → **Lưu danh sách tuần** → xác nhận đã kiểm tra → **Duyệt & hiển thị thực đơn**. Món của tuần đã duyệt được xem trước trên trang chủ và Thực đơn, kể cả khi chưa có thực nhập; việc nhận đặt vẫn giữ điều kiện thực nhập, duyệt/mở bán bữa và năng lực ca. Thay danh sách hoặc phiên bản công thức cần duyệt lại. Gói tuần do bếp ghép và công bố riêng sẽ tự xuất hiện ở khối gói trên trang chủ.
+
 Tài liệu này thay hướng dẫn công bố cả ngày và trừ kho khi đóng gói ở bản trước. Áp dụng migration 014–018, bảo toàn lịch sử đơn. Xem [hướng dẫn thao tác](kitchen-day-guide.md) và [nghiệm thu](kitchen-acceptance.md).
 
 1. Bếp nhập dự kiến tuần bằng Excel bốn cột. Xem chênh lệch theo ngày trước khi thay kế hoạch. Không tạo tồn bán được.
 2. Đến ngày, nhận phiếu đề xuất, điều chỉnh lượng rồi xác nhận. **Nhập bổ sung** là lượng chuyến mới; **Sửa tổng thực nhập** là sửa sai có lý do, phiên bản và trước/sau.
 3. Công thức nằm trong thư viện với phiên bản, nguồn, đủ nguyên liệu và cơ sở cân trước/sau sơ chế. Có thể lưu nháp khi chưa có hàng. Công thức đã duyệt được dùng lại nhiều bữa, không tạo 42 bản sao để duyệt lặp.
 4. Menu tuần có 14 bữa, mỗi bữa ba phương án. Món bếp chỉ định đứng đầu; khách thấy một đề xuất và chỉ thấy hai món còn lại khi đổi. Kiểm tra nguyên liệu theo ngày, dị ứng/kiểu ăn, giá/kcal và tổng thời gian chuẩn bị+nấu.
-5. Duyệt **nội dung từng bữa** để xuất hiện trong kế hoạch tuần. Mở bán riêng từng bữa sau khi đủ thực nhập, cấu hình giờ Việt Nam và năng lực ca. Chưa cấu hình thì chưa nhận đơn. Các gói lấy từ bữa đang mở.
+5. Duyệt **danh sách tuần** để khách xem thực đơn. Sau đó duyệt từng bữa và mở bán khi đủ thực nhập, cấu hình giờ Việt Nam và năng lực ca. Chưa cấu hình thì chưa nhận đơn. Gói cố định có bước duyệt/công bố riêng; công bố gói không tự mở nhận đặt các bữa.
 6. Kế hoạch cá nhân hóa chưa giữ hàng. Khách chỉ chọn mua các bữa đang mở và còn đủ hàng; các bữa chờ không vào báo giá/thu tiền. Một lần tạo kế hoạch đầu tiên miễn phí, tiếp theo dùng lượt/mã như trước.
 7. Xác nhận đơn kiểm tra lại giá/phiên bản, giờ, số phần, lượt giao và thực nhập trong một giao dịch khóa kho. Chuẩn và cá nhân hóa dùng cùng quỹ tồn. Công việc tính theo số phần từng bữa; ghép giao không giải phóng năng lực chuẩn bị.
 8. **Xác nhận xuất để sơ chế** trừ kho FIFO một lần. Kit dùng snapshot đã mua, mã duy nhất, định lượng một phần/cả kit, nhãn gia vị, dị ứng và hướng dẫn đúng phiên bản. Chín mục checklist lưu người/thời gian/ghi chú trên server.

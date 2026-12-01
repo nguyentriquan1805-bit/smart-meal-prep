@@ -3,9 +3,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { CuratedPackage } from "@/lib/curation-types";
+import { curationPackageGallery } from "@/lib/curation-types";
 import { PACK_DAYS, packDateLabel } from "@/lib/weekly-packs";
-import { currency, addDays } from "@/lib/domain";
-function useWeeklyPackageRefresh() {
+import { currency, addDays, weekStart } from "@/lib/domain";
+import DishImage from "./DishImage";
+export function useCatalogRefresh() {
   const router = useRouter();
   useEffect(() => {
     const refresh = () => {
@@ -13,16 +15,81 @@ function useWeeklyPackageRefresh() {
     };
     const timer = window.setInterval(refresh, 60000);
     window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, [router]);
 }
-function Collage({ pack }: { pack: CuratedPackage }) {
+export function HomeWeeklyPackages({
+  packages,
+}: {
+  packages: CuratedPackage[];
+}) {
+  const count = packages.length;
   return (
-    <div className="curation-collage" data-count={pack.images.length}>
-      {pack.images.map((src) => (
+    <section className="ap-home-packs" aria-labelledby="home-packs-title">
+      <div className="ap-wrap">
+        <div className="ap-home-packs-heading">
+          <span className="ap-home-packs-label font-slogan">
+            {count > 0
+              ? `${count} gói thực đơn phối sẵn`
+              : "Gói thực đơn phối sẵn"}
+          </span>
+          <h2 className="ap-display-lg" id="home-packs-title">
+            Ngại chọn từng món? Chọn ngay một gói hợp gu cho cả tuần
+          </h2>
+        </div>
+        {count > 0 ? (
+          <div className="ap-home-packs-grid">
+            {packages.map((pack, index) => (
+              <Link
+                className="ap-home-pack"
+                href={`/weekly-packs/${pack.id}`}
+                key={pack.id}
+              >
+                <DishImage
+                  candidates={[
+                    pack.images[0] ??
+                      pack.recipes[0]?.data.image ??
+                      "/images/recipe-placeholder.svg",
+                  ]}
+                  alt={`Món đại diện của gói ${pack.name}`}
+                />
+                <div className="ap-home-pack-copy">
+                  <span className="ap-home-pack-number font-slogan">
+                    Gói {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <h3>{pack.name}</h3>
+                  {pack.description && <p>{pack.description}</p>}
+                </div>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="ap-home-packs-empty">
+            Bếp đang chuẩn bị các gói của tuần này. Gói sẽ xuất hiện tại đây sau
+            khi được duyệt và công bố.
+          </p>
+        )}
+        <Link className="ap-home-packs-cta font-slogan" href="/weekly-packs">
+          {count > 0
+            ? `KHÁM PHÁ CHI TIẾT ${count} GÓI →`
+            : "XEM GÓI ĂN THEO TUẦN →"}
+        </Link>
+      </div>
+    </section>
+  );
+}
+function Collage({ pack }: { pack: CuratedPackage }) {
+  const images = pack.packageImages?.length
+    ? [pack.packageImages[0]]
+    : pack.images.slice(0, 4);
+  return (
+    <div className="curation-collage" data-count={images.length}>
+      {images.map((src) => (
         <img
           key={src}
           src={src}
@@ -33,12 +100,100 @@ function Collage({ pack }: { pack: CuratedPackage }) {
     </div>
   );
 }
+export function PackageGallery({ pack }: { pack: CuratedPackage }) {
+  const images = curationPackageGallery(pack);
+  const [selected, setSelected] = useState<string | null>(null);
+  const index = Math.max(
+    0,
+    images.findIndex((image) => image.src === selected),
+  );
+  const current = images[index];
+  return (
+    <div className="wp-package-gallery">
+      <div className="wp-gallery-main">
+        <DishImage
+          candidates={current ? [current.src] : []}
+          alt={current?.alt ?? `Gói ${pack.name}`}
+        />
+        {images.length > 1 && (
+          <>
+            <button
+              type="button"
+              className="wp-gallery-arrow left"
+              aria-label="Ảnh trước của gói"
+              onClick={() =>
+                setSelected(
+                  images[(index - 1 + images.length) % images.length].src,
+                )
+              }
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path d="m15 6-6 6 6 6" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="wp-gallery-arrow right"
+              aria-label="Ảnh tiếp theo của gói"
+              onClick={() =>
+                setSelected(images[(index + 1) % images.length].src)
+              }
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </button>
+          </>
+        )}
+      </div>
+      {current && (
+        <p className="wp-gallery-caption" aria-live="polite">
+          {current.alt}{" "}
+          <span>
+            {index + 1}/{images.length}
+          </span>
+        </p>
+      )}
+      {images.length > 1 && (
+        <div
+          className="wp-package-thumbnails"
+          aria-label="Ảnh riêng và ảnh món trong gói"
+        >
+          {images.map((image, imageIndex) => (
+            <button
+              type="button"
+              key={image.src}
+              className="wp-thumb-btn"
+              aria-pressed={imageIndex === index}
+              aria-label={`Xem ${image.alt}`}
+              onClick={() => setSelected(image.src)}
+            >
+              <DishImage candidates={[image.src]} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 export function CuratedWeeklyPacksList({
   packages,
 }: {
   packages: CuratedPackage[];
 }) {
-  useWeeklyPackageRefresh();
+  useCatalogRefresh();
   return (
     <section className="ap-wrap ap-section wp-styles">
       <div className="ap-section-head">
@@ -81,7 +236,7 @@ export function CuratedWeeklyPacksList({
   );
 }
 export function CuratedWeeklyPackDetail({ pack }: { pack: CuratedPackage }) {
-  useWeeklyPackageRefresh();
+  useCatalogRefresh();
   const [days, setDays] = useState([0, 1, 2, 3, 4, 5, 6]),
     [servings, setServings] = useState<1 | 2>(1),
     [notice, setNotice] = useState("");
@@ -89,17 +244,6 @@ export function CuratedWeeklyPackDetail({ pack }: { pack: CuratedPackage }) {
     pack.dailyPrices
       .filter((d) => days.includes(d.dayIndex))
       .reduce((n, d) => n + d.price, 0) * servings;
-  const filtered = {
-    ...pack,
-    images: [
-      ...new Set(
-        pack.entries
-          .filter((e) => days.includes(e.dayIndex))
-          .map((e) => pack.recipes.find((r) => r.id === e.recipeId)?.data.image)
-          .filter((v): v is string => !!v),
-      ),
-    ].slice(0, 4),
-  };
   function save() {
     try {
       sessionStorage.setItem(
@@ -124,7 +268,7 @@ export function CuratedWeeklyPackDetail({ pack }: { pack: CuratedPackage }) {
       </Link>
       <div className="wp-detail-top">
         <div className="wp-gallery">
-          <Collage pack={filtered} />
+          <PackageGallery pack={pack} />
         </div>
         <div className="wp-info">
           <h1>{pack.name}</h1>
@@ -267,19 +411,17 @@ export function CuratedWeeklyPackDetail({ pack }: { pack: CuratedPackage }) {
 }
 export function LiveMealCatalog({
   recipes,
+  catalogDay,
 }: {
   recipes: import("@/lib/types").Recipe[];
+  catalogDay?: string;
 }) {
+  useCatalogRefresh();
+  const start = catalogDay ? weekStart(catalogDay) : undefined;
+  const end = start ? addDays(start, 6) : undefined;
   const visible = recipes.filter((r) =>
     r.data.openDays.some(
-      (day) =>
-        day >=
-        new Intl.DateTimeFormat("en-CA", {
-          timeZone: "Asia/Ho_Chi_Minh",
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-        }).format(new Date()),
+      (day) => (!start || day >= start) && (!end || day <= end),
     ),
   );
   return (
@@ -289,8 +431,8 @@ export function LiveMealCatalog({
         <div className="kitchen-empty">
           <h2>Bếp đang chuẩn bị thực đơn mới</h2>
           <p>
-            Món ăn sẽ xuất hiện sau khi nhân viên chọn từ thư viện, duyệt và mở
-            bán.
+            Món ăn sẽ xuất hiện sau khi bếp duyệt danh sách tuần. Các bữa chưa
+            mở bán được xem trước và chưa nhận đặt.
           </p>
         </div>
       ) : (
@@ -304,6 +446,14 @@ export function LiveMealCatalog({
                 <h2>{r.name}</h2>
                 <p>{r.data.description}</p>
                 <strong>{currency(r.data.price)} / phần</strong>
+                <p>
+                  {catalogDay &&
+                  r.data.openDays.every((day) => day < catalogDay)
+                    ? "Đã qua ngày phục vụ"
+                    : r.data.menuState === "OPEN"
+                      ? "Đã mở bán"
+                      : "Xem trước · Chưa mở bán"}
+                </p>
                 <Link href="/weekly-packs">Xem gói ăn theo tuần</Link>
               </div>
             </article>

@@ -4,11 +4,77 @@ export type CurationEntry = {
   dayIndex: number;
   meal: "LUNCH" | "DINNER";
 };
+export function addRecipesToWeek(
+  entries: CurationEntry[],
+  recipes: Recipe[],
+): CurationEntry[] {
+  const next = [...entries];
+  const selected = new Set(next.map((entry) => entry.recipeId));
+  const slots = Array.from({ length: 14 }, (_, index) => ({
+    dayIndex: Math.floor(index / 2),
+    meal: index % 2 ? ("DINNER" as const) : ("LUNCH" as const),
+  }));
+  for (const recipe of recipes) {
+    if (next.length >= 42) break;
+    if (selected.has(recipe.id)) continue;
+    const available = slots.filter(
+      (slot) =>
+        next.filter(
+          (entry) =>
+            entry.dayIndex === slot.dayIndex && entry.meal === slot.meal,
+        ).length < 3,
+    );
+    const slot =
+      available.find(
+        (slot) =>
+          slot.dayIndex === recipe.data.scheduledSlot?.dayIndex &&
+          slot.meal === recipe.data.scheduledSlot?.meal,
+      ) ?? available[0];
+    if (!slot) break;
+    next.push({ recipeId: recipe.id, ...slot });
+    selected.add(recipe.id);
+  }
+  return next;
+}
 export type CurationWeek = {
   week_start: string;
   entries: CurationEntry[];
   revision: number;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
+  reviewed_recipes?: { recipeId: string; version: number }[];
+  needsReview?: boolean;
 };
+export function isCurationWeekReviewed(week: CurationWeek, recipes: Recipe[]) {
+  if (
+    !week.reviewed_at ||
+    !week.reviewed_by ||
+    week.entries.length !== 42 ||
+    new Set(week.entries.map((entry) => entry.recipeId)).size !== 42
+  )
+    return false;
+  for (let dayIndex = 0; dayIndex < 7; dayIndex++)
+    for (const meal of ["LUNCH", "DINNER"]) {
+      if (
+        week.entries.filter(
+          (entry) => entry.dayIndex === dayIndex && entry.meal === meal,
+        ).length !== 3
+      )
+        return false;
+    }
+  return week.entries.every((entry) => {
+    const recipe = recipes.find((recipe) => recipe.id === entry.recipeId);
+    return (
+      !!recipe &&
+      ["APPROVED", "SELLING"].includes(recipe.status) &&
+      !!recipe.reviewed_at &&
+      !!recipe.reviewed_by &&
+      week.reviewed_recipes?.some(
+        (ref) => ref.recipeId === recipe.id && ref.version === recipe.version,
+      )
+    );
+  });
+}
 export type CuratedPackage = {
   id: string;
   week_start: string;
@@ -20,6 +86,7 @@ export type CuratedPackage = {
   dailyPrices: { dayIndex: number; price: number }[];
   price: number;
   images: string[];
+  packageImages?: string[];
   recipes: Recipe[];
   needsReview: boolean;
 };
@@ -46,6 +113,51 @@ export function curationPackageTotals(
           .map((e) => recipes.find((r) => r.id === e.recipeId)?.data.image)
           .filter((v): v is string => !!v),
       ),
-    ].slice(0, 4),
+    ],
   };
+}
+
+function searchKey(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .trim();
+}
+export function searchCurationRecipes(recipes: Recipe[], query: string) {
+  const words = searchKey(query).split(/\s+/).filter(Boolean);
+  return recipes
+    .filter((recipe) => {
+      const text = searchKey(
+        `${recipe.data.dishCode ?? ""} ${recipe.name} ${recipe.id}`,
+      );
+      return words.every((word) => text.includes(word));
+    })
+    .sort((a, b) => {
+      const exact = (recipe: Recipe) =>
+        searchKey(recipe.data.dishCode ?? "") === searchKey(query);
+      return Number(exact(b)) - Number(exact(a));
+    });
+}
+export function curationPackageGallery(pack: CuratedPackage) {
+  const images = [
+    ...(pack.packageImages ?? []).map((src, index) => ({
+      src,
+      alt: `Ảnh ${index + 1} của gói ${pack.name}`,
+    })),
+    ...pack.entries.flatMap((entry) => {
+      const recipe = pack.recipes.find(
+        (recipe) => recipe.id === entry.recipeId,
+      );
+      return recipe?.data.image
+        ? [{ src: recipe.data.image, alt: recipe.name }]
+        : [];
+    }),
+    ...pack.images.map((src) => ({ src, alt: `Món trong gói ${pack.name}` })),
+  ];
+  return images.filter(
+    (image, index) =>
+      images.findIndex((other) => other.src === image.src) === index,
+  );
 }
