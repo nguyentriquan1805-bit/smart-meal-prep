@@ -12,6 +12,14 @@ import {
 } from "../src/lib/domain";
 import { callAI, validSelections, planOutputSchema } from "../src/lib/ai";
 import { profileSchema } from "../src/lib/validation";
+import {
+  plannerAnswersSchema,
+  plannerProfile,
+  plannerSteps,
+  plannerValidation,
+  restorePlannerAnswers,
+  suggestedMeals,
+} from "../src/lib/planner-questionnaire";
 import type { Meal, Recipe, Ingredient, Profile } from "../src/lib/types";
 import {
   applyQuizAnswer,
@@ -89,6 +97,80 @@ test("Không có và đáp án nhiều lựa chọn loại trừ nhau", () => {
   assert.deepEqual(toggleQuizValue(["EGG", "SOY"], "NONE"), ["NONE"]);
   assert.deepEqual(toggleQuizValue(["NONE"], "EGG"), ["EGG"]);
   assert.deepEqual(toggleQuizValue(["EGG"], "EGG"), []);
+});
+test("Planner 10 bước giữ dữ liệu qua draft và chỉ gửi ca trưa/tối vào Meal Kit", () => {
+  const answers = plannerAnswersSchema.parse({
+    sex: "other",
+    age: "32",
+    height: "175.5",
+    weight: "68",
+    goal: "GAIN",
+    activity: "1.55",
+    diet: "OTHER",
+    otherDiet: "Không sữa",
+    allergies: ["SEAFOOD", "OTHER"],
+    otherAllergies: "Mè, mù tạt",
+    dislikes: ["Ngò rí"],
+    mealsPerDay: "5",
+    meals: suggestedMeals("5"),
+    time: "UNDER15",
+    budgetUnit: "DAY",
+    amount: "150000",
+    skill: "BEGINNER",
+    saveProfile: true,
+  });
+  const days = [addDays(today(), 1), addDays(today(), 2)];
+  for (const index of plannerSteps.keys())
+    assert.equal(plannerValidation(index, answers, days.length), "");
+  const parsed = profileSchema.parse(plannerProfile(answers, days));
+  assert.deepEqual(parsed.avoid, ["Hải sản", "Mè", "mù tạt", "Sữa"]);
+  assert.deepEqual(
+    parsed.slots.map(({ meal }) => meal),
+    ["LUNCH", "DINNER", "LUNCH", "DINNER"],
+  );
+  assert.equal(parsed.budget, 300000);
+  assert.equal(parsed.minutes, 14);
+  assert.equal(mealEnergyShare(parsed), 0.2);
+  assert.deepEqual(restorePlannerAnswers(parsed), answers);
+});
+
+test("Bộ lọc Planner xét tên nguyên liệu, gia vị và hạn chế Keto", () => {
+  const known = ingredients.map(
+    (i): Ingredient => ({
+      ...i,
+      dietary_class: i.id === "rice" ? "PLANT" : "MEAT",
+    }),
+  );
+  assert.equal(
+    recipeMatches(recipe, { ...profile, dislikes: ["gao"] }, known),
+    false,
+  );
+  assert.equal(
+    recipeMatches(recipe, { ...profile, diet: "KETO" }, known),
+    false,
+  );
+  const withSauce = {
+    ...recipe,
+    data: {
+      ...recipe.data,
+      seasonings: [{ name: "Nước mắm cá cơm", quantity: 5, unit: "ml" }],
+    },
+  };
+  assert.equal(
+    recipeMatches(withSauce, { ...profile, avoid: ["Hải sản"] }, known),
+    false,
+  );
+  const withCarrot = {
+    ...recipe,
+    data: {
+      ...recipe.data,
+      seasonings: [{ name: "Cà rốt", quantity: 5, unit: "g" }],
+    },
+  };
+  assert.equal(
+    recipeMatches(withCarrot, { ...profile, avoid: ["Hải sản"] }, known),
+    true,
+  );
 });
 test("Đổi kiểu ăn vẫn giữ dị ứng và không bỏ restriction bắt buộc khi chọn không có", () => {
   let p = applyQuizAnswer(profile, "avoid", ["EGG"]);

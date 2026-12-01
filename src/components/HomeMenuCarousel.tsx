@@ -151,7 +151,7 @@ export default function HomeMenuCarousel({
             <li className="ap-home-dish" key={recipe.id}>
               <DishImage candidates={[recipe.data.image]} alt={recipe.name} />
               <div className="ap-home-dish-copy">
-                <span className="ap-home-dish-slot font-slogan">
+                <span className="ap-home-dish-slot">
                   {dateLabel(recipe.data.menuSlot!.day)} ·{" "}
                   {recipe.data.menuSlot!.meal === "LUNCH"
                     ? "Bữa trưa"
@@ -176,7 +176,7 @@ export default function HomeMenuCarousel({
               {meal ? (
                 <button
                   type="button"
-                  className="ap-home-dish-button font-slogan"
+                  className="ap-home-dish-button"
                   onClick={() => setDetail(meal)}
                 >
                   Xem chi tiết
@@ -184,7 +184,7 @@ export default function HomeMenuCarousel({
               ) : (
                 <Link
                   href="/meal-kits"
-                  className="ap-home-dish-button font-slogan"
+                  className="ap-home-dish-button"
                 >
                   Xem món trong thực đơn
                 </Link>
@@ -196,8 +196,8 @@ export default function HomeMenuCarousel({
       <div className="ap-menu-cta-wrap">
         <Link href="/meal-kits" className="ap-btn-outline">
           {available.length > 0
-            ? `XEM TOÀN BỘ ${available.length} MÓN TRONG TUẦN →`
-            : "XEM THỰC ĐƠN CỦA BẾP →"}
+            ? `Xem toàn bộ ${available.length} món trong tuần →`
+            : "Xem thực đơn của bếp →"}
         </Link>
       </div>
       {detail && (

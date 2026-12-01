@@ -5,6 +5,32 @@ import { requireKitchenPermission } from "./kitchen-permissions";
 import type { Session } from "./types";
 
 export const MAX_PACKAGE_IMAGE_BYTES = 2 * 1024 * 1024;
+
+export async function publicPackageCovers(names: string[], db: DB = pool) {
+  try {
+    const { rows } = await db.query<{ name: string; url: string }>(
+      `SELECT DISTINCT ON (lower(p.name)) lower(p.name) AS name, cover.url
+       FROM kitchen_weekly_packages p
+       CROSS JOIN LATERAL jsonb_array_elements_text(p.package_images)
+         WITH ORDINALITY AS cover(url, position)
+       JOIN kitchen_package_images image ON cover.url = '/api/package-images/' || image.id::text
+       WHERE p.active AND lower(p.name) = ANY($1::text[])
+       ORDER BY lower(p.name), p.week_start DESC, p.updated_at DESC, p.id, cover.position`,
+      [names],
+    );
+    return Object.fromEntries(rows.map(({ name, url }) => [name, url]));
+  } catch (error) {
+    // Installations that predate package-image uploads can show the local dish art.
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      ["42P01", "42703"].includes(String(error.code))
+    )
+      return {};
+    throw error;
+  }
+}
+
 export function packageImageType(bytes: Uint8Array) {
   const data = Buffer.from(bytes);
   if (data.length < 12 || data.length > MAX_PACKAGE_IMAGE_BYTES)

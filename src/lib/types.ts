@@ -166,7 +166,7 @@ export type DraftData = {
 };
 export type Profile = {
   age: number;
-  sex: "male" | "female";
+  sex: "male" | "female" | "other";
   height: number;
   weight: number;
   activity: number;
@@ -183,6 +183,7 @@ export type Profile = {
     | "VEGETARIAN"
     | "VEGAN"
     | "PESCATARIAN"
+    | "KETO"
     | "PALEO"
     | "MEDITERRANEAN";
   cookingSkill?: "BEGINNER" | "BASIC" | "CONFIDENT";

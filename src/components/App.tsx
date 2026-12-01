@@ -168,28 +168,10 @@ export default function App({
   const kitchen = route.startsWith("/kitchen");
   const [menu, setMenu] = useState(false);
   const [accountMenu, setAccountMenu] = useState(false);
-  if (route === "/planner")
-    return (
-      <>
-        <a className="skip-link" href="#main">
-          Đến nội dung chính
-        </a>
-        <main id="main" tabIndex={-1}>
-          <Planner
-            initial={data.profile}
-            days={data.planningDays ?? data.kits[0]?.data.openDays ?? []}
-            user={user}
-            balance={data.credits?.balance}
-            resume={data.resumePlanner}
-            aiConfigured={data.aiConfigured}
-          />
-        </main>
-      </>
-    );
   const authHref = `/auth?next=${encodeURIComponent(route === "/" ? "/orders" : route)}`;
   const orderCount = data.orders?.length ?? 0;
   return (
-    <div className="ap-shell">
+    <div className={route === "/planner" ? "ap-shell ap-shell--planner" : "ap-shell"}>
       <a className="skip-link" href="#main">
         Đến nội dung chính
       </a>
@@ -504,10 +486,7 @@ export default function App({
             </div>
             <div className="ap-footer-bottom">
               <span className="ap-footer-copy">
-                © 2026 À POINT Vietnam.{" "}
-                <span className="font-slogan">
-                  Chuẩn từng phần, chất từng bữa.
-                </span>
+                © 2026 À POINT Vietnam. Chuẩn từng phần, chất từng bữa.
               </span>
               <span className="ap-footer-city">TP. Hồ Chí Minh</span>
             </div>
@@ -566,7 +545,7 @@ function Home({ data }: { data: ViewData }) {
               <span className="ap-dot ap-dot-red" aria-hidden="true" />
               <span>À POINT · BỮA ĂN ĐÚNG VỚI BẠN</span>
             </div>
-            <h1 className="ap-hero-title font-slogan">
+            <h1 className="ap-hero-title">
               Chuẩn từng phần, chất từng bữa.
             </h1>
             <p className="ap-hero-desc">
@@ -576,10 +555,10 @@ function Home({ data }: { data: ViewData }) {
             </p>
             <div className="ap-hero-ctas">
               <Link href="/planner" className="ap-btn-primary">
-                CÁ NHÂN HÓA THEO TUẦN NGAY
+                Cá nhân hóa theo tuần ngay
               </Link>
               <Link href="/meal-kits" className="ap-btn-secondary">
-                KHÁM PHÁ THỰC ĐƠN TUẦN
+                Khám phá thực đơn tuần
               </Link>
             </div>
             <div className="ap-tagline-strip">
@@ -618,19 +597,17 @@ function Home({ data }: { data: ViewData }) {
       {/* Section 3: How It Works */}
       <section className="ap-how-section">
         <div className="ap-wrap ap-how-stack">
-          <div className="ap-how-head">
-            <div className="ap-how-copy">
-              <span className="ap-badge-pill ap-badge-yellow">
-                Cách À Point hoạt động
-              </span>
-              <h2 className="ap-display-lg">
-                Thèm món gì, chọn món đó. Phần chuẩn bị để tụi mình lo!
-              </h2>
-              <p className="ap-body-lg">
-                Bữa cơm nhà ngon lành không cần phải bắt đầu từ buổi sáng đi chợ
-                vội vã. Chỉ với 3 bước gọn nhẹ cùng À Point:
-              </p>
-            </div>
+          <div className="ap-how-copy">
+            <span className="ap-badge-pill ap-badge-yellow">
+              Cách À Point hoạt động
+            </span>
+            <h2 className="ap-display-lg">
+              Thèm món gì, chọn món đó. Phần chuẩn bị để tụi mình lo!
+            </h2>
+            <p className="ap-body-lg">
+              Bữa cơm nhà ngon lành không cần phải bắt đầu từ buổi sáng đi chợ
+              vội vã. Chỉ với 3 bước gọn nhẹ cùng À Point:
+            </p>
           </div>
 
           <div className="ap-steps-grid" aria-label="Ba bước mua meal kit">
@@ -700,7 +677,7 @@ function Home({ data }: { data: ViewData }) {
             </p>
             <div className="ap-hero-ctas">
               <Link href="/planner" className="ap-btn-primary ap-btn-sm">
-                CÁ NHÂN HÓA THEO TUẦN NGAY
+                Cá nhân hóa theo tuần ngay
               </Link>
             </div>
           </div>
@@ -803,21 +780,15 @@ function Home({ data }: { data: ViewData }) {
               <span className="ap-story-quote">
                 “Không cần nhiều hơn. Chỉ cần đúng hơn.”
               </span>
-              <Link href="/about" className="ap-story-btn font-slogan">
-                ĐỌC CÂU CHUYỆN CỦA À POINT →
+              <Link href="/about" className="ap-story-btn">
+                Đọc câu chuyện của À Point →
               </Link>
             </div>
 
             <div className="ap-story-values">
-              <span className="font-slogan">
-                01 · Cá nhân hóa theo thể trạng
-              </span>
-              <span className="font-slogan">
-                02 · Định lượng chuẩn từng bữa
-              </span>
-              <span className="font-slogan">
-                03 · Nguyên liệu tươi mỗi ngày
-              </span>
+              <span>01 · Cá nhân hóa theo thể trạng</span>
+              <span>02 · Định lượng chuẩn từng bữa</span>
+              <span>03 · Nguyên liệu tươi mỗi ngày</span>
             </div>
           </div>
         </div>

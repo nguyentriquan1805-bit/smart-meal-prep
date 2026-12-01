@@ -1,0 +1,465 @@
+.about {
+  font-family: var(--font-sans);
+  color: var(--color-brown);
+  background: var(--color-cream) radial-gradient(rgba(88, 77, 56, 0.055) 1px, transparent 0);
+  background-size: 20px 20px;
+  --editorial-rule: color-mix(in srgb, var(--ink-dark) 30%, transparent);
+  --chapter-rule: color-mix(in srgb, var(--ink-dark) 15%, transparent);
+}
+
+.chapter {
+  padding-block: clamp(1.5rem, 3vw, 2.5rem);
+  --chapter-accent: var(--color-red);
+  --chapter-number: var(--color-red);
+}
+
+.beginning {
+  border-bottom: 1px solid var(--chapter-rule);
+}
+.beginning .chapterLabel {
+  color: var(--color-green);
+}
+.nameChapter {
+  --chapter-accent: var(--color-green);
+  --chapter-number: var(--color-green);
+  background-color: var(--surface-low);
+  border-block: 1.5px solid var(--ink-dark);
+}
+.mealKitChapter {
+  padding-bottom: 0;
+}
+.mealKitChapter .chapterLabel {
+  color: var(--color-red);
+}
+.principlesChapter {
+  --chapter-accent: var(--color-yellow);
+  --chapter-number: var(--ink-dark);
+  border-bottom: 1px solid var(--chapter-rule);
+}
+.closing {
+  --chapter-number: var(--ink-dark);
+  background-color: var(--color-yellow);
+  border-top: 1.5px solid var(--ink-dark);
+}
+
+.chapterIndex {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: clamp(1rem, 2vw, 1.5rem);
+  border-bottom: 1px dashed var(--editorial-rule);
+}
+
+.chapterLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--ink-dark);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+
+.chapterNumber {
+  flex: none;
+  color: var(--chapter-number);
+  font-size: 1.5rem;
+  line-height: 1;
+  user-select: none;
+}
+
+.dot {
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: 50%;
+  background: var(--chapter-accent);
+}
+
+.spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.125rem, 2.5vw, 2rem);
+}
+
+.story {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  gap: 0.75rem;
+}
+.about :is(.heroHeading, .heading) {
+  color: var(--ink-dark);
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: var(--heading-leading);
+  text-wrap: wrap;
+}
+.underline {
+  color: var(--color-orange);
+  margin-top: -0.25rem;
+}
+.prose {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 72ch;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+.prose p,
+.principlesIntro p,
+.principle p,
+.statement p,
+.signoff p {
+  margin: 0;
+}
+.prose .lead,
+.prose em {
+  color: var(--ink-dark);
+  font-weight: 600;
+}
+
+.figure {
+  width: 100%;
+  max-width: var(--art-width);
+  margin: 0 auto;
+}
+.figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.prepArt {
+  --art-width: 17.5rem;
+}
+.mealKitArt {
+  --art-width: 18.75rem;
+}
+.principleArt {
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.tableArt {
+  --art-width: 36rem;
+  aspect-ratio: 4 / 3;
+  background: var(--color-cream);
+  border: 1.5px solid var(--ink-dark);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.principleArt img,
+.tableArt img {
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+}
+.principleArt img {
+  object-position: center var(--art-position, 100%);
+  transform: scale(var(--art-scale, 1));
+  transform-origin: center var(--art-position, 100%);
+}
+.wordmarkGroup {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding-block: 0.75rem;
+  text-align: center;
+}
+.dictionaryMark {
+  width: clamp(4.75rem, 10vw, 8rem);
+  height: auto;
+}
+.wordmark {
+  margin: 0;
+  font-size: clamp(2.75rem, 5.5vw, 4.25rem);
+  line-height: 1;
+  color: var(--ink-dark);
+  white-space: nowrap;
+}
+.wordmarkI {
+  display: inline-block;
+  /* The star is part of Patriot's I glyph, above the stem. */
+  background: linear-gradient(var(--color-red) 44%, var(--ink-dark) 44%);
+  background-clip: text;
+  color: transparent;
+}
+.definition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.375rem;
+  color: var(--ink-dark);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.definitionDot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--color-green);
+}
+.pronunciation {
+  color: var(--color-red);
+  font-size: 1rem;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.brandMark {
+  position: relative;
+  flex: none;
+  inline-size: 2.75rem;
+  aspect-ratio: 1;
+  color: var(--color-green);
+  --dot-color: var(--color-red);
+}
+.brandMark::before,
+.brandMark::after {
+  position: absolute;
+  content: "";
+  border-radius: 50%;
+  inset: 9%;
+  border: 5px solid currentColor;
+}
+.brandMark::after {
+  inset: 37%;
+  border: 0;
+  background-color: var(--dot-color);
+}
+.statement {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  color: var(--color-cream);
+  font-family: var(--font-slogan);
+  font-size: clamp(1.25rem, 2vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: var(--heading-tracking);
+}
+.statement .dot {
+  background: var(--color-yellow);
+}
+.redStatement {
+  margin: 0.25rem 0 0;
+  max-width: 100%;
+  background: var(--color-red);
+  border: 1.5px solid var(--ink-dark);
+  border-radius: 24px;
+  padding: 1rem 1.5rem;
+}
+.greenBand {
+  margin-top: 1.5rem;
+  padding-block: 1rem;
+  background: var(--color-green);
+  border-block: 1.5px solid var(--ink-dark);
+}
+.greenBand .dot {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.principlesIntro {
+  margin-bottom: clamp(1rem, 2.5vw, 1.75rem);
+}
+.principlesIntro p {
+  margin-top: 0.5rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+.principlesGrid {
+  display: grid;
+  gap: 1rem clamp(1.25rem, 3vw, 2.5rem);
+}
+.principle {
+  --principle-accent: var(--color-yellow);
+  display: grid;
+  grid-template-columns: clamp(5rem, 23vw, 9rem) minmax(0, 1fr);
+  align-items: start;
+  min-width: 0;
+  gap: clamp(0.625rem, 1.5vw, 1rem);
+}
+.principle:first-child {
+  --art-scale: 1.12;
+}
+.principle:nth-child(2) {
+  --principle-accent: var(--color-orange);
+  --art-scale: 1.38;
+  --art-position: 64%;
+}
+.principle:nth-child(3) {
+  --principle-accent: var(--color-green);
+}
+.principle:nth-child(4) {
+  --principle-accent: var(--color-red);
+  --art-scale: 1.18;
+}
+.principle:not(:last-child) {
+  padding-bottom: 1rem;
+  border-bottom: 1px dashed var(--editorial-rule);
+}
+.principleCopy {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  padding-left: clamp(0.625rem, 1.25vw, 1rem);
+  border-left: 4px solid var(--principle-accent);
+}
+.principleNumber {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  font-size: 1.875rem;
+  line-height: 1;
+  color: var(--principle-accent);
+}
+.principleNumber span {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--ink-dark);
+}
+.principle:first-child .principleNumber b {
+  padding: 0.125rem 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--color-yellow);
+  color: var(--ink-dark);
+  font-size: 1.25rem;
+}
+.principle h3 {
+  font-family: var(--font-slogan);
+  font-size: 1.375rem;
+  line-height: 1.25;
+  letter-spacing: var(--heading-tracking);
+  color: var(--ink-dark);
+  margin: 0;
+  text-transform: uppercase;
+}
+.principle p {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.closing .prose {
+  color: var(--ink-dark);
+}
+.signoff {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  max-width: 72ch;
+  padding-top: 0.75rem;
+  margin-top: 0.25rem;
+  border-top: 1px dashed var(--editorial-rule);
+}
+.signoffTitle {
+  font-family: var(--font-slogan);
+  color: var(--ink-dark);
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  line-height: 1.2;
+}
+.signoff .signoffSlogan {
+  margin-top: 0.25rem;
+  font-family: var(--font-slogan);
+  font-size: 0.875rem;
+  letter-spacing: 0.09em;
+  color: var(--ink-dark);
+  text-transform: uppercase;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+.actions a {
+  max-width: 100%;
+  padding-inline: clamp(1rem, 2vw, 1.5rem);
+  border: 1.5px solid var(--ink-dark);
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+.actions :global(.ap-btn-secondary) {
+  background: var(--color-cream);
+  color: var(--ink-dark);
+}
+.actions :global(.ap-btn-secondary):hover {
+  background: var(--surface-low);
+}
+
+@media (min-width: 640px) {
+  .prepArt {
+    --art-width: 21.25rem;
+  }
+  .mealKitArt {
+    --art-width: 22.5rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .about :is(.heroHeading, .heading) {
+    font-size: 2.25rem;
+  }
+}
+
+@media (768px <= width < 1120px) {
+  :global(.ap-shell):has(.about) :global(.ap-nav) {
+    display: none;
+  }
+  :global(.ap-shell):has(.about) :global(.ap-mobile-toggle) {
+    display: inline-flex;
+  }
+  :global(.ap-shell):has(.about) :global(.ap-mobile-drawer) {
+    display: flex;
+  }
+}
+
+@media (min-width: 820px) {
+  .copyFirst {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  .artFirst {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+  .nameChapter .artFirst {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  }
+  .principlesGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .principle {
+    grid-template-columns: clamp(6rem, 11vw, 10rem) minmax(0, 1fr);
+  }
+  .principle:nth-child(3) {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  .prepArt {
+    --art-width: 25rem;
+  }
+  .mealKitArt {
+    --art-width: 26.25rem;
+  }
+}

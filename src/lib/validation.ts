@@ -11,7 +11,7 @@ const date = z
 export const profileSchema = z
   .object({
     age: z.number().int().min(18).max(80),
-    sex: z.enum(["male", "female"]),
+    sex: z.enum(["male", "female", "other"]),
     height: z.number().min(120).max(220),
     weight: z.number().min(35).max(200),
     activity: z.union([
@@ -25,8 +25,8 @@ export const profileSchema = z
     servings: z.union([z.literal(1), z.literal(2)]),
     likes: z.array(z.string().max(60)).max(8),
     dislikes: z.array(z.string().max(60)).max(8),
-    avoid: z.array(z.string().max(40)).max(12),
-    minutes: z.number().int().min(15).max(120),
+    avoid: z.array(z.string().max(40)).max(14),
+    minutes: z.number().int().min(5).max(120),
     budget: z.number().int().min(50000).max(3000000),
     save: z.boolean(),
     diet: z
@@ -35,6 +35,7 @@ export const profileSchema = z
         "VEGETARIAN",
         "VEGAN",
         "PESCATARIAN",
+        "KETO",
         "PALEO",
         "MEDITERRANEAN",
       ])

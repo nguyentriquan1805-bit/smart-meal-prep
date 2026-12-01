@@ -281,13 +281,13 @@ test("Khách điền quiz rồi đăng ký giữ hồ sơ, tạo 14 bữa/7 ngà
 }) => {
   test.setTimeout(240000);
   await page.goto("/planner");
-  const seen = await walkQuiz(page, { height: 170, capture: true });
-  expect(seen).toHaveLength(38);
-  expect(new Set(seen).size).toBe(38);
+  const seen = await walkQuiz(page, { height: 170 });
+  expect(seen).toHaveLength(10);
+  expect(new Set(seen).size).toBe(10);
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.locator(".planner-form")).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Đăng nhập & tạo thực đơn", exact: true })
+    .getByRole("button", { name: "Tạo thực đơn gợi ý", exact: true })
     .click();
   await expect(page).toHaveURL(/\/auth\?next=/);
   await page.getByRole("tab", { name: "Tạo tài khoản" }).click();
@@ -302,22 +302,19 @@ test("Khách điền quiz rồi đăng ký giữ hồ sơ, tạo 14 bữa/7 ngà
   await expect(page).toHaveURL(/\/planner\?input=/);
   await expect(page.locator("form[data-question]")).toHaveAttribute(
     "data-question",
-    "review",
+    "skill",
   );
   await page
-    .getByRole("button", { name: "Xem lại từ câu đầu", exact: true })
+    .getByRole("button", { name: "Xem lại câu trả lời", exact: true })
     .click();
-  await walkQuiz(page, { stopBefore: "height" });
-  await expect(page.getByLabel("Chiều cao (cm)", { exact: true })).toHaveValue(
-    "170",
-  );
+  await expect(page.locator(".quiz-review-list")).toContainText("170 cm");
   await page.reload();
   await expect(page.locator("form[data-question]")).toHaveAttribute(
     "data-question",
-    "review",
+    "skill",
   );
   await page
-    .getByRole("button", { name: "Tạo thực đơn miễn phí", exact: true })
+    .getByRole("button", { name: "Tạo thực đơn gợi ý", exact: true })
     .click();
   await expect(page).toHaveURL(/\/plan\//);
   const route = new URL(page.url()).pathname;
@@ -380,15 +377,18 @@ test("Khách hết lượt tạo tuần, điền khác mặc định sang nạp,
     age: 32,
     height: 175,
     weight: 68,
-    targetWeight: 65,
-    diet: "Ăn cá, không ăn thịt",
+    diet: "Khác",
+    otherDiet: "Ăn cá, không thịt",
   };
   await walkQuiz(page, answers);
   await expect(
-    page.getByText("Bạn cần nạp thêm lượt tạo tuần", { exact: true }),
+    page.getByText(
+      "Bạn cần nạp lượt để tạo thực đơn. Câu trả lời sẽ được giữ.",
+      { exact: true },
+    ),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Nạp lượt & giữ khảo sát", exact: true })
+    .getByRole("button", { name: "Tạo thực đơn gợi ý", exact: true })
     .click();
   await expect(page).toHaveURL(/\/credits\?returnTo=/);
   await page
@@ -410,24 +410,18 @@ test("Khách hết lượt tạo tuần, điền khác mặc định sang nạp,
   await expect(page).toHaveURL(/\/planner\?input=/);
   await expect(page.locator("form[data-question]")).toHaveAttribute(
     "data-question",
-    "review",
+    "skill",
   );
-  await expect(page.locator(".quiz-summary").first()).toContainText(
+  await page
+    .getByRole("button", { name: "Xem lại câu trả lời", exact: true })
+    .click();
+  await expect(page.locator(".quiz-review-list")).toContainText(
     "Ăn cá, không thịt",
   );
-  await expect(
-    page.getByText("Mong muốn 65 kg", { exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".quiz-review-list")).toContainText("175 cm");
+  await page.getByRole("button", { name: "Quay lại bước 10" }).click();
   await page
-    .getByRole("button", { name: "Xem lại từ câu đầu", exact: true })
-    .click();
-  await walkQuiz(page, { ...answers, stopBefore: "height" });
-  await expect(page.getByLabel("Chiều cao (cm)", { exact: true })).toHaveValue(
-    "175",
-  );
-  await walkQuiz(page, answers);
-  await page
-    .getByRole("button", { name: "Tạo thực đơn tuần", exact: true })
+    .getByRole("button", { name: "Tạo thực đơn gợi ý", exact: true })
     .click();
   await expect(page).toHaveURL(/\/plan\//);
   const state = await (await post(page.request, "credits/state")).json();

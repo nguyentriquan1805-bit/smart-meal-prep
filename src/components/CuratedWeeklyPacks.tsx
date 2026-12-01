@@ -7,6 +7,7 @@ import { curationPackageGallery } from "@/lib/curation-types";
 import { PACK_DAYS, packDateLabel } from "@/lib/weekly-packs";
 import { currency, addDays, weekStart } from "@/lib/domain";
 import DishImage from "./DishImage";
+import styles from "./CuratedPackDetail.module.css";
 export function useCatalogRefresh() {
   const router = useRouter();
   useEffect(() => {
@@ -33,7 +34,7 @@ export function HomeWeeklyPackages({
     <section className="ap-home-packs" aria-labelledby="home-packs-title">
       <div className="ap-wrap">
         <div className="ap-home-packs-heading">
-          <span className="ap-home-packs-label font-slogan">
+          <span className="ap-home-packs-label">
             {count > 0
               ? `${count} gói thực đơn phối sẵn`
               : "Gói thực đơn phối sẵn"}
@@ -74,10 +75,10 @@ export function HomeWeeklyPackages({
             khi được duyệt và công bố.
           </p>
         )}
-        <Link className="ap-home-packs-cta font-slogan" href="/weekly-packs">
+        <Link className="ap-home-packs-cta" href="/weekly-packs">
           {count > 0
-            ? `KHÁM PHÁ CHI TIẾT ${count} GÓI →`
-            : "XEM GÓI ĂN THEO TUẦN →"}
+            ? `Khám phá chi tiết ${count} gói →`
+            : "Xem gói ăn theo tuần →"}
         </Link>
       </div>
     </section>
@@ -262,7 +263,7 @@ export function CuratedWeeklyPackDetail({ pack }: { pack: CuratedPackage }) {
     }
   }
   return (
-    <section className="ap-wrap wp-detail-wrap wp-styles">
+    <section className={`ap-wrap wp-detail-wrap wp-styles ${styles.detail}`}>
       <Link className="wp-back-link" href="/weekly-packs">
         ← Xem các gói của tuần
       </Link>
@@ -338,74 +339,82 @@ export function CuratedWeeklyPackDetail({ pack }: { pack: CuratedPackage }) {
               Tư vấn
             </Link>
           </div>
-          {notice && <p role="status">{notice}</p>}
-          <section className="wp-fixed-menu">
-            <h2>Thực đơn theo ngày đã chọn</h2>
-            {!days.length ? (
-              <p>Chọn ngày ăn để xem món.</p>
-            ) : (
-              <div className="wp-calendar-frame">
-                <table className="wp-fixed-calendar">
-                  <caption>{pack.name}</caption>
-                  <colgroup>
-                    <col className="wp-date-column" />
-                    <col />
-                    <col />
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      <th>Ngày ăn</th>
-                      <th>
-                        <span className="wp-lunch-label">TRƯA</span>
-                      </th>
-                      <th>
-                        <span className="wp-dinner-label">TỐI</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {PACK_DAYS.map(
-                      (day, d) =>
-                        days.includes(d) && (
-                          <tr key={day}>
-                            <th scope="row">
-                              <span className="wp-day-marker">
-                                {day}
-                                <time>
-                                  {packDateLabel(addDays(pack.week_start, d))}
-                                </time>
-                              </span>
-                            </th>
-                            {(["LUNCH", "DINNER"] as const).map((meal) => {
-                              const ref = pack.entries.find(
-                                (e) => e.dayIndex === d && e.meal === meal,
-                              );
-                              const r = pack.recipes.find(
-                                (r) => r.id === ref?.recipeId,
-                              );
-                              return (
-                                <td key={meal}>
-                                  {r && (
-                                    <figure>
-                                      <img src={r.data.image} alt={r.name} />
-                                      <figcaption>
-                                        <strong>{r.name}</strong>
-                                      </figcaption>
-                                    </figure>
-                                  )}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        ),
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          {notice && (
+            <p className={styles.notice} role="status">
+              {notice}
+            </p>
+          )}
         </div>
       </div>
+      <section className={styles.menu}>
+        <h2>Thực đơn theo ngày đã chọn</h2>
+        {!days.length ? (
+          <p className={styles.empty}>Chọn ngày ăn để xem món.</p>
+        ) : (
+          <table className={styles.calendar} role="table">
+            <caption>{pack.name}</caption>
+            <thead role="rowgroup" className={styles.columnHeaders}>
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  Ngày ăn
+                </th>
+                <th scope="col" role="columnheader">
+                  TRƯA
+                </th>
+                <th scope="col" role="columnheader">
+                  TỐI
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup" className={styles.days}>
+              {PACK_DAYS.map(
+                (day, d) =>
+                  days.includes(d) && (
+                    <tr key={day} role="row" className={styles.dayCard}>
+                      <th
+                        scope="row"
+                        role="rowheader"
+                        className={styles.dayHeading}
+                      >
+                        {day}
+                        <time dateTime={addDays(pack.week_start, d)}>
+                          {packDateLabel(addDays(pack.week_start, d))}
+                        </time>
+                      </th>
+                      {(["LUNCH", "DINNER"] as const).map((meal) => {
+                        const ref = pack.entries.find(
+                          (e) => e.dayIndex === d && e.meal === meal,
+                        );
+                        const r = pack.recipes.find(
+                          (r) => r.id === ref?.recipeId,
+                        );
+                        const lunch = meal === "LUNCH";
+                        return (
+                          <td key={meal} role="cell" className={styles.mealCell}>
+                            <span
+                              className={lunch ? styles.lunch : styles.dinner}
+                              aria-hidden="true"
+                            >
+                              {lunch ? "TRƯA" : "TỐI"}
+                            </span>
+                            {r && (
+                              <figure>
+                                <img src={r.data.image} alt={r.name} />
+                                <figcaption>
+                                  <strong>{r.name}</strong>
+                                </figcaption>
+                              </figure>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ),
+              )}
+            </tbody>
+          </table>
+        )}
+      </section>
     </section>
   );
 }

@@ -6,6 +6,39 @@ import type {
   DraftData,
   PlanPreferences,
 } from "./types";
+
+export function normalizePlannerText(value: string) {
+  return value.toLocaleLowerCase("vi").normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "").replace(/đ/g, "d")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function includesPlannerTerm(text: string, term: string) {
+  const words = (value: string) => value.toLocaleLowerCase("vi").normalize("NFC")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const key = words(term);
+  if (!key) return false;
+  const source = key === normalizePlannerText(key) ? normalizePlannerText(text) : words(text);
+  return (` ${source} `).includes(` ${key} `);
+}
+
+const allergyGroups: Record<string, { classes?: string[]; names?: string[] }> = {
+  "hai san": { classes: ["FISH", "SEAFOOD"], names: ["cá", "tôm", "cua", "ghẹ", "mực", "ốc", "sò", "nghêu", "hàu", "bạch tuộc"] },
+  "cac loai hat": { names: ["đậu phộng", "lạc", "hạt điều", "hạnh nhân", "óc chó", "hạt dẻ", "mắc ca", "hạt phỉ", "hạt hồ trăn"] },
+  "sua": { classes: ["DAIRY"], names: ["bơ sữa", "phô mai", "whey"] },
+  "trung": { classes: ["EGG"] },
+  "gluten": { names: ["lúa mì", "bột mì", "lúa mạch", "wheat", "barley", "rye"] },
+  "dau nanh": { names: ["đậu tương", "đậu hũ", "đậu phụ", "xì dầu", "nước tương", "soy"] },
+};
+
+function matchesRestriction(text: string, term: string, dietaryClass?: string) {
+  const group = allergyGroups[normalizePlannerText(term)];
+  return includesPlannerTerm(text, term) ||
+    !!group?.names?.some((name) => includesPlannerTerm(text, name)) ||
+    !!(dietaryClass && group?.classes?.includes(dietaryClass));
+}
+
+const ketoStarches = /\b(com|gao|bun|pho|mi|mien|bot|banh|duong|mat ong|yen mach|ngo|bap|khoai|lua mi)\b/;
 export function recipeMatches(
   r: Recipe,
   p: PlanPreferences,
@@ -16,14 +49,14 @@ export function recipeMatches(
     return false;
   if (p.cookingSkill === "BASIC" && r.data.difficulty === "ADVANCED")
     return false;
-  if (
-    p.dislikes.some((x) =>
-      (r.name + " " + r.data.tags.join(" "))
-        .toLowerCase()
-        .includes(x.toLowerCase()),
-    )
-  )
-    return false;
+  const recipeText = [r.name, ...r.data.tags].join(" ");
+  if (p.dislikes.some((x) => includesPlannerTerm(recipeText, x))) return false;
+  const seasonings = r.data.seasonings ?? [];
+  if (seasonings.some((s) =>
+    p.avoid.some((x) => matchesRestriction(s.name, x)) ||
+    p.dislikes.some((x) => includesPlannerTerm(s.name, x)) ||
+    (p.diet === "KETO" && ketoStarches.test(normalizePlannerText(s.name))),
+  )) return false;
   const diet = p.diet || "TRADITIONAL";
   const allowed =
     diet === "VEGAN"
@@ -36,9 +69,13 @@ export function recipeMatches(
     const paleoExcluded = /gạo|bún|mì|đậu|sữa|lúa|ngô|bắp|yến mạch/i.test(
       [i?.name, ...(i?.constituents || [])].join(" "),
     );
+    const ingredientText = [i?.name, i?.category, ...(i?.constituents || [])].join(" ");
     const dietAllowed =
       diet === "TRADITIONAL" ||
-      (diet === "PALEO"
+      (diet === "KETO"
+        ? !!i?.dietary_class && i.dietary_class !== "UNKNOWN" &&
+          !ketoStarches.test(normalizePlannerText(ingredientText))
+        : diet === "PALEO"
         ? !!i?.dietary_class &&
           i.dietary_class !== "DAIRY" &&
           i.dietary_class !== "UNKNOWN" &&
@@ -52,11 +89,10 @@ export function recipeMatches(
       i &&
       i.data_status === "KNOWN" &&
       dietAllowed &&
-      !p.avoid.some((a) =>
-        [i.name, ...i.allergens, ...i.constituents].some((v) =>
-          v.toLowerCase().includes(a.toLowerCase()),
-        ),
-      )
+      !p.dislikes.some((a) => includesPlannerTerm(ingredientText, a)) &&
+      !p.avoid.some((a) => matchesRestriction(
+        [ingredientText, ...i.allergens].join(" "), a, i.dietary_class,
+      ))
     );
   });
 }
@@ -109,7 +145,8 @@ export function energyEstimate(
   p: Pick<Profile, "age" | "sex" | "weight" | "height" | "activity" | "goal">,
 ) {
   const bmr =
-    10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === "male" ? 5 : -161);
+    10 * p.weight + 6.25 * p.height - 5 * p.age +
+    (p.sex === "male" ? 5 : p.sex === "female" ? -161 : (5 - 161) / 2);
   const expenditure = bmr * p.activity;
   return {
     bmr: Math.round(bmr),

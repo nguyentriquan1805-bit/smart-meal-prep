@@ -290,7 +290,7 @@ Bữa nhà là điểm tựa: giấy kem, xanh ô-liu, chữ serif cho nội dun
 
 Giao diện khách có nhịp thoáng, còn khu bếp dùng cùng màu và chữ nội dung với mật độ cao hơn. Ảnh ImageGen tạo riêng minh họa kit và thành phẩm; chú thích phải phân biệt hàng nhận được với món sau khi tự nấu (xem ASSETS.md).
 
-Riêng khảo sát `/planner` theo thay đổi người dùng yêu cầu ngày 23/11/2026 và 35 ảnh tham chiếu Eatr: nền mint, chữ navy, xanh lá cho thao tác, toàn bộ chữ Be Vietnam Pro và thẻ trắng bo góc. Đây là ngoại lệ trong phạm vi khảo sát; cửa hàng và bếp giữ hệ kem/ô-liu/Lora/góc vuông. Hai sprite tạo riêng tách chân dung/sinh hoạt khỏi vóc dáng hiện tại/mục tiêu, không dùng logo hoặc artwork Eatr; hướng cụ thể nằm ở `docs/quiz-direction.md`.
+Khảo sát `/planner` hiện có 10 bước theo mẫu Stitch À POINT. Nền kem hạt giấy `#FCFBEC`, thẻ `#FFEFD4` bo 24 px viền olive, lựa chọn và tiến độ xanh `#0E8223`, CTA chính đỏ `#D3160C`. Patriot dành cho số bước, Barlow Condensed cho nhãn và điều hướng, Bricolage Grotesque cho câu hỏi và các trường nhập, Material Symbols Outlined cho biểu tượng. Luồng có phần xem lại tại bước 10 và giữ nháp qua đăng nhập, nạp lượt. Các mô tả Eatr và token quiz cũ bên dưới ghi lại bản khảo sát trước đó.
 
 **Key Characteristics:**
 

@@ -1,0 +1,364 @@
+.detail {
+  padding-block: clamp(24px, 4vw, 48px) clamp(48px, 7vw, 88px);
+}
+
+.detail :global(.wp-back-link) {
+  color: var(--color-green);
+  margin-bottom: clamp(20px, 3vw, 32px);
+}
+
+.detail :global(.wp-back-link):hover {
+  text-decoration: underline;
+}
+
+.detail :global(.wp-detail-top) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 48px);
+}
+
+.detail :global(.wp-gallery-main) {
+  aspect-ratio: 1;
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  border-radius: 24px;
+}
+
+.detail :global(.wp-gallery-arrow):hover {
+  background: var(--olive-hover);
+}
+
+.detail :global(.wp-gallery-arrow):focus-visible {
+  outline: 2px solid var(--color-cream);
+  outline-offset: -4px;
+}
+
+.detail :global(.wp-gallery-caption) {
+  align-items: baseline;
+  margin-block: 12px 8px;
+}
+
+.detail :global(.wp-gallery-caption) span {
+  color: var(--color-green);
+  font-weight: 700;
+}
+
+.detail :global(.wp-package-thumbnails) {
+  gap: 8px;
+  scrollbar-width: thin;
+}
+
+.detail :global(.wp-package-thumbnails .wp-thumb-btn) {
+  flex: 0 0 calc((100% - 32px) / 5);
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: var(--surface-low);
+}
+
+.detail :global(.wp-thumb-btn) img {
+  object-fit: contain;
+}
+
+.detail :global(.wp-info) {
+  min-width: 0;
+}
+
+.detail :global(.wp-info) h1 {
+  font-size: clamp(36px, 5vw, 60px);
+  color: var(--ink-dark);
+}
+
+.detail :global(.wp-info) > p:first-of-type {
+  max-width: 62ch;
+  margin: 0;
+  font-size: clamp(16px, 1.5vw, 18px);
+  line-height: 1.65;
+}
+
+.detail :global(.wp-current-week) {
+  display: inline-block;
+  padding: var(--badge-padding);
+  margin: 16px 0 0;
+  border-radius: 999px;
+  background: var(--surface-low);
+}
+
+.detail :global(.wp-day-options),
+.detail :global(.wp-portions) {
+  margin-block: 24px;
+}
+
+.detail :global(.wp-day-checkboxes) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.detail :global(.wp-day-checkboxes) label {
+  min-width: 0;
+  padding: 10px 6px;
+  justify-content: center;
+  border-color: var(--outline-variant);
+  border-radius: 12px;
+  background: var(--surface-low);
+}
+
+.detail :global(.wp-day-checkboxes .selected) {
+  border-color: var(--color-green);
+  background: color-mix(in srgb, var(--color-green) 9%, var(--color-cream));
+  color: var(--ink-dark);
+}
+
+.detail :global(.wp-day-date) {
+  font-weight: 700;
+}
+
+.detail :global(.wp-day-date) time {
+  color: var(--on-surface-variant);
+}
+
+.detail :global(.wp-portions) label {
+  padding-inline: 14px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 999px;
+  background: var(--surface-low);
+  font-weight: 700;
+}
+
+.detail :global(.wp-portions) label:has(:checked) {
+  border-color: var(--color-green);
+  background: color-mix(in srgb, var(--color-green) 9%, var(--color-cream));
+  color: var(--ink-dark);
+}
+
+.detail :global(.wp-selection-total) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  border-color: var(--outline-variant);
+}
+
+.detail :global(.wp-selection-total) strong {
+  font-size: clamp(24px, 3.5vw, 34px);
+}
+
+.detail :global(.wp-action-buttons) {
+  gap: 12px;
+  margin-bottom: 0;
+}
+
+.detail :global(.wp-btn-cart),
+.detail :global(.wp-btn-consult) {
+  min-width: 0;
+  min-height: 48px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.detail :global(.wp-btn-cart) {
+  flex: 2 1 auto;
+  background: var(--color-red);
+  color: var(--color-cream);
+}
+
+.detail :global(.wp-btn-cart):hover:enabled {
+  background: color-mix(in srgb, var(--color-red) 85%, var(--ink-dark));
+}
+
+.detail :global(.wp-btn-consult) {
+  flex: 1 1 auto;
+  border-color: var(--color-green);
+  background: transparent;
+  color: var(--color-green);
+}
+
+.detail :global(.wp-btn-consult):hover {
+  background: color-mix(in srgb, var(--color-green) 9%, var(--color-cream));
+}
+
+.notice,
+.empty {
+  padding: 12px 16px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 12px;
+  background: var(--surface-low);
+}
+
+.notice {
+  margin: 12px 0 0;
+}
+
+.menu {
+  margin-top: clamp(36px, 6vw, 72px);
+  padding-top: clamp(24px, 4vw, 40px);
+  border-top: 1px solid var(--outline-variant);
+}
+
+.menu h2 {
+  margin: 0 0 8px;
+  font-size: clamp(28px, 4vw, 48px);
+  color: var(--ink-dark);
+}
+
+.calendar {
+  position: relative;
+  display: block;
+  width: 100%;
+  background: transparent;
+}
+
+.calendar caption {
+  display: block;
+  margin-bottom: 20px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--on-surface-variant);
+}
+
+.columnHeaders {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.days {
+  display: grid;
+  gap: 16px;
+}
+
+.dayCard {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 1.5vw, 16px);
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid var(--outline-variant);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface-low) 48%, var(--color-cream));
+}
+
+.dayHeading:first-child {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--outline-variant);
+  text-align: left;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink-dark);
+  background: transparent;
+}
+
+.dayHeading time {
+  font-size: 14px;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.mealCell {
+  min-width: 0;
+  padding: clamp(6px, 1vw, 12px);
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-cream);
+}
+
+.lunch,
+.dinner {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: var(--badge-size);
+  font-weight: 700;
+  letter-spacing: var(--label-tracking);
+}
+
+.lunch {
+  background: var(--surface-low);
+  color: var(--color-brown);
+}
+
+.dinner {
+  background: var(--color-green);
+  color: var(--color-cream);
+}
+
+.mealCell figure {
+  margin: 0;
+}
+
+.mealCell img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.mealCell figcaption {
+  margin-top: 8px;
+  color: var(--ink-dark);
+  font-size: clamp(13px, 1.35vw, 16px);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 480px) {
+  .detail :global(.wp-day-checkboxes) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .days {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+@media (768px <= width < 960px) {
+  :global(.ap-shell):has(.detail) :global(.ap-nav) {
+    display: none;
+  }
+
+  :global(.ap-shell):has(.detail) :global(.ap-mobile-toggle) {
+    display: inline-flex;
+  }
+
+  :global(.ap-shell):has(.detail) :global(.ap-mobile-drawer) {
+    display: flex;
+  }
+}
+
+@media (min-width: 900px) {
+  .detail :global(.wp-detail-top) {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .detail :global(.wp-gallery) {
+    position: sticky;
+    top: 100px;
+  }
+
+  .detail :global(.wp-day-checkboxes) {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .detail :global(.wp-day-checkboxes) label {
+    flex-direction: column;
+  }
+
+  .detail :global(.wp-day-date) {
+    text-align: center;
+  }
+}

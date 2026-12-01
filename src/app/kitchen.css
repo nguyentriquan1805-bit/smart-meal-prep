@@ -170,17 +170,19 @@
   overflow-wrap: normal;
 }
 .menu-meal .full {
-  font-size: 14px;
+  font-size: var(--button-size-compact);
   padding: 12px 8px;
 }
 .recipe-state {
-  font-family: var(--font-ui);
-  font-size: 14px;
-  line-height: 1.5;
-  padding: 4px 8px;
+  font-family: var(--font-sans);
+  font-size: var(--badge-size);
+  line-height: var(--label-leading);
+  padding: var(--badge-padding);
   display: inline-block;
   background: var(--leaf);
   color: var(--olive);
+  font-weight: 700;
+  letter-spacing: var(--label-tracking);
 }
 .recipe-state.pending {
   border: 1px solid var(--input);
@@ -970,13 +972,14 @@
 .today-tag {
   background: var(--olive);
   color: #fff;
-  font-family: var(--font-ui);
-  font-size: 10px;
-  line-height: 1.2;
-  padding: 2px 5px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: var(--label-leading);
+  padding: 4px 8px;
   text-transform: uppercase;
   font-weight: 700;
   white-space: nowrap;
+  letter-spacing: var(--label-tracking);
 }
 .inventory-day-date-num {
   font-size: 14px;
@@ -987,11 +990,13 @@
 }
 .status-badge {
   display: inline-block;
-  padding: 3px 8px;
-  font-family: var(--font-ui);
-  font-size: 11px;
-  font-weight: 600;
+  padding: var(--badge-padding);
+  font-family: var(--font-sans);
+  font-size: var(--badge-size);
+  font-weight: 700;
   border: 1px solid transparent;
+  line-height: var(--label-leading);
+  letter-spacing: var(--label-tracking);
 }
 .badge-confirmed {
   background: color-mix(in srgb, var(--color-green) 10%, var(--color-cream));
@@ -1187,10 +1192,13 @@ thead .sticky-col, tfoot .sticky-col {
 }
 .tag-mini {
   display: inline-block;
-  padding: 2px 6px;
-  font-family: var(--font-ui);
-  font-size: 11px;
+  padding: 4px 8px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
   border: 1px solid var(--line);
+  font-weight: 700;
+  line-height: var(--label-leading);
+  letter-spacing: var(--label-tracking);
 }
 .tag-daily {
   background: var(--leaf);
@@ -1231,10 +1239,11 @@ thead .sticky-col, tfoot .sticky-col {
   color: var(--ink);
 }
 .pill-status {
-  font-family: var(--font-ui);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
   color: var(--olive);
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: var(--label-tracking);
 }
 
 
