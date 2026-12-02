@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { editorialImages } from "./about-editorial-images";
+import SloganMarquee from "./SloganMarquee";
+import ScrollReveal from "./ScrollReveal";
 import styles from "./AboutPoint.module.css";
 
 const principles = [
@@ -29,9 +31,19 @@ const principles = [
   },
 ] as const;
 
-function ChapterIndex({ number, label }: { number: string; label: string }) {
+function ChapterIndex({
+  number,
+  label,
+  reverse = false,
+}: {
+  number: string;
+  label: string;
+  reverse?: boolean;
+}) {
   return (
-    <div className={styles.chapterIndex}>
+    <div
+      className={`${styles.chapterIndex} ${reverse ? styles.chapterIndexReverse : ""}`}
+    >
       <span className={styles.chapterLabel}>
         <span className={styles.dot} aria-hidden="true" />
         Chương {number} · {label}
@@ -43,6 +55,90 @@ function ChapterIndex({ number, label }: { number: string; label: string }) {
         {number}
       </span>
     </div>
+  );
+}
+
+type FrameVariant = "classic" | "arch" | "postcard";
+
+function LeafCorner({ className }: { className: string }) {
+  return (
+    <svg
+      className={className}
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M3 14C3 7.5 7.5 3 14 3C14 9.5 9.5 14 3 14Z"
+        stroke="#165B33"
+        strokeWidth="1.4"
+        fill="#F7F2E6"
+      />
+      <path
+        d="M3 14C6.5 10.5 10 7 14 3"
+        stroke="#165B33"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M11 8.5C13.5 6.5 16.5 6 19 6.5C17.5 9.5 15 11 11.5 11"
+        stroke="#165B33"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function EditorialImageFrame({
+  art,
+  variant,
+  className,
+  priority = false,
+}: {
+  art: { src: string; alt: string };
+  variant: FrameVariant;
+  className: string;
+  priority?: boolean;
+}) {
+  const variantClass =
+    variant === "classic"
+      ? styles.frameClassic
+      : variant === "arch"
+        ? styles.frameArch
+        : styles.framePostcard;
+
+  return (
+    <figure className={`${styles.figure} ${styles.editorialFrame} ${variantClass} ${className}`}>
+      <div className={styles.frameInner}>
+        <div className={styles.frameMedia}>
+          <img
+            src={art.src}
+            alt={art.alt}
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : undefined}
+          />
+        </div>
+        {variant === "classic" && (
+          <div className={styles.classicInset} aria-hidden="true">
+            <LeafCorner className={`${styles.leafCorner} ${styles.cornerTL}`} />
+            <LeafCorner className={`${styles.leafCorner} ${styles.cornerTR}`} />
+            <LeafCorner className={`${styles.leafCorner} ${styles.cornerBL}`} />
+            <LeafCorner className={`${styles.leafCorner} ${styles.cornerBR}`} />
+          </div>
+        )}
+        {variant === "postcard" && (
+          <>
+            <span className={`${styles.photoCorner} ${styles.cornerTL}`} aria-hidden="true" />
+            <span className={`${styles.photoCorner} ${styles.cornerTR}`} aria-hidden="true" />
+            <span className={`${styles.photoCorner} ${styles.cornerBL}`} aria-hidden="true" />
+            <span className={`${styles.photoCorner} ${styles.cornerBR}`} aria-hidden="true" />
+          </>
+        )}
+      </div>
+    </figure>
   );
 }
 
@@ -70,6 +166,62 @@ function Illustration({
 export default function AboutPoint() {
   return (
     <article className={styles.about}>
+      <section className={styles.pageHero} aria-labelledby="about-hero">
+        <ScrollReveal variant="hero" className={`ap-wrap ${styles.pageHeroInner}`}>
+          <svg
+            className={styles.pageHeroMark}
+            width="48"
+            height="48"
+            viewBox="0 0 96 96"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle
+              cx="48"
+              cy="48"
+              r="44"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeDasharray="3 5"
+              opacity=".45"
+            />
+            <path
+              d="M48 2v6m0 80v6M2 48h6m80 0h6"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              opacity=".55"
+            />
+            <circle
+              cx="48"
+              cy="48"
+              r="28"
+              stroke="var(--color-green)"
+              strokeWidth="8"
+            />
+            <circle cx="48" cy="48" r="10.5" fill="var(--color-red)" />
+          </svg>
+          <div className={styles.pageHeroCopy}>
+            <h1
+              id="about-hero"
+              className={`ap-display-lg ${styles.pageHeroTitle}`}
+            >
+              Về{" "}
+              <span className={`font-patriot ${styles.pageHeroBrand}`}>
+                À Po<span className={styles.pageHeroBrandI}>i</span>nt
+              </span>
+            </h1>
+            <p className={styles.pageHeroTagline}>
+              The art of getting everything just right.
+            </p>
+            <p className={styles.pageHeroLead}>
+              Từ cách chọn món đến từng phần nguyên liệu được chuẩn bị, À Point
+              tin rằng một bữa ăn ngon bắt đầu từ những điều vừa vặn.
+            </p>
+          </div>
+        </ScrollReveal>
+      </section>
+
       <section
         className={`${styles.chapter} ${styles.beginning}`}
         aria-labelledby="about-beginning"
@@ -77,13 +229,13 @@ export default function AboutPoint() {
         <div className="ap-wrap">
           <ChapterIndex number="01" label="Khởi đầu" />
           <div className={`${styles.spread} ${styles.copyFirst}`}>
-            <div className={styles.story}>
-              <h1
+            <ScrollReveal className={styles.story}>
+              <h2
                 id="about-beginning"
                 className={`ap-display-lg ${styles.heroHeading}`}
               >
                 Bữa ăn bắt đầu trước khi bật bếp.
-              </h1>
+              </h2>
               <svg
                 className={styles.underline}
                 width="144"
@@ -112,12 +264,15 @@ export default function AboutPoint() {
                   mình thích mà không phải chuẩn bị mọi thứ từ đầu.
                 </p>
               </div>
-            </div>
-            <Illustration
-              art={editorialImages.preparation}
-              className={styles.prepArt}
-              priority
-            />
+            </ScrollReveal>
+            <ScrollReveal variant="image" delay={0.15}>
+              <EditorialImageFrame
+                art={editorialImages.preparation}
+                variant="classic"
+                className={styles.prepArt}
+                priority
+              />
+            </ScrollReveal>
           </div>
         </div>
       </section>
@@ -127,9 +282,9 @@ export default function AboutPoint() {
         aria-labelledby="about-name"
       >
         <div className="ap-wrap">
-          <ChapterIndex number="02" label="Tên gọi" />
+          <ChapterIndex number="02" label="Tên gọi" reverse />
           <div className={`${styles.spread} ${styles.artFirst}`}>
-            <div className={styles.wordmarkGroup}>
+            <ScrollReveal className={styles.wordmarkGroup}>
               <svg
                 className={styles.dictionaryMark}
                 width="72"
@@ -170,8 +325,8 @@ export default function AboutPoint() {
                   <span>Độ chín vừa ý · Đúng thời điểm</span>
                 </div>
               </div>
-            </div>
-            <div className={styles.story}>
+            </ScrollReveal>
+            <ScrollReveal className={styles.story} delay={0.1}>
               <h2 id="about-name" className={`ap-display-lg ${styles.heading}`}>
                 À Point: Một cái tên, nhiều điều vừa vặn.
               </h2>
@@ -192,15 +347,19 @@ export default function AboutPoint() {
                   không dư thừa, không cầu kỳ hơn mức cần thiết.
                 </p>
               </div>
-              <blockquote
-                className={`${styles.statement} ${styles.redStatement}`}
-              >
-                <span className={styles.dot} aria-hidden="true" />
-                <p>Không cần nhiều hơn. Chỉ cần đúng hơn.</p>
-              </blockquote>
-            </div>
+            </ScrollReveal>
           </div>
         </div>
+        <ScrollReveal variant="fade" className={styles.nameMarquee}>
+          <SloganMarquee
+            messages={[
+              "KHÔNG CẦN NHIỀU HƠN. CHỈ CẦN ĐÚNG HƠN.",
+              "KHÔNG CẦN NHIỀU HƠN. CHỈ CẦN ĐÚNG HƠN.",
+              "KHÔNG CẦN NHIỀU HƠN. CHỈ CẦN ĐÚNG HƠN.",
+              "KHÔNG CẦN NHIỀU HƠN. CHỈ CẦN ĐÚNG HƠN.",
+            ]}
+          />
+        </ScrollReveal>
       </section>
 
       <section
@@ -210,7 +369,7 @@ export default function AboutPoint() {
         <div className="ap-wrap">
           <ChapterIndex number="03" label="Hướng đi Meal Kit" />
           <div className={`${styles.spread} ${styles.copyFirst}`}>
-            <div className={styles.story}>
+            <ScrollReveal className={styles.story}>
               <h2
                 id="about-meal-kits"
                 className={`ap-display-lg ${styles.heading}`}
@@ -230,19 +389,22 @@ export default function AboutPoint() {
                   bằng một chuyến đi chợ hay hàng loạt công đoạn chuẩn bị.
                 </p>
               </div>
-            </div>
-            <Illustration
-              art={editorialImages.mealKit}
-              className={styles.mealKitArt}
-            />
+            </ScrollReveal>
+            <ScrollReveal variant="image" delay={0.15}>
+              <EditorialImageFrame
+                art={editorialImages.mealKit}
+                variant="arch"
+                className={styles.mealKitArt}
+              />
+            </ScrollReveal>
           </div>
         </div>
-        <div className={styles.greenBand}>
+        <ScrollReveal variant="fade" className={styles.greenBand}>
           <div className={`ap-wrap ${styles.statement}`}>
             <span className={styles.dot} aria-hidden="true" />
             <p>À Point không nấu thay bạn. Tụi mình lo phần chuẩn bị!</p>
           </div>
-        </div>
+        </ScrollReveal>
       </section>
 
       <section
@@ -250,8 +412,8 @@ export default function AboutPoint() {
         aria-labelledby="about-principles"
       >
         <div className="ap-wrap">
-          <ChapterIndex number="04" label="Bốn điều luôn giữ đúng" />
-          <div className={styles.principlesIntro}>
+          <ChapterIndex number="04" label="Bốn điều luôn giữ đúng" reverse />
+          <ScrollReveal className={styles.principlesIntro}>
             <h2
               id="about-principles"
               className={`ap-display-lg ${styles.heading}`}
@@ -261,10 +423,14 @@ export default function AboutPoint() {
             <p>
               Với À Point, sự chỉn chu nằm trong những điều tưởng chừng rất nhỏ:
             </p>
-          </div>
+          </ScrollReveal>
           <div className={styles.principlesGrid}>
-            {principles.map(({ number, title, text, art }) => (
-              <article key={number} className={styles.principle}>
+            {principles.map(({ number, title, text, art }, idx) => (
+              <ScrollReveal
+                key={number}
+                className={styles.principle}
+                delay={idx * 0.1}
+              >
                 <Illustration
                   art={art}
                   className={styles.principleArt}
@@ -280,7 +446,7 @@ export default function AboutPoint() {
                   <h3>{title}</h3>
                   <p>{text}</p>
                 </div>
-              </article>
+              </ScrollReveal>
             ))}
           </div>
         </div>
@@ -293,11 +459,14 @@ export default function AboutPoint() {
         <div className="ap-wrap">
           <ChapterIndex number="05" label="Cùng nhau vào bếp" />
           <div className={`${styles.spread} ${styles.artFirst}`}>
-            <Illustration
-              art={editorialImages.familyTable}
-              className={styles.tableArt}
-            />
-            <div className={styles.story}>
+            <ScrollReveal variant="image" delay={0.15}>
+              <EditorialImageFrame
+                art={editorialImages.familyTable}
+                variant="postcard"
+                className={styles.tableArt}
+              />
+            </ScrollReveal>
+            <ScrollReveal className={styles.story}>
               <h2
                 id="about-closing"
                 className={`ap-display-lg ${styles.heading}`}
@@ -334,7 +503,7 @@ export default function AboutPoint() {
                   Lên thực đơn tuần cho tôi
                 </Link>
               </div>
-            </div>
+            </ScrollReveal>
           </div>
         </div>
       </section>

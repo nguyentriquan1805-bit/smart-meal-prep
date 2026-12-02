@@ -11,6 +11,7 @@ import {
   weekStart,
 } from "@/lib/domain";
 import DishImage from "./DishImage";
+import ScrollReveal from "./ScrollReveal";
 import { DishQuantity } from "./ShoppingCart";
 import { dishHref } from "@/lib/shopping-cart";
 import commerceStyles from "./DishCommerce.module.css";
@@ -93,7 +94,7 @@ export default function HomeMenuCarousel({
       className="ap-wrap ap-section ap-home-menu"
       aria-labelledby="home-menu-title"
     >
-      <div className="ap-home-menu-heading">
+      <ScrollReveal className="ap-home-menu-heading">
         <div>
           <h2 id="home-menu-title" className="ap-headline-lg">
             Tuần này, mình nấu món gì nhỉ?
@@ -140,7 +141,7 @@ export default function HomeMenuCarousel({
             ))}
           </div>
         )}
-      </div>
+      </ScrollReveal>
       {featured.length > 0 && (
         <ul
           className="ap-home-menu-track"
@@ -148,8 +149,12 @@ export default function HomeMenuCarousel({
           ref={trackRef}
           aria-label="Món tiêu biểu trong tuần"
         >
-          {featured.map(({ recipe, meal }) => (
+          {featured.map(({ recipe, meal }, idx) => (
             <li className="ap-home-dish" key={recipe.id}>
+              <ScrollReveal
+                className={commerceStyles.revealFlexCol}
+                delay={Math.min(idx, 4) * 0.1}
+              >
               <Link href={dishHref(recipe)}>
                 <DishImage candidates={[recipe.data.image]} alt={recipe.name} />
               </Link>
@@ -183,6 +188,7 @@ export default function HomeMenuCarousel({
               <div className={commerceStyles.homeCardActions}>
                 <DishQuantity recipe={recipe} />
               </div>
+              </ScrollReveal>
             </li>
           ))}
         </ul>

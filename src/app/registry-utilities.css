@@ -1,0 +1,28 @@
+/* Opt-in stylesheet for future registry components. No global Tailwind reset. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../components";
+@source ".";
+
+@theme inline {
+  --font-sans: "Bricolage Grotesque", system-ui, sans-serif;
+  --color-background: var(--color-cream);
+  --color-foreground: var(--ink-dark);
+  --color-primary: var(--color-green);
+  --color-primary-foreground: var(--color-cream);
+  --color-secondary: var(--surface-low);
+  --color-secondary-foreground: var(--ink-dark);
+  --color-muted: var(--surface-low);
+  --color-muted-foreground: var(--on-surface-variant);
+  --color-accent: var(--surface-low);
+  --color-accent-foreground: var(--ink-dark);
+  --color-card: var(--color-cream);
+  --color-card-foreground: var(--ink-dark);
+  --color-popover: var(--color-cream);
+  --color-popover-foreground: var(--ink-dark);
+  --color-destructive: var(--color-red);
+  --color-border: var(--outline-variant);
+  --color-input: var(--outline-variant);
+  --color-ring: var(--color-green);
+}

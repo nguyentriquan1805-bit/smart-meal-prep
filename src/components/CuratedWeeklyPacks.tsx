@@ -5,13 +5,15 @@ import { useEffect, useState } from "react";
 import type { CuratedPackage } from "@/lib/curation-types";
 import { curationPackageGallery } from "@/lib/curation-types";
 import { PACK_DAYS, packDateLabel } from "@/lib/weekly-packs";
-import { currency, addDays, weekStart } from "@/lib/domain";
+import { currency, addDays, weekStart, calculateMeal } from "@/lib/domain";
+import { normalizeFood } from "@/lib/ingredient-match";
 import DishImage from "./DishImage";
+import ScrollReveal from "./ScrollReveal";
 import styles from "./CuratedPackDetail.module.css";
 import { DishQuantity } from "./ShoppingCart";
 import ProductReviews from "./ProductReviews";
 import { dishHref } from "@/lib/shopping-cart";
-import type { Session } from "@/lib/types";
+import type { Ingredient, Recipe, Session } from "@/lib/types";
 import commerceStyles from "./DishCommerce.module.css";
 export function useCatalogRefresh() {
   const router = useRouter();
@@ -38,7 +40,7 @@ export function HomeWeeklyPackages({
   return (
     <section className="ap-home-packs" aria-labelledby="home-packs-title">
       <div className="ap-wrap">
-        <div className="ap-home-packs-heading">
+        <ScrollReveal className="ap-home-packs-heading">
           <span className="ap-home-packs-label">
             {count > 0
               ? `${count} gói thực đơn phối sẵn`
@@ -47,31 +49,36 @@ export function HomeWeeklyPackages({
           <h2 className="ap-display-lg" id="home-packs-title">
             Ngại chọn từng món? Chọn ngay một gói hợp gu cho cả tuần
           </h2>
-        </div>
+        </ScrollReveal>
         {count > 0 ? (
           <div className="ap-home-packs-grid">
             {packages.map((pack, index) => (
-              <Link
-                className="ap-home-pack"
-                href={`/weekly-packs/${pack.id}`}
+              <ScrollReveal
                 key={pack.id}
+                className={commerceStyles.revealFlexCol}
+                delay={index * 0.1}
               >
-                <DishImage
-                  candidates={[
-                    pack.images[0] ??
-                      pack.recipes[0]?.data.image ??
-                      "/images/recipe-placeholder.svg",
-                  ]}
-                  alt={`Món đại diện của gói ${pack.name}`}
-                />
-                <div className="ap-home-pack-copy">
-                  <span className="ap-home-pack-number font-slogan">
-                    Gói {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <h3>{pack.name}</h3>
-                  {pack.description && <p>{pack.description}</p>}
-                </div>
-              </Link>
+                <Link
+                  className="ap-home-pack"
+                  href={`/weekly-packs/${pack.id}`}
+                >
+                  <DishImage
+                    candidates={[
+                      pack.images[0] ??
+                        pack.recipes[0]?.data.image ??
+                        "/images/recipe-placeholder.svg",
+                    ]}
+                    alt={`Món đại diện của gói ${pack.name}`}
+                  />
+                  <div className="ap-home-pack-copy">
+                    <span className="ap-home-pack-number font-slogan">
+                      Gói {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <h3>{pack.name}</h3>
+                    {pack.description && <p>{pack.description}</p>}
+                  </div>
+                </Link>
+              </ScrollReveal>
             ))}
           </div>
         ) : (
@@ -433,14 +440,89 @@ export function CuratedWeeklyPackDetail({
     </section>
   );
 }
+const PROTEIN_FILTER_RULES: { key: string; label: string; tokens: string[] }[] = [
+  { key: "Thịt heo", label: "Thịt heo", tokens: ["thit than heo", "thit heo", "heo"] },
+  { key: "Thịt bò", label: "Thịt bò", tokens: ["thit bo", "bo"] },
+  { key: "Gà", label: "Gà", tokens: ["dui ga", "uc ga", "ga"] },
+  { key: "Cá", label: "Cá", tokens: ["ca basa", "ca"] },
+  { key: "Tôm", label: "Tôm", tokens: ["tom"] },
+  { key: "Trứng", label: "Trứng", tokens: ["trung"] },
+  { key: "Đậu hũ", label: "Đậu hũ", tokens: ["dau hu"] },
+];
+
+const VEG_FILTER_TOKENS = [
+  "Bông cải xanh",
+  "Cải thìa",
+  "Rau muống",
+  "Bắp cải",
+  "Cà chua",
+  "Cà rốt",
+  "Đậu que",
+  "Ớt chuông",
+  "Dưa leo",
+  "Nấm bào ngư",
+  "Cà tím",
+  "Bí đỏ",
+  "Bắp ngọt",
+];
+
+function recipeTextBlob(recipe: Recipe, byId: Map<string, Ingredient>): string {
+  const ingNames = recipe.data.parts
+    .map((p) => byId.get(p.ingredientId)?.name ?? p.ingredientId)
+    .join(" ");
+  return normalizeFood(`${recipe.name} ${recipe.data.proteinGroup ?? ""} ${ingNames}`);
+}
+
+function recipeKcalValue(recipe: Recipe, ingredients: Ingredient[]): number {
+  if (recipe.data.baseKcal && recipe.data.baseKcal > 0) {
+    return Math.round(recipe.data.baseKcal);
+  }
+  if (!ingredients.length) return 0;
+  try {
+    return calculateMeal(recipe, ingredients, 1, {
+      day: recipe.data.menuSlot?.day ?? recipe.data.openDays[0] ?? "",
+      meal: recipe.data.menuSlot?.meal ?? "DINNER",
+    }).kcal;
+  } catch {
+    return 0;
+  }
+}
+
+const PRICE_FILTER_OPTIONS = [
+  { key: "under-70", label: "Dưới 70.000 đ" },
+  { key: "70-85", label: "70.000 – 85.000 đ" },
+  { key: "over-85", label: "Trên 85.000 đ" },
+] as const;
+
+function toggleMultiFilter(current: string[], key: string): string[] {
+  return current.includes(key)
+    ? current.filter((item) => item !== key)
+    : [...current, key];
+}
+
+function matchesPriceBracket(price: number, bracket: string): boolean {
+  if (bracket === "under-70") return price < 70000;
+  if (bracket === "70-85") return price >= 70000 && price <= 85000;
+  if (bracket === "over-85") return price > 85000;
+  return true;
+}
+
 export function LiveMealCatalog({
   recipes,
   catalogDay,
+  ingredients = [],
 }: {
-  recipes: import("@/lib/types").Recipe[];
+  recipes: Recipe[];
   catalogDay?: string;
+  ingredients?: Ingredient[];
 }) {
   useCatalogRefresh();
+  const [priceFilters, setPriceFilters] = useState<string[]>([]);
+  const [proteinFilters, setProteinFilters] = useState<string[]>([]);
+  const [vegFilters, setVegFilters] = useState<string[]>([]);
+  const [timeFilter, setTimeFilter] = useState("all");
+  const [kcalFilter, setKcalFilter] = useState("all");
+
   const start = catalogDay ? weekStart(catalogDay) : undefined;
   const end = start ? addDays(start, 6) : undefined;
   const visible = recipes.filter((r) =>
@@ -448,20 +530,240 @@ export function LiveMealCatalog({
       (day) => (!start || day >= start) && (!end || day <= end),
     ),
   );
+
+  const byId = new Map(ingredients.map((i) => [i.id, i]));
+  const enriched = visible.map((r) => ({
+    recipe: r,
+    blob: recipeTextBlob(r, byId),
+    kcal: recipeKcalValue(r, ingredients),
+  }));
+
+  const availableProteins = PROTEIN_FILTER_RULES.filter((rule) =>
+    enriched.some(({ blob }) => rule.tokens.some((t) => blob.includes(t))),
+  );
+  const availableVegs = VEG_FILTER_TOKENS.filter((veg) => {
+    const normVeg = normalizeFood(veg);
+    return enriched.some(({ blob }) => blob.includes(normVeg));
+  });
+
+  const filtered = enriched.filter(({ recipe, blob, kcal }) => {
+    if (
+      priceFilters.length &&
+      !priceFilters.some((bracket) =>
+        matchesPriceBracket(recipe.data.price, bracket),
+      )
+    )
+      return false;
+
+    if (proteinFilters.length) {
+      const matchedProtein = proteinFilters.some((key) => {
+        const rule = PROTEIN_FILTER_RULES.find((p) => p.key === key);
+        return rule ? rule.tokens.some((t) => blob.includes(t)) : false;
+      });
+      if (!matchedProtein) return false;
+    }
+
+    if (
+      vegFilters.length &&
+      !vegFilters.some((veg) => blob.includes(normalizeFood(veg)))
+    ) {
+      return false;
+    }
+
+    if (timeFilter === "fast" && recipe.data.minutes > 20) return false;
+    if (
+      timeFilter === "medium" &&
+      (recipe.data.minutes < 21 || recipe.data.minutes > 25)
+    )
+      return false;
+    if (timeFilter === "long" && recipe.data.minutes <= 25) return false;
+
+    if (kcalFilter === "light" && (kcal <= 0 || kcal >= 600)) return false;
+    if (kcalFilter === "balanced" && (kcal < 600 || kcal > 680)) return false;
+    if (kcalFilter === "high" && kcal <= 680) return false;
+
+    return true;
+  });
+
+  const hasFilter =
+    priceFilters.length > 0 ||
+    proteinFilters.length > 0 ||
+    vegFilters.length > 0 ||
+    timeFilter !== "all" ||
+    kcalFilter !== "all";
+
+  function resetFilters() {
+    setPriceFilters([]);
+    setProteinFilters([]);
+    setVegFilters([]);
+    setTimeFilter("all");
+    setKcalFilter("all");
+  }
+
   return (
     <section className="ap-wrap ap-section wp-styles">
       <div className={commerceStyles.catalogHeading}>
         <h1 className="ap-title">Thực đơn của bếp</h1>
         <Link href="/cart">Xem giỏ hàng →</Link>
       </div>
+      {!!visible.length && (
+        <div className={commerceStyles.filterBar} aria-label="Bộ lọc thực đơn">
+          <div className={commerceStyles.filterPillRows}>
+            <div className={commerceStyles.filterPillGroup}>
+              <span className={commerceStyles.filterGroupLabel}>Giá</span>
+              <div className={commerceStyles.filterPills} role="group" aria-label="Lọc theo giá">
+                <button
+                  type="button"
+                  aria-pressed={priceFilters.length === 0}
+                  className={`${commerceStyles.filterPill} ${priceFilters.length === 0 ? commerceStyles.filterPillActive : ""}`}
+                  onClick={() => setPriceFilters([])}
+                >
+                  Tất cả
+                </button>
+                {PRICE_FILTER_OPTIONS.map((opt) => {
+                  const active = priceFilters.includes(opt.key);
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={active}
+                      className={`${commerceStyles.filterPill} ${active ? commerceStyles.filterPillActive : ""}`}
+                      onClick={() =>
+                        setPriceFilters((prev) => toggleMultiFilter(prev, opt.key))
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className={commerceStyles.filterPillGroup}>
+              <span className={commerceStyles.filterGroupLabel}>Đạm chính</span>
+              <div className={commerceStyles.filterPills} role="group" aria-label="Lọc theo đạm chính">
+                <button
+                  type="button"
+                  aria-pressed={proteinFilters.length === 0}
+                  className={`${commerceStyles.filterPill} ${proteinFilters.length === 0 ? commerceStyles.filterPillActive : ""}`}
+                  onClick={() => setProteinFilters([])}
+                >
+                  Tất cả
+                </button>
+                {availableProteins.map((p) => {
+                  const active = proteinFilters.includes(p.key);
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      aria-pressed={active}
+                      className={`${commerceStyles.filterPill} ${active ? commerceStyles.filterPillActive : ""}`}
+                      onClick={() =>
+                        setProteinFilters((prev) => toggleMultiFilter(prev, p.key))
+                      }
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className={commerceStyles.filterPillGroup}>
+              <span className={commerceStyles.filterGroupLabel}>Rau củ chính</span>
+              <div className={commerceStyles.filterPills} role="group" aria-label="Lọc theo rau củ chính">
+                <button
+                  type="button"
+                  aria-pressed={vegFilters.length === 0}
+                  className={`${commerceStyles.filterPill} ${vegFilters.length === 0 ? commerceStyles.filterPillActive : ""}`}
+                  onClick={() => setVegFilters([])}
+                >
+                  Tất cả
+                </button>
+                {availableVegs.map((v) => {
+                  const active = vegFilters.includes(v);
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={active}
+                      className={`${commerceStyles.filterPill} ${active ? commerceStyles.filterPillActive : ""}`}
+                      onClick={() =>
+                        setVegFilters((prev) => toggleMultiFilter(prev, v))
+                      }
+                    >
+                      {v}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className={commerceStyles.filterSelectGrid}>
+            <div className={commerceStyles.filterField}>
+              <label htmlFor="filter-time">Thời gian nấu</label>
+              <select
+                id="filter-time"
+                value={timeFilter}
+                onChange={(e) => setTimeFilter(e.target.value)}
+              >
+                <option value="all">Tất cả thời gian</option>
+                <option value="fast">Nhanh (≤ 20 phút)</option>
+                <option value="medium">Vừa (21 – 25 phút)</option>
+                <option value="long">Trên 25 phút</option>
+              </select>
+            </div>
+            <div className={commerceStyles.filterField}>
+              <label htmlFor="filter-kcal">Năng lượng (kcal)</label>
+              <select
+                id="filter-kcal"
+                value={kcalFilter}
+                onChange={(e) => setKcalFilter(e.target.value)}
+              >
+                <option value="all">Tất cả mức kcal</option>
+                <option value="light">Nhẹ (&lt; 600 kcal)</option>
+                <option value="balanced">Cân bằng (600 – 680 kcal)</option>
+                <option value="high">Năng lượng cao (&gt; 680 kcal)</option>
+              </select>
+            </div>
+          </div>
+          <div className={commerceStyles.filterMeta}>
+            <span>
+              Hiển thị <strong>{filtered.length}</strong> / {visible.length} món
+            </span>
+            {hasFilter && (
+              <button
+                type="button"
+                className={commerceStyles.filterReset}
+                onClick={resetFilters}
+              >
+                Xóa bộ lọc
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {!visible.length ? (
         <div className="kitchen-empty">
           <h2>Bếp đang chuẩn bị thực đơn mới</h2>
           <p>Món ăn sẽ xuất hiện và nhận đặt ngay khi bếp hiển thị thực đơn.</p>
         </div>
+      ) : !filtered.length ? (
+        <div className="kitchen-empty">
+          <h2>Không có món nào khớp bộ lọc</h2>
+          <p>Thử điều chỉnh lại tiêu chí hoặc xóa bộ lọc để xem toàn bộ món.</p>
+          <button
+            type="button"
+            className={commerceStyles.filterReset}
+            onClick={resetFilters}
+          >
+            Xóa bộ lọc
+          </button>
+        </div>
       ) : (
-        <div className="wp-grid">
-          {visible.map((r) => (
+        <div className={`wp-grid ${commerceStyles.dishGrid}`}>
+          {filtered.map(({ recipe: r, kcal }) => (
             <article
               className={`wp-card ${commerceStyles.dishCard}`}
               key={r.id}
@@ -477,6 +779,10 @@ export function LiveMealCatalog({
                   <h2>{r.name}</h2>
                 </Link>
                 <p>{r.data.description}</p>
+                <span className={commerceStyles.dishMetaLine}>
+                  {kcal ? `${kcal} kcal · ` : ""}
+                  {r.data.minutes} phút
+                </span>
                 <strong>{currency(r.data.price)} / phần</strong>
                 <p>
                   {!r.data.directSale &&

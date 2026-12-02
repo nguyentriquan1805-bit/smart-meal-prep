@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import SloganMarquee from "./SloganMarquee";
+import ScrollReveal from "./ScrollReveal";
 import DishImage from "./DishImage";
 import HomeMenuCarousel from "./HomeMenuCarousel";
 import AboutPoint from "./AboutPoint";
@@ -379,6 +380,7 @@ export default function App({
             <LiveMealCatalog
               recipes={data.menuRecipes ?? data.recipes}
               catalogDay={data.catalogDay}
+              ingredients={data.ingredients}
             />
           ) : route.startsWith("/dishes/") ? (
             <DishDetail
@@ -544,6 +546,37 @@ const HOME_SAMPLE_SCHEDULE = [
     ],
   },
 ];
+function HeroLeafCorner({ className }: { className: string }) {
+  return (
+    <svg
+      className={className}
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M3 14C3 7.5 7.5 3 14 3C14 9.5 9.5 14 3 14Z"
+        stroke="#165B33"
+        strokeWidth="1.4"
+        fill="#F7F2E6"
+      />
+      <path
+        d="M3 14C6.5 10.5 10 7 14 3"
+        stroke="#165B33"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M11 8.5C13.5 6.5 16.5 6 19 6.5C17.5 9.5 15 11 11.5 11"
+        stroke="#165B33"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 function Home({ data }: { data: ViewData }) {
   useCatalogRefresh();
   return (
@@ -551,7 +584,7 @@ function Home({ data }: { data: ViewData }) {
       {/* Section 1: Editorial Hero */}
       <section id="top" className="ap-wrap ap-hero-section">
         <div className="ap-hero-grid">
-          <div className="ap-hero-copy">
+          <ScrollReveal variant="hero" className="ap-hero-copy">
             <div className="ap-eyebrow-pill">
               <span className="ap-dot ap-dot-red" aria-hidden="true" />
               <span>À POINT · BỮA ĂN ĐÚNG VỚI BẠN</span>
@@ -580,11 +613,11 @@ function Home({ data }: { data: ViewData }) {
                 <span>Bữa ngon bắt đầu từ những điều đúng nhất.</span>
               </div>
             </div>
-          </div>
+          </ScrollReveal>
 
-          <div className="ap-hero-visual">
-            <div className="ap-hero-frame">
-              <div className="ap-hero-img-box">
+          <ScrollReveal variant="hero" delay={0.1} className="ap-hero-visual">
+            <div className="ap-hero-editorial-frame">
+              <div className="ap-hero-editorial-media">
                 <DishImage
                   candidates={[
                     STITCH_HOME_IMAGES.hero,
@@ -595,18 +628,26 @@ function Home({ data }: { data: ViewData }) {
                   fetchPriority="high"
                 />
               </div>
+              <div className="ap-hero-editorial-inset" aria-hidden="true">
+                <HeroLeafCorner className="ap-hero-leaf tl" />
+                <HeroLeafCorner className="ap-hero-leaf tr" />
+                <HeroLeafCorner className="ap-hero-leaf bl" />
+                <HeroLeafCorner className="ap-hero-leaf br" />
+              </div>
             </div>
-          </div>
+          </ScrollReveal>
         </div>
       </section>
 
       {/* Bold Color-Block Slogan Band */}
-      <SloganMarquee />
+      <ScrollReveal variant="fade">
+        <SloganMarquee />
+      </ScrollReveal>
 
       {/* Section 3: How It Works */}
       <section className="ap-how-section">
         <div className="ap-wrap ap-how-stack">
-          <div className="ap-how-copy">
+          <ScrollReveal className="ap-how-copy">
             <span className="ap-badge-pill ap-badge-yellow">
               Cách À Point hoạt động
             </span>
@@ -617,10 +658,10 @@ function Home({ data }: { data: ViewData }) {
               Bữa cơm nhà ngon lành không cần phải bắt đầu từ buổi sáng đi chợ
               vội vã. Chỉ với 3 bước gọn nhẹ cùng À Point:
             </p>
-          </div>
+          </ScrollReveal>
 
           <div className="ap-steps-grid" aria-label="Ba bước mua meal kit">
-            <article className="ap-step-card">
+            <ScrollReveal className="ap-step-card" delay={0}>
               <div className="ap-step-top">
                 <span className="ap-step-num">Bước 01</span>
                 <span className="ap-step-icon">
@@ -632,9 +673,9 @@ function Home({ data }: { data: ViewData }) {
                 Lướt thực đơn tuần hoặc để À Point gợi ý lịch ăn theo khẩu vị,
                 mức calo và thời gian nấu của riêng bạn.
               </p>
-            </article>
+            </ScrollReveal>
 
-            <article className="ap-step-card">
+            <ScrollReveal className="ap-step-card" delay={0.1}>
               <div className="ap-step-top">
                 <span className="ap-step-num">Bước 02</span>
                 <span className="ap-step-icon">
@@ -648,9 +689,9 @@ function Home({ data }: { data: ViewData }) {
                 Nguyên liệu tươi trong ngày được nhặt rửa sạch, cắt thái vừa ăn
                 và chia sẵn gói gia vị chuẩn vị từng bữa.
               </p>
-            </article>
+            </ScrollReveal>
 
-            <article className="ap-step-card">
+            <ScrollReveal className="ap-step-card" delay={0.2}>
               <div className="ap-step-top">
                 <span className="ap-step-num">Bước 03</span>
                 <span className="ap-step-icon">
@@ -664,7 +705,7 @@ function Home({ data }: { data: ViewData }) {
                 Mở hộp ra là nấu ngay theo thẻ hướng dẫn từng bước. Gọn gàng sau
                 20–25 phút, không thừa thãi, không lỉnh kỉnh.
               </p>
-            </article>
+            </ScrollReveal>
           </div>
         </div>
       </section>
@@ -672,7 +713,7 @@ function Home({ data }: { data: ViewData }) {
       {/* Section 4: Meal Planner Highlight */}
       <section id="meal-planner" className="ap-wrap ap-section">
         <div className="ap-planner-grid">
-          <div className="ap-planner-copy">
+          <ScrollReveal className="ap-planner-copy">
             <h2 className="ap-display-lg ap-planner-title">
               <span className="ap-planner-line">Chưa biết tuần này ăn gì?</span>
               <span className="ap-planner-line">
@@ -689,9 +730,9 @@ function Home({ data }: { data: ViewData }) {
                 Cá nhân hóa theo tuần ngay
               </Link>
             </div>
-          </div>
+          </ScrollReveal>
 
-          <div className="ap-sample-board" aria-label="Lịch ăn mẫu minh họa">
+          <ScrollReveal className="ap-sample-board" delay={0.15}>
             <div className="ap-sample-heading">
               <h3 className="font-slogan">Lịch ăn mẫu</h3>
               <span>1.850 kcal/ngày · Minh họa</span>
@@ -741,7 +782,7 @@ function Home({ data }: { data: ViewData }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollReveal>
         </div>
       </section>
 
@@ -755,7 +796,7 @@ function Home({ data }: { data: ViewData }) {
 
       <section id="ve-a-point" className="ap-story-section ap-story-teaser">
         <div className="ap-wrap ap-story-grid">
-          <div className="ap-story-visual-col">
+          <ScrollReveal variant="image" delay={0.15} className="ap-story-visual-col">
             <div className="ap-story-visual">
               <div className="ap-story-visual-inner">
                 <DishImage
@@ -767,9 +808,9 @@ function Home({ data }: { data: ViewData }) {
                 />
               </div>
             </div>
-          </div>
+          </ScrollReveal>
 
-          <div className="ap-story-copy-col">
+          <ScrollReveal className="ap-story-copy-col">
             <div className="ap-story-head">
               <span className="ap-badge-pill ap-badge-red">Về À Point</span>
               <h2 className="ap-headline-lg">
@@ -795,11 +836,17 @@ function Home({ data }: { data: ViewData }) {
             </div>
 
             <div className="ap-story-values">
-              <span>01 · Cá nhân hóa theo thể trạng</span>
-              <span>02 · Định lượng chuẩn từng bữa</span>
-              <span>03 · Nguyên liệu tươi mỗi ngày</span>
+              <ScrollReveal delay={0}>
+                <span>01 · Cá nhân hóa theo thể trạng</span>
+              </ScrollReveal>
+              <ScrollReveal delay={0.1}>
+                <span>02 · Định lượng chuẩn từng bữa</span>
+              </ScrollReveal>
+              <ScrollReveal delay={0.2}>
+                <span>03 · Nguyên liệu tươi mỗi ngày</span>
+              </ScrollReveal>
             </div>
-          </div>
+          </ScrollReveal>
         </div>
       </section>
     </>

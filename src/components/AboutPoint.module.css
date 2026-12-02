@@ -7,6 +7,64 @@
   --chapter-rule: color-mix(in srgb, var(--ink-dark) 15%, transparent);
 }
 
+.pageHero {
+  padding-block: clamp(1.5rem, 3.5vw, 2.5rem) clamp(0.875rem, 1.75vw, 1.375rem);
+}
+.pageHeroInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.75rem;
+}
+.pageHeroMark {
+  flex: none;
+  width: clamp(2.75rem, 4.5vw, 3.25rem);
+  height: auto;
+  color: var(--ink-dark);
+}
+.pageHeroCopy {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  max-width: 44rem;
+  min-width: 0;
+}
+.pageHeroTitle {
+  margin: 0;
+  color: #584d38;
+  font-size: clamp(2.5rem, 5vw, 3.75rem);
+  line-height: 1.08;
+}
+.pageHeroBrand {
+  color: #d3160c;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.pageHeroBrandI {
+  display: inline-block;
+  /* The star is part of Patriot's I/i glyph, above the stem. */
+  background: linear-gradient(var(--color-yellow) 44%, #d3160c 44%);
+  background-clip: text;
+  color: transparent;
+}
+.pageHeroTagline {
+  margin: 0;
+  font-family: var(--font-slogan);
+  font-size: clamp(1.125rem, 2vw, 1.375rem);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.03em;
+  color: var(--color-green);
+}
+.pageHeroLead {
+  margin: 0.25rem auto 0;
+  max-width: 52ch;
+  font-size: clamp(1.0625rem, 1.35vw, 1.15rem);
+  line-height: 1.65;
+  color: var(--color-brown);
+}
+
 .chapter {
   padding-block: clamp(1.5rem, 3vw, 2.5rem);
   --chapter-accent: var(--color-red);
@@ -23,7 +81,11 @@
   --chapter-accent: var(--color-green);
   --chapter-number: var(--color-green);
   background-color: var(--surface-low);
-  border-block: 1.5px solid var(--ink-dark);
+  border-top: 1.5px solid var(--ink-dark);
+  padding-bottom: 0;
+}
+.nameMarquee {
+  margin-top: clamp(1.5rem, 3vw, 2.5rem);
 }
 .mealKitChapter {
   padding-bottom: 0;
@@ -50,6 +112,9 @@
   padding-bottom: 0.75rem;
   margin-bottom: clamp(1rem, 2vw, 1.5rem);
   border-bottom: 1px dashed var(--editorial-rule);
+}
+.chapterIndexReverse {
+  flex-direction: row-reverse;
 }
 
 .chapterLabel {
@@ -149,18 +214,155 @@
   border-radius: 8px;
 }
 .tableArt {
-  --art-width: 36rem;
-  aspect-ratio: 4 / 3;
-  background: var(--color-cream);
-  border: 1.5px solid var(--ink-dark);
-  border-radius: 16px;
-  overflow: hidden;
+  --art-width: 440px;
 }
-.principleArt img,
-.tableArt img {
+.principleArt img {
   height: 100%;
   aspect-ratio: auto;
   object-fit: cover;
+}
+.editorialFrame {
+  --frame-shadow-offset: 8px;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: min(var(--art-width, 440px), 440px);
+  margin: 0 auto;
+  padding: 8px;
+  background: #f7f2e6;
+  border: 2px solid #2b2118;
+}
+.frameInner {
+  position: relative;
+  width: 100%;
+}
+.frameMedia {
+  width: 100%;
+  overflow: hidden;
+}
+.frameMedia img {
+  display: block;
+  width: 100%;
+  height: auto;
+  mix-blend-mode: multiply;
+  filter: brightness(1.03) contrast(1.03);
+}
+.frameClassic {
+  padding: 12px;
+  border-radius: 16px;
+  box-shadow: var(--frame-shadow-offset) var(--frame-shadow-offset) 0px #165b33;
+}
+.frameClassic .frameInner {
+  position: static;
+}
+.frameClassic .frameMedia {
+  border-radius: 6px;
+}
+.classicInset {
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(43, 33, 24, 0.4);
+  border-radius: 10px;
+  pointer-events: none;
+}
+.leafCorner {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+.leafCorner.cornerTL {
+  top: -5px;
+  left: -5px;
+}
+.leafCorner.cornerTR {
+  top: -5px;
+  right: -5px;
+  transform: scaleX(-1);
+}
+.leafCorner.cornerBL {
+  bottom: -5px;
+  left: -5px;
+  transform: scaleY(-1);
+}
+.leafCorner.cornerBR {
+  bottom: -5px;
+  right: -5px;
+  transform: scale(-1);
+}
+.frameArch {
+  padding: 8px;
+  border-radius: 72px 72px 16px 16px;
+  box-shadow: var(--frame-shadow-offset) var(--frame-shadow-offset) 0px #c83228;
+}
+.frameArch .frameInner {
+  border: 1px solid rgba(43, 33, 24, 0.45);
+  border-radius: 64px 64px 10px 10px;
+  overflow: hidden;
+  padding: 0;
+}
+.frameArch .frameMedia {
+  border-radius: 63px 63px 9px 9px;
+  overflow: hidden;
+}
+.framePostcard {
+  padding: 8px;
+  border-radius: 10px;
+  box-shadow: var(--frame-shadow-offset) var(--frame-shadow-offset) 0px #2b2118;
+  transform: rotate(-1.5deg);
+  transition: transform 0.25s ease;
+}
+.framePostcard:hover {
+  transform: rotate(0deg);
+}
+.framePostcard .frameMedia {
+  border-radius: 4px;
+}
+.photoCorner {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  background: #165b33;
+  pointer-events: none;
+  z-index: 1;
+}
+.photoCorner.cornerTL {
+  top: -2px;
+  left: -2px;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  border-top-left-radius: 3px;
+}
+.photoCorner.cornerTR {
+  top: -2px;
+  right: -2px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  border-top-right-radius: 3px;
+}
+.photoCorner.cornerBL {
+  bottom: -2px;
+  left: -2px;
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+  border-bottom-left-radius: 3px;
+}
+.photoCorner.cornerBR {
+  bottom: -2px;
+  right: -2px;
+  clip-path: polygon(100% 0, 0 100%, 100% 100%);
+  border-bottom-right-radius: 3px;
+}
+@media (max-width: 639px) {
+  .editorialFrame {
+    --frame-shadow-offset: 5px;
+    padding: 6px;
+    max-width: calc(100% - 6px);
+  }
+  .framePostcard {
+    transform: rotate(-1deg);
+  }
+  .photoCorner {
+    width: 18px;
+    height: 18px;
+  }
 }
 .principleArt img {
   object-position: center var(--art-position, 100%);
@@ -291,10 +493,10 @@
 .principle {
   --principle-accent: var(--color-yellow);
   display: grid;
-  grid-template-columns: clamp(5rem, 23vw, 9rem) minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: clamp(5.5rem, 24vw, 9.5rem) minmax(0, 1fr);
+  align-items: stretch;
   min-width: 0;
-  gap: clamp(0.625rem, 1.5vw, 1rem);
+  gap: clamp(0.75rem, 1.5vw, 1.125rem);
 }
 .principle:first-child {
   --art-scale: 1.12;
@@ -317,6 +519,7 @@
 }
 .principleCopy {
   display: grid;
+  align-content: start;
   gap: 0.5rem;
   width: 100%;
   min-width: 0;
@@ -445,13 +648,20 @@
   }
   .principlesGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
   }
   .principle {
-    grid-template-columns: clamp(6rem, 11vw, 10rem) minmax(0, 1fr);
+    grid-template-columns: clamp(7.5rem, 14vw, 11.5rem) minmax(0, 1fr);
   }
-  .principle:nth-child(3) {
+  .principleArt {
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 100%;
+  }
+  .principle:nth-child(3),
+  .principle:nth-child(4) {
     border-bottom: 0;
-    padding-bottom: 0;
+    padding-bottom: 1rem;
   }
 }
 

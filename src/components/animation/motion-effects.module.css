@@ -1,0 +1,80 @@
+.magneticLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.interactive,
+.rippleButton {
+  position: relative;
+  isolation: isolate;
+}
+
+.spotlight {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.interactive:hover .spotlight {
+  opacity: 1;
+}
+
+.rippleButton {
+  overflow: hidden;
+}
+
+.shaderSurface {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--surface-low, #ffefd4);
+}
+
+.shaderSurface img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shaderLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ripple {
+  position: absolute;
+  pointer-events: none;
+  left: var(--ripple-x);
+  top: var(--ripple-y);
+  width: var(--ripple-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ripple 440ms ease-out both;
+}
+
+@keyframes ripple {
+  from {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.2;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ripple,
+  .spotlight,
+  .shaderLayer {
+    display: none;
+  }
+}

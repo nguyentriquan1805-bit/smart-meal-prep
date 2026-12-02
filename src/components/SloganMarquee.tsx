@@ -2,14 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const messages = [
+const DEFAULT_MESSAGES = [
   "CHUẨN TỪNG PHẦN, CHẤT TỪNG BỮA",
   "NGUYÊN LIỆU TƯƠI SƠ CHẾ TRONG NGÀY",
   "TỰ TAY NẤU NGON KHÔNG CẦN ĐI CHỢ",
   "ĐỊNH LƯỢNG VỪA VẶN TỪNG BỮA",
 ];
 
-export default function SloganMarquee() {
+export default function SloganMarquee({
+  messages = DEFAULT_MESSAGES,
+}: {
+  messages?: string[];
+}) {
   const bandRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [pageVisible, setPageVisible] = useState(true);
@@ -45,8 +49,8 @@ export default function SloganMarquee() {
               key={copy}
               aria-hidden={copy === 1 ? true : undefined}
             >
-              {messages.map((message) => (
-                <span className="ap-slogan-item" key={message}>
+              {messages.map((message, idx) => (
+                <span className="ap-slogan-item" key={`${message}-${idx}`}>
                   <span>{message}</span>
                   <span className="ap-dot ap-dot-yellow" aria-hidden="true" />
                 </span>
