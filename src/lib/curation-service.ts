@@ -13,8 +13,8 @@ import {
   type CuratedPackage,
   type CurationEntry,
 } from "./curation-types";
-import type { Ingredient, Recipe, Session } from "./types";
-import { sourceIngredientIssues } from "./ingredient-match";
+import type { Recipe, Session } from "./types";
+import { openWeeklyMenu } from "./direct-menu-sales";
 
 const weekDate = z
   .string()
@@ -151,7 +151,8 @@ export async function reviewedWeekMenu(
         sourceRecipeId: recipe.id,
         sourceVersion: recipe.version,
         openDays: [menuDay],
-        menuState: "PREVIEW",
+        menuState: week.direct_sale ? "OPEN" : "PREVIEW",
+        directSale: !!week.direct_sale,
         menuSlot: {
           cycleId: "manual-week-" + week.week_start,
           day: menuDay,
@@ -294,62 +295,29 @@ export async function curationAction(
           revision: week.revision,
           entries: week.entries,
         }).success ||
-        week.entries.length !== 42
+        week.entries.length === 0
       )
-        throw new AppError(
-          "Cần đủ 42 món, mỗi ngày 3 món trưa và 3 món tối, trước khi duyệt thực đơn.",
-          422,
-        );
+        throw new AppError("Chọn và lưu món trước khi hiển thị thực đơn.", 422);
       const recipes = await recipeRows(
         db,
         week.entries.map((entry) => entry.recipeId),
       );
-      if (
-        recipes.length !== 42 ||
-        recipes.some(
-          (recipe) =>
-            !["APPROVED", "SELLING"].includes(recipe.status) ||
-            !recipe.reviewed_at ||
-            !recipe.reviewed_by,
-        )
-      )
-        throw new AppError(
-          "Cần duyệt phiên bản công thức của cả 42 món trước khi hiển thị thực đơn.",
-          422,
-        );
-      const ingredients = (
-        await db.query("SELECT * FROM ingredients WHERE archived_at IS NULL")
-      ).rows as Ingredient[];
-      const unmatched = recipes.filter(
-        (recipe) =>
-          sourceIngredientIssues(recipe, ingredients).length > 0 ||
-          recipe.data.parts.some(
-            (part) =>
-              !ingredients.some(
-                (ingredient) => ingredient.id === part.ingredientId,
-              ),
-          ),
-      );
-      if (unmatched.length)
-        throw new AppError(
-          `Món chưa khớp danh mục nguyên liệu: ${unmatched
-            .slice(0, 3)
-            .map((recipe) => recipe.name)
-            .join(", ")}. Kiểm tra công thức trước khi hiển thị.`,
-          422,
-        );
+      if (recipes.length !== week.entries.length)
+        throw new AppError("Có món đã bị xóa. Tải lại danh sách tuần.", 409);
+      const openedMeals = await openWeeklyMenu(db, week, recipes, s.user!.id);
       const refs = recipes.map((recipe) => ({
         recipeId: recipe.id,
         version: recipe.version,
       }));
       await db.query(
-        "UPDATE kitchen_weekly_selections SET reviewed_at=now(),reviewed_by=$2,reviewed_recipes=$3,revision=revision+1,updated_at=now(),updated_by=$2 WHERE week_start=$1",
+        "UPDATE kitchen_weekly_selections SET reviewed_at=now(),reviewed_by=$2,reviewed_recipes=$3,direct_sale=true,revision=revision+1,updated_at=now(),updated_by=$2 WHERE week_start=$1",
         [value.weekStart, s.user!.id, JSON.stringify(refs)],
       );
       await audit(db, s, "CURATION_WEEK_REVIEW", value.weekStart, week, {
         reviewedRecipes: refs,
+        openedMeals,
       });
-      return { ok: true, visibleRecipes: 42 };
+      return { ok: true, visibleRecipes: recipes.length, openedMeals };
     }
     if (path === "kitchen/curation-week") {
       const v = curationWeekSchema.parse(raw);
@@ -375,7 +343,7 @@ export async function curationAction(
       if (recipes.length !== v.entries.length)
         throw new AppError("Có món đã bị xóa hoặc không thuộc thư viện.", 422);
       await db.query(
-        "UPDATE kitchen_weekly_selections SET entries=$2,reviewed_at=NULL,reviewed_by=NULL,reviewed_recipes='[]',revision=revision+1,updated_by=$3,updated_at=now() WHERE week_start=$1",
+        "UPDATE kitchen_weekly_selections SET entries=$2,reviewed_at=NULL,reviewed_by=NULL,reviewed_recipes='[]',direct_sale=false,revision=revision+1,updated_by=$3,updated_at=now() WHERE week_start=$1",
         [v.weekStart, JSON.stringify(v.entries), s.user!.id],
       );
       await db.query(

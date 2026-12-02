@@ -201,7 +201,7 @@ export async function reconcileInventory(
       [input.day, pantry],
     );
     await db.query(
-      "UPDATE meal_kits SET active=false WHERE data->>'inventoryDay'=$1 OR ($2 AND data->>'inventoryDay'>$1)",
+      "UPDATE meal_kits SET active=false WHERE COALESCE(data->>'directSale','false')!='true' AND (data->>'inventoryDay'=$1 OR ($2 AND data->>'inventoryDay'>$1))",
       [input.day, pantry],
     );
     await db.query(

@@ -5,6 +5,8 @@ import SloganMarquee from "./SloganMarquee";
 import DishImage from "./DishImage";
 import HomeMenuCarousel from "./HomeMenuCarousel";
 import AboutPoint from "./AboutPoint";
+import DishDetail from "./DishDetail";
+import ShoppingCart, { CartCount } from "./ShoppingCart";
 import { DISH_IMAGE_LIBRARY } from "@/lib/dish-image-library";
 import type { Session, Meal } from "@/lib/types";
 import type { ViewData, AvailableKit } from "@/lib/view";
@@ -166,12 +168,17 @@ export default function App({
   next: string;
 }) {
   const kitchen = route.startsWith("/kitchen");
+  const menuRoute =
+    route.startsWith("/meal-kits") || route.startsWith("/dishes/");
   const [menu, setMenu] = useState(false);
   const [accountMenu, setAccountMenu] = useState(false);
   const authHref = `/auth?next=${encodeURIComponent(route === "/" ? "/orders" : route)}`;
-  const orderCount = data.orders?.length ?? 0;
   return (
-    <div className={route === "/planner" ? "ap-shell ap-shell--planner" : "ap-shell"}>
+    <div
+      className={
+        route === "/planner" ? "ap-shell ap-shell--planner" : "ap-shell"
+      }
+    >
       <a className="skip-link" href="#main">
         Đến nội dung chính
       </a>
@@ -194,8 +201,8 @@ export default function App({
             </Link>
             <Link
               href="/meal-kits"
-              className={`ap-nav-link ${route.startsWith("/meal-kits") ? "active" : ""}`}
-              aria-current={route.startsWith("/meal-kits") ? "page" : undefined}
+              className={`ap-nav-link ${menuRoute ? "active" : ""}`}
+              aria-current={menuRoute ? "page" : undefined}
             >
               Thực đơn
             </Link>
@@ -295,21 +302,9 @@ export default function App({
                 <IconPerson />
               </Link>
             )}
-            <Link
-              href="/orders"
-              className="ap-icon-btn"
-              aria-label={
-                orderCount > 0
-                  ? `Giỏ hàng, ${orderCount} đơn meal kit`
-                  : "Giỏ hàng & Đơn hàng"
-              }
-            >
+            <Link href="/cart" className="ap-icon-btn" aria-label="Giỏ hàng">
               <IconShoppingBag />
-              {orderCount > 0 && (
-                <span className="ap-badge-num" aria-hidden="true">
-                  {orderCount}
-                </span>
-              )}
+              <CartCount />
             </Link>
           </div>
         </div>
@@ -325,7 +320,7 @@ export default function App({
             </Link>
             <Link
               href="/meal-kits"
-              className={route.startsWith("/meal-kits") ? "active" : undefined}
+              className={menuRoute ? "active" : undefined}
             >
               Thực đơn
             </Link>
@@ -385,6 +380,21 @@ export default function App({
               recipes={data.menuRecipes ?? data.recipes}
               catalogDay={data.catalogDay}
             />
+          ) : route.startsWith("/dishes/") ? (
+            <DishDetail
+              key={route}
+              recipe={
+                (data.menuRecipes ?? data.recipes).find(
+                  (recipe) =>
+                    (recipe.data.sourceRecipeId ?? recipe.id) ===
+                    route.split("/")[2],
+                )!
+              }
+              ingredients={data.ingredients}
+              user={user}
+            />
+          ) : route === "/cart" ? (
+            <ShoppingCart recipes={data.recipes} />
           ) : route.startsWith("/meal-kits/") ? (
             <Product
               kit={data.kits.find((k) => k.id === route.split("/")[2])!}
@@ -394,6 +404,7 @@ export default function App({
             <CuratedWeeklyPacksList packages={data.weeklyPackages ?? []} />
           ) : route.startsWith("/weekly-packs/") ? (
             <CuratedWeeklyPackDetail
+              user={user}
               key={route.split("/")[2]}
               pack={
                 data.weeklyPackages!.find((p) => p.id === route.split("/")[2])!
@@ -545,9 +556,7 @@ function Home({ data }: { data: ViewData }) {
               <span className="ap-dot ap-dot-red" aria-hidden="true" />
               <span>À POINT · BỮA ĂN ĐÚNG VỚI BẠN</span>
             </div>
-            <h1 className="ap-hero-title">
-              Chuẩn từng phần, chất từng bữa.
-            </h1>
+            <h1 className="ap-hero-title">Chuẩn từng phần, chất từng bữa.</h1>
             <p className="ap-hero-desc">
               Từ thực đơn hợp khẩu vị đến nguyên liệu được sơ chế và định lượng
               sẵn, À Point giúp bạn bớt đi những công đoạn chuẩn bị mà vẫn giữ

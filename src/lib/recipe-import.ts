@@ -715,6 +715,21 @@ function slugCandidate(name: string): string {
   );
 }
 
+function importPrice(raw: string, label: string, fallback?: number) {
+  const value = raw.trim();
+  if (!value) return fallback;
+  let clean = value.replace(/(?:vnd|vnđ|đ|₫)/gi, "").replace(/\s+/g, "");
+  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(clean)) clean = clean.replace(/[.,]/g, "");
+  else if (/^\d+[.,]0+$/.test(clean)) clean = clean.replace(",", ".");
+  const price = /^\d+(?:\.0+)?$/.test(clean) ? Number(clean) : NaN;
+  const max = label === "Gia_2P_VND" ? 2000000 : 1000000;
+  if (!Number.isSafeInteger(price) || price < 10000 || price > max)
+    throw new AppError(
+      `${label}: giá “${value}” không hợp lệ. Nhập số tiền VND từ 10.000 đến ${max.toLocaleString("vi-VN")}đ.`,
+    );
+  return price;
+}
+
 function parseStructuredThreeTabRows(
   rows: string[][],
   ingredients: Ingredient[],
@@ -743,6 +758,8 @@ function parseStructuredThreeTabRows(
     stepsText: string;
     tipsText: string;
     minutes: number;
+    priceRaw: string;
+    price2Raw: string;
     baseKcal?: number;
   }[] = [];
 
@@ -872,6 +889,13 @@ function parseStructuredThreeTabRows(
         ingRatioText: (r[colIdx("Nguyen_Lieu_Ty_Le")] ?? "").trim(),
         stepsText: (r[colIdx("Thuc_Hien")] ?? "").trim(),
         tipsText: (r[colIdx("Mach_Nho")] ?? "").trim(),
+        priceRaw: (
+          r[colIdx("Gia_1P_VND")] ??
+          r[colIdx("Gia_Phan_VND")] ??
+          r[colIdx("Gia")] ??
+          ""
+        ).trim(),
+        price2Raw: (r[colIdx("Gia_2P_VND")] ?? "").trim(),
         minutes:
           Number.isFinite(minRaw) && minRaw >= 5
             ? Math.round(minRaw)
@@ -910,6 +934,23 @@ function parseStructuredThreeTabRows(
   const openDays = Array.from({ length: 7 }, (_, i) => addDays(today(), i));
 
   for (const dish of dishRows) {
+    let price: number;
+    let price2: number | undefined;
+    try {
+      price = importPrice(
+        dish.priceRaw,
+        "Gia_1P_VND",
+        defaults.price ?? 75000,
+      )!;
+      price2 = importPrice(dish.price2Raw, "Gia_2P_VND");
+    } catch (error) {
+      errors.push({
+        row: dish.row,
+        message:
+          error instanceof Error ? error.message : "Giá món không hợp lệ.",
+      });
+      continue;
+    }
     const parts: RecipePart[] = [];
     const seenPartIds = new Set<string>();
     const seasonings: NonNullable<Recipe["data"]["seasonings"]> = [];
@@ -1068,7 +1109,8 @@ function parseStructuredThreeTabRows(
           ? `${dish.name}. Mách nhỏ: ${chefTips[0]}`
           : `${dish.name}. Công thức bếp chuẩn tỷ lệ theo Kcal.`,
         ...recipeImageData(dish.name, dish.code),
-        price: defaults.price ?? 75000,
+        price,
+        ...(price2 !== undefined ? { price2 } : {}),
         minutes: dish.minutes,
         difficulty: dish.minutes <= 20 ? "EASY" : "MEDIUM",
         tools: defaultToolsForName(dish.name, ""),

@@ -1,4 +1,7 @@
 import { curationData, reviewedWeekMenu } from "./curation-service";
+import { recipePrice } from "./recipe-pricing";
+import { cartItemsSchema } from "./shopping-cart";
+import { ensureDirectDeliverySlots } from "./direct-menu-sales";
 import { adjustServiceCapacity } from "./service-capacity";
 import { createKitchenKits } from "./kitchen-kits";
 import { offeredRecipes, menuMeals, serviceFailures } from "./menu-meals";
@@ -54,9 +57,17 @@ export async function catalog(
     )
   ).rows as Recipe[];
   const recipes = all ? library : await offeredRecipes(db, planning);
+  const directIngredientIds = [
+    ...new Set(
+      recipes
+        .filter((r) => r.data.directSale)
+        .flatMap((r) => r.data.parts.map((p) => p.ingredientId)),
+    ),
+  ];
   const ingredients = (
     await db.query(
-      "SELECT * FROM ingredients WHERE archived_at IS NULL ORDER BY id",
+      "SELECT * FROM ingredients WHERE archived_at IS NULL OR id=ANY($1::text[]) ORDER BY id",
+      [directIngredientIds],
     )
   ).rows.map((i) => ({
     ...i,
@@ -79,7 +90,8 @@ export async function catalog(
     ? recipes
     : recipes.filter(
         (r) =>
-          sourceIngredientIssues(r, ingredients).length === 0 &&
+          (r.data.directSale ||
+            sourceIngredientIssues(r, ingredients).length === 0) &&
           r.data.parts.every((p) =>
             ingredients.some((i) => i.id === p.ingredientId),
           ),
@@ -87,11 +99,49 @@ export async function catalog(
   const visibleIds = new Set(visibleRecipes.map((r) => r.id));
   const visibleKits = all
     ? kits
-    : kits.filter((k) =>
-        [...k.data.recipes, ...(k.data.recipeOptions ?? []).flat()].every(
-          (id) => visibleIds.has(id),
-        ),
-      );
+    : kits.flatMap((k) => {
+        if (k.data.directSale) {
+          const options = k.data.recipes.map((id, index) =>
+            (k.data.recipeOptions?.[index] ?? [id]).filter((id) =>
+              visibleIds.has(id),
+            ),
+          );
+          if (options.some((group) => !group.length)) return [];
+          const selected = options.map((group, index) =>
+            group.includes(k.data.recipes[index])
+              ? k.data.recipes[index]
+              : group[0],
+          );
+          return [
+            {
+              ...k,
+              data: {
+                ...k.data,
+                recipes: selected,
+                recipeOptions: options,
+                price1: selected.reduce(
+                  (sum, id) =>
+                    sum +
+                    recipePrice(visibleRecipes.find((r) => r.id === id)!, 1),
+                  0,
+                ),
+                price2: selected.reduce(
+                  (sum, id) =>
+                    sum +
+                    recipePrice(visibleRecipes.find((r) => r.id === id)!, 2),
+                  0,
+                ),
+              },
+            },
+          ];
+        }
+        return [
+          ...k.data.recipes,
+          ...(k.data.recipeOptions ?? []).flat(),
+        ].every((id) => visibleIds.has(id))
+          ? [k]
+          : [];
+      });
   return {
     recipes: visibleRecipes,
     ingredients,
@@ -101,11 +151,22 @@ export async function catalog(
 }
 export async function availability(db: DB, meals: Meal[], lock = false) {
   if (lock) await lockInventory(db);
-  const failures = [
-    ...(await inventoryFailures(db, meals)),
-    ...(await serviceFailures(db, meals, lock)),
-  ];
   const offers = await offeredRecipes(db);
+  const limited = meals.filter(
+    (meal) =>
+      !offers.some(
+        (recipe) =>
+          recipe.id === meal.recipeId &&
+          recipe.version === meal.version &&
+          recipe.data.menuSlot?.day === meal.day &&
+          recipe.data.menuSlot?.meal === meal.meal &&
+          recipe.data.directSale,
+      ),
+  );
+  const failures = [
+    ...(limited.length ? await inventoryFailures(db, limited) : []),
+    ...(limited.length ? await serviceFailures(db, limited, lock) : []),
+  ];
   for (const meal of meals)
     if (
       !offers.some(
@@ -119,7 +180,7 @@ export async function availability(db: DB, meals: Meal[], lock = false) {
       failures.push(
         meal.name + ": bữa chưa mở bán hoặc phiên bản món đã thay đổi.",
       );
-  for (const meal of meals) {
+  for (const meal of limited) {
     const scheduled = meal.stockDay;
     if (scheduled && scheduled !== meal.deliveryDay)
       failures.push(
@@ -127,7 +188,7 @@ export async function availability(db: DB, meals: Meal[], lock = false) {
       );
   }
   for (const key of [
-    ...new Set(meals.map((m) => m.deliveryDay + "|" + m.shift)),
+    ...new Set(limited.map((m) => m.deliveryDay + "|" + m.shift)),
   ].sort()) {
     const [day, shift] = key.split("|");
     const r = await db.query(
@@ -171,14 +232,17 @@ export async function standardQuote(
     );
   let price = input.servings === 1 ? k.data.price1 : k.data.price2;
   if (k.data.recipeOptions)
-    price +=
-      selected.reduce(
-        (delta, id, i) =>
-          delta +
-          (c.recipes.find((r) => r.id === id)?.data.price ?? 0) -
-          (c.recipes.find((r) => r.id === k.data.recipes[i])?.data.price ?? 0),
-        0,
-      ) * input.servings;
+    price += selected.reduce((delta, id, i) => {
+      const replacement = c.recipes.find((recipe) => recipe.id === id);
+      const original = c.recipes.find(
+        (recipe) => recipe.id === k.data.recipes[i],
+      );
+      return (
+        delta +
+        (replacement ? recipePrice(replacement, input.servings) : 0) -
+        (original ? recipePrice(original, input.servings) : 0)
+      );
+    }, 0);
   const meals = selected.map((id, i) => {
     const day = addDays(input.startDay, k.data.schedule?.[i]?.dayOffset ?? i);
     const r = c.recipes.find(
@@ -209,8 +273,49 @@ export async function standardQuote(
     total: 0,
   });
 }
-export async function publicCatalog() {
-  const c = await catalog();
+export async function cartQuote(
+  input: unknown,
+  db: DB = pool,
+  lock = false,
+): Promise<DraftData> {
+  const items = cartItemsSchema.parse(input);
+  const c = await catalog(db, false, lock);
+  const meals: Meal[] = [];
+  for (const item of items) {
+    const recipe = c.recipes.find(
+      (recipe) =>
+        recipe.id === item.recipeId && recipe.data.menuState === "OPEN",
+    );
+    if (!recipe?.data.menuSlot)
+      throw new AppError(
+        "Một món trong giỏ đã ngừng bán. Quay lại giỏ để xóa hoặc chọn món khác.",
+        409,
+      );
+    for (let offset = 0; offset < item.quantity; offset += 2) {
+      const servings = Math.min(2, item.quantity - offset);
+      const meal = calculateMeal(
+        recipe,
+        c.ingredients,
+        servings,
+        recipe.data.menuSlot,
+      );
+      meal.id = `${meal.id}-${recipe.id}-${offset}`;
+      meals.push(meal);
+    }
+  }
+  return totals({
+    source: "STANDARD",
+    title: "Các món đã chọn",
+    cartItems: items,
+    servings: 1,
+    meals,
+    subtotal: 0,
+    shipping: 0,
+    total: 0,
+  });
+}
+export async function publicCatalog(db: DB = pool) {
+  const c = await catalog(db);
   const kits = await Promise.all(
     c.kits.map(async (k) => ({
       ...k,
@@ -232,7 +337,9 @@ export async function publicCatalog() {
                     },
                   ),
                 );
-                const failures = await availability(pool, meals);
+                const failures = k.data.directSale
+                  ? []
+                  : await availability(db, meals);
                 return {
                   day,
                   available: !failures.length,
@@ -245,9 +352,9 @@ export async function publicCatalog() {
     })),
   );
   const [planning, curated, previews] = await Promise.all([
-    offeredRecipes(pool, true),
-    curationData(pool, true),
-    reviewedWeekMenu(),
+    offeredRecipes(db, true),
+    curationData(db, true),
+    reviewedWeekMenu(db),
   ]);
   const offerKey = (recipe: Recipe) =>
     `${recipe.data.sourceRecipeId ?? recipe.id}|${recipe.data.menuSlot?.day}|${recipe.data.menuSlot?.meal}`;
@@ -332,7 +439,16 @@ export async function refreshQuote(
   lock = false,
 ) {
   let fresh: DraftData;
-  if (data.source === "STANDARD") {
+  if (data.cartItems) {
+    fresh = await cartQuote(data.cartItems, db, lock);
+    fresh.meals = fresh.meals.map((meal) => {
+      const previous = data.meals.find((item) => item.id === meal.id);
+      return previous
+        ? { ...meal, deliveryDay: previous.deliveryDay, shift: previous.shift }
+        : meal;
+    });
+    totals(fresh);
+  } else if (data.source === "STANDARD") {
     fresh = await standardQuote(
       {
         kitId: data.kitId!,
@@ -771,6 +887,12 @@ export async function confirmOrder(s: Session, id: string, address: unknown) {
         fresh.shipping,
         snapshot,
       ],
+    );
+    await ensureDirectDeliverySlots(
+      db,
+      fresh.meals
+        .filter((meal) => meal.directSale)
+        .map((meal) => ({ day: meal.deliveryDay, shift: meal.shift })),
     );
     await reserveInventory(db, orderId, fresh.meals);
     await adjustServiceCapacity(db, fresh.meals, 1);

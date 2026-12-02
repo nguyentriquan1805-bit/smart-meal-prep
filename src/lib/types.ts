@@ -33,7 +33,8 @@ export type RecipePart = {
   packet?: string;
 };
 export type RecipeData = {
-  dishCode?:string;
+  directSale?: boolean;
+  dishCode?: string;
   menuState?: string;
   sourceRecipeId?: string;
   sourceVersion?: number;
@@ -82,6 +83,7 @@ export type RecipeData = {
   image: string;
   minutes: number;
   price: number;
+  price2?: number;
   tools: string[];
   parts: RecipePart[];
   steps: string[];
@@ -99,6 +101,7 @@ export type Recipe = {
   data: RecipeData;
 };
 export type KitData = {
+  directSale?: boolean;
   inventoryDay?: string;
   description: string;
   image: string;
@@ -116,6 +119,7 @@ export type Part = Ingredient & {
   packet?: string;
 };
 export type Meal = {
+  directSale?: boolean;
   menuState?: string;
   orderable?: boolean;
   availabilityReason?: string;
@@ -148,6 +152,7 @@ export type Meal = {
   reason?: string;
 };
 export type DraftData = {
+  cartItems?: { recipeId: string; quantity: number }[];
   source: "STANDARD" | "PERSONALIZED";
   title: string;
   servings: number;

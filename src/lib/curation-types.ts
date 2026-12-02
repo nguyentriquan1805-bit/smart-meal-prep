@@ -1,4 +1,5 @@
 import type { Recipe } from "./types";
+import { recipePrice } from "./recipe-pricing";
 export type CurationEntry = {
   recipeId: string;
   dayIndex: number;
@@ -40,6 +41,7 @@ export type CurationWeek = {
   week_start: string;
   entries: CurationEntry[];
   revision: number;
+  direct_sale?: boolean;
   reviewed_at?: string | null;
   reviewed_by?: string | null;
   reviewed_recipes?: { recipeId: string; version: number }[];
@@ -49,8 +51,10 @@ export function isCurationWeekReviewed(week: CurationWeek, recipes: Recipe[]) {
   if (
     !week.reviewed_at ||
     !week.reviewed_by ||
-    week.entries.length !== 42 ||
-    new Set(week.entries.map((entry) => entry.recipeId)).size !== 42
+    (!week.direct_sale && week.entries.length !== 42) ||
+    week.entries.length === 0 ||
+    new Set(week.entries.map((entry) => entry.recipeId)).size !==
+      week.entries.length
   )
     return false;
   for (let dayIndex = 0; dayIndex < 7; dayIndex++)
@@ -58,7 +62,11 @@ export function isCurationWeekReviewed(week: CurationWeek, recipes: Recipe[]) {
       if (
         week.entries.filter(
           (entry) => entry.dayIndex === dayIndex && entry.meal === meal,
-        ).length !== 3
+        ).length > 3 ||
+        (!week.direct_sale &&
+          week.entries.filter(
+            (entry) => entry.dayIndex === dayIndex && entry.meal === meal,
+          ).length !== 3)
       )
         return false;
     }
@@ -83,7 +91,7 @@ export type CuratedPackage = {
   active: boolean;
   revision: number;
   entries: (CurationEntry & { version: number })[];
-  dailyPrices: { dayIndex: number; price: number }[];
+  dailyPrices: { dayIndex: number; price: number; price2?: number }[];
   price: number;
   images: string[];
   packageImages?: string[];
@@ -103,6 +111,12 @@ export function curationPackageTotals(
           sum + (recipes.find((r) => r.id === e.recipeId)?.data.price ?? 0),
         0,
       ),
+    price2: entries
+      .filter((entry) => entry.dayIndex === dayIndex)
+      .reduce((sum, entry) => {
+        const recipe = recipes.find((recipe) => recipe.id === entry.recipeId);
+        return sum + (recipe ? recipePrice(recipe, 2) : 0);
+      }, 0),
   }));
   return {
     dailyPrices,
@@ -141,23 +155,34 @@ export function searchCurationRecipes(recipes: Recipe[], query: string) {
     });
 }
 export function curationPackageGallery(pack: CuratedPackage) {
-  const images = [
-    ...(pack.packageImages ?? []).map((src, index) => ({
-      src,
-      alt: `Ảnh ${index + 1} của gói ${pack.name}`,
-    })),
-    ...pack.entries.flatMap((entry) => {
+  const ownImages = (pack.packageImages ?? []).map((src, index) => ({
+    src,
+    alt: `Ảnh ${index + 1} của gói ${pack.name}`,
+  }));
+  const meals = [...pack.entries]
+    .sort(
+      (a, b) =>
+        a.dayIndex - b.dayIndex ||
+        (a.meal === b.meal ? 0 : a.meal === "LUNCH" ? -1 : 1),
+    )
+    .map((entry) => {
       const recipe = pack.recipes.find(
         (recipe) => recipe.id === entry.recipeId,
       );
-      return recipe?.data.image
-        ? [{ src: recipe.data.image, alt: recipe.name }]
-        : [];
-    }),
-    ...pack.images.map((src) => ({ src, alt: `Món trong gói ${pack.name}` })),
+      const day =
+        entry.dayIndex === 6 ? "Chủ nhật" : `Thứ ${entry.dayIndex + 2}`;
+      return {
+        src: recipe?.data.image || "/images/recipe-placeholder.svg",
+        alt: `${day} · ${entry.meal === "LUNCH" ? "Trưa" : "Tối"} — ${recipe?.name ?? "Món trong gói"}`,
+      };
+    });
+  return [
+    ...ownImages,
+    ...meals,
+    ...(meals.length
+      ? []
+      : pack.images
+          .filter((src) => !pack.packageImages?.includes(src))
+          .map((src) => ({ src, alt: `Món trong gói ${pack.name}` }))),
   ];
-  return images.filter(
-    (image, index) =>
-      images.findIndex((other) => other.src === image.src) === index,
-  );
 }

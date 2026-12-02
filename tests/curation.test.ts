@@ -26,6 +26,15 @@ import {
 } from "../src/lib/package-images";
 import type { Recipe } from "../src/lib/types";
 import { offeredRecipes } from "../src/lib/menu-meals";
+import {
+  availability,
+  standardQuote,
+  publicCatalog,
+  cartQuote,
+  refreshQuote,
+} from "../src/lib/service";
+import { calculateMeal } from "../src/lib/domain";
+import { invalidateStockSales } from "../src/lib/stock-workflow";
 
 test("Package search matches partial dish codes and unaccented Vietnamese names across the whole week", () => {
   const recipes = [
@@ -60,7 +69,19 @@ test("Package gallery keeps its cover then all distinct meal photos; rejects non
   const gallery = curationPackageGallery(pack);
   assert.equal(gallery.length, 15);
   assert.equal(gallery[0].src, "/api/package-images/cover");
-  assert.equal(gallery[14].alt, "Món 13");
+  assert.match(gallery[14].alt, /Chủ nhật · Tối — Món 13/);
+  const repeated = {
+    ...pack,
+    entries: pack.entries.map((entry) => ({
+      ...entry,
+      recipeId: recipes[0].id,
+    })),
+  };
+  assert.equal(
+    curationPackageGallery(repeated).length,
+    15,
+    "Keep all 14 meal photos even when recipes repeat",
+  );
   assert.throws(
     () =>
       packageImageType(
@@ -104,11 +125,13 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
   try {
     await pg.exec(`CREATE TABLE users(id text PRIMARY KEY,role text,kitchen_permissions text[]);INSERT INTO users VALUES('chef','KITCHEN',ARRAY['MANAGE']);
  CREATE TABLE inventory_state(id integer PRIMARY KEY);INSERT INTO inventory_state VALUES(1);
- CREATE TABLE ingredients(id text PRIMARY KEY,archived_at timestamptz);
+ CREATE TABLE ingredients(id text PRIMARY KEY,archived_at timestamptz,name text,unit text,kcal_100 numeric,step numeric,allergens text[],constituents text[],data_status text,source text);
  CREATE TABLE recipes(id text PRIMARY KEY,name text,status text,version integer DEFAULT 1,data jsonb,reviewed_by text,reviewed_at timestamptz);
- CREATE TABLE meal_kits(id text,active boolean,data jsonb);
+ CREATE TABLE meal_kits(id text PRIMARY KEY,name text,active boolean,data jsonb);
  CREATE TABLE kitchen_menu_cycles(id text PRIMARY KEY,start_day text,status text,data jsonb,created_by text);
- CREATE TABLE kitchen_menu_meals(id text,day text,meal text,cycle_id text,content_status text,sale_status text,version integer,recipe_refs jsonb);
+ CREATE TABLE kitchen_menu_meals(id text PRIMARY KEY,day text,meal text,cycle_id text,content_status text,sale_status text,version integer DEFAULT 1,recipe_refs jsonb,approved_by text,approved_at timestamptz,opened_by text,opened_at timestamptz);
+ CREATE TABLE delivery_shifts(day text,shift text,capacity integer DEFAULT 40,booked integer DEFAULT 0,capacity_servings integer,booked_servings integer DEFAULT 0,PRIMARY KEY(day,shift));
+ CREATE TABLE kitchen_menu_days(cycle_id text,day text);
  CREATE TABLE kitchen_audit(id text,kind text,actor text,entity text,before_data jsonb,after_data jsonb,reason text);
  CREATE TABLE orders(id text,snapshot jsonb);INSERT INTO orders VALUES('historical','{"title":"Old order"}');`);
     await pg.exec(
@@ -119,6 +142,9 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
     );
     await pg.exec(
       await readFile("db/migrations/023_weekly_package_images.sql", "utf8"),
+    );
+    await pg.exec(
+      await readFile("db/migrations/024_direct_menu_sales.sql", "utf8"),
     );
     const db = {
       query: async (sql: string, args: unknown[] = []) => {
@@ -224,24 +250,177 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
     assert.equal(
       preview.length,
       42,
-      "Reviewed week must be visible without stock or opening sales",
+      "One click must display and open the week without stock",
     );
     assert.ok(
       preview.every(
         (recipe) =>
-          recipe.data.menuState === "PREVIEW" && recipe.status === "APPROVED",
+          recipe.data.menuState === "OPEN" &&
+          recipe.status === "SELLING" &&
+          recipe.data.directSale,
       ),
     );
     assert.equal(
       (await offeredRecipes(db)).length,
-      0,
-      "Visible previews are not sellable offers",
+      42,
+      "All displayed recipes are immediately sellable offers",
     );
     assert.equal(
       (await db.query("SELECT count(*) count FROM kitchen_menu_meals")).rows[0]
         .count,
-      0,
-      "Publishing must not open any meal for sale",
+      14,
+      "The same click opens both meals for all seven days",
+    );
+    const offers = await offeredRecipes(db);
+    const lunchOffer = offers.find(
+      (recipe) =>
+        recipe.data.menuSlot?.day === start &&
+        recipe.data.menuSlot.meal === "LUNCH",
+    )!;
+    const meal = calculateMeal(lunchOffer, [], 1, {
+      day: start,
+      meal: "LUNCH",
+    });
+    assert.deepEqual(
+      await availability(db, [meal]),
+      [],
+      "No stock tables or service configuration needed for direct sales",
+    );
+    await db.query(
+      "UPDATE delivery_shifts SET capacity=0,booked=10,capacity_servings=1,booked_servings=10",
+    );
+    assert.deepEqual(
+      await availability(db, [meal]),
+      [],
+      "Stock/capacity/cutoff do not block direct sales",
+    );
+    const quote = await standardQuote(
+      {
+        kitId: `menu-${start}-LUNCH`,
+        servings: 1,
+        startDay: start,
+        selections: [lunchOffer.id],
+      },
+      db,
+    );
+    assert.equal(quote.meals.length, 1);
+    assert.deepEqual(await availability(db, quote.meals), []);
+    const cart = await cartQuote(
+      [
+        { recipeId: lunchOffer.id, quantity: 3 },
+        { recipeId: offers[4].id, quantity: 1 },
+      ],
+      db,
+    );
+    assert.equal(
+      cart.meals.length,
+      3,
+      "Three portions split into a two-person kit and one-person kit, without losing other dishes",
+    );
+    assert.equal(
+      cart.meals.reduce((sum, meal) => sum + meal.servings, 0),
+      4,
+    );
+    assert.equal(
+      cart.subtotal,
+      lunchOffer.data.price * 3 + offers[4].data.price,
+    );
+    assert.equal(new Set(cart.meals.map((meal) => meal.id)).size, 3);
+    assert.deepEqual(await availability(db, cart.meals), []);
+    assert.equal((await refreshQuote(cart, db)).total, cart.total);
+    await assert.rejects(() =>
+      cartQuote([{ recipeId: lunchOffer.id, quantity: 0 }], db),
+    );
+    await assert.rejects(
+      () => cartQuote([{ recipeId: "not-a-live-offer", quantity: 1 }], db),
+      /ngừng bán/,
+    );
+    await db.query(
+      "INSERT INTO ingredients VALUES('archived-rice',now(),'Rice','g',130,1,ARRAY[]::text[],ARRAY[]::text[],'VERIFIED','QA')",
+    );
+    const originalId = lunchOffer.data.sourceRecipeId!;
+    const archivedPart = [
+      {
+        ingredientId: "archived-rice",
+        quantity: 100,
+        min: 100,
+        max: 100,
+        prep: "Cook",
+      },
+    ];
+    await db.query(
+      "UPDATE recipes SET data=jsonb_set(data,'{parts}',$2::jsonb) WHERE id=$1",
+      [originalId, JSON.stringify(archivedPart)],
+    );
+    const archivedQuote = await standardQuote(
+      {
+        kitId: `menu-${start}-LUNCH`,
+        servings: 1,
+        startDay: start,
+        selections: [lunchOffer.id],
+      },
+      db,
+    );
+    assert.equal(
+      archivedQuote.meals[0].parts[0].name,
+      "Rice",
+      "Archived ingredient metadata remains usable without stock gates",
+    );
+    assert.equal(archivedQuote.meals[0].kcal, 130);
+    await db.query(
+      "UPDATE recipes SET data=jsonb_set(data,'{parts}',$2::jsonb) WHERE id=$1",
+      [
+        originalId,
+        JSON.stringify([
+          { ...archivedPart[0], ingredientId: "deleted-ingredient" },
+        ]),
+      ],
+    );
+    const intactCatalog = await publicCatalog(db);
+    assert.equal(
+      intactCatalog.recipes.length,
+      41,
+      "A missing ingredient isolates one broken offer, not the whole public catalog",
+    );
+    assert.ok(
+      !intactCatalog.menuRecipes.some((recipe) => recipe.id === lunchOffer.id),
+    );
+    const intactKit = intactCatalog.kits.find(
+      (kit) => kit.id === `menu-${start}-LUNCH`,
+    )!;
+    assert.ok(
+      intactKit,
+      "Valid alternatives remain purchasable when the default recipe is invalid",
+    );
+    assert.ok(!intactKit.data.recipeOptions?.flat().includes(lunchOffer.id));
+    await assert.rejects(
+      () =>
+        standardQuote(
+          {
+            kitId: intactKit.id,
+            servings: 1,
+            startDay: start,
+            selections: [lunchOffer.id],
+          },
+          db,
+        ),
+      /Món đổi không thuộc/,
+    );
+    const validQuote = await standardQuote(
+      { kitId: intactKit.id, servings: 1, startDay: start },
+      db,
+    );
+    assert.equal(validQuote.meals.length, 1);
+    assert.deepEqual(await availability(db, validQuote.meals), []);
+    await db.query(
+      "UPDATE recipes SET data=jsonb_set(data,'{parts}','[]'::jsonb) WHERE id=$1",
+      [originalId],
+    );
+    await invalidateStockSales(db, start, true);
+    assert.equal(
+      (await offeredRecipes(db)).length,
+      42,
+      "Receiving or editing stock does not pause direct menu sales",
     );
     assert.equal(
       (await reviewedWeekMenu(db, addDays(start, 7))).length,
@@ -361,6 +540,21 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
     );
     assert.equal((await curationData(db)).weeks[0].entries.length, 41);
     assert.equal((await curationData(db)).packages[0].active, false);
+    const currentWeek = (await curationData(db)).weeks[0];
+    await db.query(
+      "UPDATE recipes SET status='DRAFT',reviewed_by=NULL,reviewed_at=NULL WHERE id='r1'",
+    );
+    await curationAction(
+      "kitchen/curation-week-review",
+      { weekStart: start, revision: currentWeek.revision, confirmed: true },
+      staff,
+      db,
+    );
+    assert.equal(
+      (await offeredRecipes(db)).length,
+      41,
+      "Partial weeks can open and the same click approves recipes without a separate review step",
+    );
     const denied: Session = {
       ...staff,
       user: { ...staff.user!, role: "CUSTOMER" },

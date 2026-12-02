@@ -78,7 +78,8 @@ export default function KitchenCuration({
     return recipe ? [recipe] : [];
   });
   const dirty = JSON.stringify(entries) !== seed;
-  const weekPublished = !!saved?.reviewed_at && !saved.needsReview && !dirty;
+  const weekPublished =
+    !!saved?.direct_sale && !!saved.reviewed_at && !saved.needsReview && !dirty;
   const missingMeals = (list: CurationEntry[]) =>
     PACK_DAYS.flatMap((day, dayIndex) =>
       (["LUNCH", "DINNER"] as const)
@@ -315,24 +316,24 @@ export default function KitchenCuration({
         <button
           type="button"
           disabled={
-            busy || dirty || !saved || entries.length !== 42 || weekPublished
+            busy || dirty || !saved || entries.length === 0 || weekPublished
           }
           title={
             weekPublished
-              ? "Thực đơn tuần đã được duyệt và đang hiển thị."
+              ? "Thực đơn đang hiển thị và nhận đặt."
               : dirty
                 ? "Lưu danh sách tuần trước khi duyệt."
-                : "Duyệt danh sách tuần để khách xem thực đơn."
+                : "Hiển thị các món đã chọn và mở bán ngay."
           }
           onClick={() =>
             void act(
               "kitchen/curation-week-review",
               { weekStart: start, revision: saved?.revision, confirmed: true },
-              "Đã duyệt và hiển thị thực đơn tuần cho khách.",
+              "Đã hiển thị thực đơn và mở bán ngay.",
             )
           }
         >
-          {weekPublished ? "Đã hiển thị thực đơn" : "Duyệt & hiển thị thực đơn"}
+          {weekPublished ? "Đã hiển thị & mở bán" : "Hiển thị lên thực đơn"}
         </button>
       </div>
       <nav className="button-row" aria-label="Biên soạn tuần">
@@ -556,7 +557,7 @@ export default function KitchenCuration({
               )}
             </div>
           )}
-          {cycle && (
+          {cycle && !saved?.direct_sale && (
             <details className="curation-review">
               <summary>Mở bán từng bữa · kiểm tra thực nhập và số phần</summary>
               <MenuMealPanel
@@ -685,19 +686,30 @@ export default function KitchenCuration({
               onBusy={setUploading}
               onError={setError}
             />
-            <h4>Ảnh các món trong gói · tự thêm vào thư viện ảnh</h4>
+            <h4>Ảnh {items.length} bữa trong gói</h4>
             {totals.images.length ? (
               <div className="package-dish-images">
-                {[...new Set(items.map((entry) => entry.recipeId))].map(
-                  (recipeId) => {
+                {[...items]
+                  .sort(
+                    (a, b) =>
+                      a.dayIndex - b.dayIndex ||
+                      (a.meal === b.meal ? 0 : a.meal === "LUNCH" ? -1 : 1),
+                  )
+                  .map((entry) => {
+                    const recipeId = entry.recipeId;
                     const recipe = recipes.find(
                       (recipe) => recipe.id === recipeId,
                     );
                     return (
                       recipe && (
-                        <figure key={recipeId}>
+                        <figure key={`${entry.dayIndex}-${entry.meal}`}>
                           <img src={recipe.data.image} alt={recipe.name} />
                           <figcaption>
+                            <strong>
+                              {PACK_DAYS[entry.dayIndex]} ·{" "}
+                              {entry.meal === "LUNCH" ? "Trưa" : "Tối"}
+                            </strong>
+                            <br />
                             {recipe.data.dishCode && (
                               <strong>{recipe.data.dishCode} · </strong>
                             )}
@@ -706,8 +718,7 @@ export default function KitchenCuration({
                         </figure>
                       )
                     );
-                  },
-                )}
+                  })}
               </div>
             ) : (
               <p>Chọn món để tự thêm ảnh món vào gói.</p>

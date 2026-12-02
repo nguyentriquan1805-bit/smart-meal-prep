@@ -3,6 +3,7 @@ import { rateLimit, requireUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { pool } from "@/lib/db";
 import { requireKitchenPermission } from "@/lib/kitchen-permissions";
+import { assertRequestOrigin } from "@/lib/request-origin";
 import {
   MAX_PACKAGE_IMAGE_BYTES,
   storePackageImage,
@@ -13,12 +14,7 @@ export async function POST(req: NextRequest) {
   try {
     const staff = await requireUser("KITCHEN");
     await requireKitchenPermission(pool, staff, "MENU");
-    const origin = req.headers.get("origin");
-    if (
-      origin &&
-      origin !== (process.env.APP_ORIGIN || new URL(req.url).origin)
-    )
-      throw new AppError("Nguồn gửi yêu cầu không hợp lệ.", 403);
+    assertRequestOrigin(req);
     if (!req.headers.get("content-type")?.includes("multipart/form-data"))
       throw new AppError("Chọn file ảnh để tải lên.", 415);
     await rateLimit(`package-image:${staff.user.id}`, 30);

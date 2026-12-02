@@ -6,6 +6,7 @@ import type {
   DraftData,
   PlanPreferences,
 } from "./types";
+import { recipePrice } from "./recipe-pricing";
 
 export function normalizePlannerText(value: string) {
   return value.toLocaleLowerCase("vi").normalize("NFD")
@@ -270,7 +271,8 @@ export function calculateMeal(
     name: recipe.name,
     image: recipe.data.image,
     minutes: recipe.data.minutes,
-    price: recipe.data.price * servings,
+    price: recipePrice(recipe, servings),
+    directSale: !!recipe.data.directSale,
     kcal:
       recipe.data.scaleMode === "PROPORTIONAL" &&
       recipe.data.baseKcal &&

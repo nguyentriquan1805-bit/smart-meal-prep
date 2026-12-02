@@ -25,6 +25,7 @@ import { profileSchema, standardSchema, addressSchema } from "@/lib/validation";
 import {
   catalog,
   standardQuote,
+  cartQuote,
   createDraft,
   createPlan,
   savePreparedPlan,
@@ -55,10 +56,14 @@ const recipeSchema = z.object({
   name: z.string().min(3).max(100),
   status: z.enum(["DRAFT", "PENDING", "APPROVED", "SELLING", "RETIRED"]),
   data: z.object({
-    image: z.string().regex(/^\/images\/[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/).or(z.literal(DEFAULT_RECIPE_IMAGE)),
+    image: z
+      .string()
+      .regex(/^\/images\/[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/)
+      .or(z.literal(DEFAULT_RECIPE_IMAGE)),
     dishCode: z.string().trim().max(20).optional(),
     description: z.string().max(500),
     price: z.number().int().min(10000).max(1000000),
+    price2: z.number().int().min(10000).max(2000000).optional(),
     minutes: z.number().int().min(5).max(120),
     difficulty: z.enum(["EASY", "MEDIUM", "ADVANCED"]).default("MEDIUM"),
     tools: z.array(z.string().min(1).max(100)).max(10),
@@ -164,6 +169,11 @@ async function handle(
         );
       (await cookies()).delete("meal_session");
       return NextResponse.json({ ok: true });
+    }
+    if (path === "drafts/cart") {
+      const s = await requireSession();
+      const data = await cartQuote(body.items);
+      return NextResponse.json(await createDraft(s, data));
     }
     if (path === "drafts/standard") {
       const s = await requireSession();
@@ -381,7 +391,15 @@ async function handle(
     }
     if (path.startsWith("kitchen/") || path === "ai/kitchen/recipe-ideas") {
       const s = await requireUser("KITCHEN");
-      if (["kitchen/curation-week","kitchen/curation-week-review","kitchen/curation-package","kitchen/recipe-delete"].includes(path)) return NextResponse.json(await curationAction(path,body,s));
+      if (
+        [
+          "kitchen/curation-week",
+          "kitchen/curation-week-review",
+          "kitchen/curation-package",
+          "kitchen/recipe-delete",
+        ].includes(path)
+      )
+        return NextResponse.json(await curationAction(path, body, s));
       if (path === "kitchen/state")
         return NextResponse.json(await kitchenData(s));
       if (path.startsWith("kitchen/inventory-"))
@@ -416,7 +434,9 @@ async function handle(
           .object({ onlyUncategorized: z.boolean().default(false) })
           .parse(body ?? {});
         const rows = (
-          await pool.query("SELECT * FROM ingredients WHERE archived_at IS NULL ORDER BY id")
+          await pool.query(
+            "SELECT * FROM ingredients WHERE archived_at IS NULL ORDER BY id",
+          )
         ).rows;
         const legacy = new Set([
           "Chưa phân nhóm",
@@ -467,7 +487,9 @@ async function handle(
               ],
             );
           }
-          await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
+          await db.query(
+            "UPDATE inventory_state SET revision=revision+1 WHERE id=1",
+          );
         });
         return NextResponse.json({
           count: classified.items.length,
@@ -531,7 +553,12 @@ async function handle(
           .object({
             id: z.string().regex(/^[a-z0-9-]{2,40}$/),
             name: z.string().trim().min(2).max(100),
-            category: z.string().trim().min(2).max(80).default("Chưa phân nhóm"),
+            category: z
+              .string()
+              .trim()
+              .min(2)
+              .max(80)
+              .default("Chưa phân nhóm"),
             unit: z.string().trim().min(1).max(20),
             kcal: z.number().min(0).max(10000),
             step: z.number().positive().max(1000),
@@ -574,7 +601,10 @@ async function handle(
           v.dataStatus === "KNOWN" ? "RECIPE" : "RECEIVE",
         );
         const discrete = !isMassOrVolumeUnit(v.unit);
-        if (discrete && (!v.packSize || !v.packUnit || (v.unit === "gói" && v.step !== 1)))
+        if (
+          discrete &&
+          (!v.packSize || !v.packUnit || (v.unit === "gói" && v.step !== 1))
+        )
           throw new AppError(
             "Nguyên liệu theo đơn vị đóng gói/đếm cái cần cỡ quy đổi g/ml.",
           );
@@ -811,9 +841,7 @@ async function handle(
           parsedInput.weekStart ??
           (targetDay ? weekStart(targetDay) : weekStart(today()));
         const stock = (await menuStock(pool, week)).filter(
-          (r) =>
-            (!targetDay || r.day === targetDay) &&
-            Number(r.expected) > 0,
+          (r) => (!targetDay || r.day === targetDay) && Number(r.expected) > 0,
         );
         const stockPool = c.ingredients.filter((i) =>
           stock.some((x) => x.ingredient_id === i.id),
@@ -962,16 +990,20 @@ async function handle(
                 ) || i.category === "Đạm thực vật",
             );
         const veggies = available.filter((i) =>
-          ["Rau", "Củ, rễ", "Quả dùng nấu ăn", "Nấm"].includes(i.category ?? ""),
+          ["Rau", "Củ, rễ", "Quả dùng nấu ăn", "Nấm"].includes(
+            i.category ?? "",
+          ),
         );
-        const pantry = available.filter(
-          (i) => i.inventory_mode === "PANTRY",
-        );
+        const pantry = available.filter((i) => i.inventory_mode === "PANTRY");
         const styleVerb = parsedInput.cookingStyle || "xào / nấu";
         const fallbackIdeas = proteins.slice(0, 3).map((p, idx) => {
           const veg = veggies[idx % Math.max(1, veggies.length)];
           const sec = pantry[idx % Math.max(1, pantry.length)];
-          const picked = [...new Set([p, ...pickedFirst.slice(0, 3), veg, sec].filter(Boolean))];
+          const picked = [
+            ...new Set(
+              [p, ...pickedFirst.slice(0, 3), veg, sec].filter(Boolean),
+            ),
+          ];
           return {
             name:
               parsedInput.prompt?.trim() && idx === 0
@@ -1004,7 +1036,9 @@ async function handle(
               ? fallbackIdeas
               : [
                   {
-                    name: parsedInput.prompt?.trim() || "Món phối hợp theo dự kiến tuần",
+                    name:
+                      parsedInput.prompt?.trim() ||
+                      "Món phối hợp theo dự kiến tuần",
                     ingredientIds: available.slice(0, 4).map((i) => i.id),
                     suggestedParts: available.slice(0, 4).map((i) => ({
                       ingredientId: i.id,

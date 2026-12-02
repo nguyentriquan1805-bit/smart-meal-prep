@@ -8,6 +8,11 @@ import { PACK_DAYS, packDateLabel } from "@/lib/weekly-packs";
 import { currency, addDays, weekStart } from "@/lib/domain";
 import DishImage from "./DishImage";
 import styles from "./CuratedPackDetail.module.css";
+import { DishQuantity } from "./ShoppingCart";
+import ProductReviews from "./ProductReviews";
+import { dishHref } from "@/lib/shopping-cart";
+import type { Session } from "@/lib/types";
+import commerceStyles from "./DishCommerce.module.css";
 export function useCatalogRefresh() {
   const router = useRouter();
   useEffect(() => {
@@ -103,11 +108,8 @@ function Collage({ pack }: { pack: CuratedPackage }) {
 }
 export function PackageGallery({ pack }: { pack: CuratedPackage }) {
   const images = curationPackageGallery(pack);
-  const [selected, setSelected] = useState<string | null>(null);
-  const index = Math.max(
-    0,
-    images.findIndex((image) => image.src === selected),
-  );
+  const [selected, setSelected] = useState(0);
+  const index = Math.min(selected, Math.max(0, images.length - 1));
   const current = images[index];
   return (
     <div className="wp-package-gallery">
@@ -123,9 +125,7 @@ export function PackageGallery({ pack }: { pack: CuratedPackage }) {
               className="wp-gallery-arrow left"
               aria-label="Ảnh trước của gói"
               onClick={() =>
-                setSelected(
-                  images[(index - 1 + images.length) % images.length].src,
-                )
+                setSelected((index - 1 + images.length) % images.length)
               }
             >
               <svg
@@ -142,9 +142,7 @@ export function PackageGallery({ pack }: { pack: CuratedPackage }) {
               type="button"
               className="wp-gallery-arrow right"
               aria-label="Ảnh tiếp theo của gói"
-              onClick={() =>
-                setSelected(images[(index + 1) % images.length].src)
-              }
+              onClick={() => setSelected((index + 1) % images.length)}
             >
               <svg
                 width="18"
@@ -175,11 +173,11 @@ export function PackageGallery({ pack }: { pack: CuratedPackage }) {
           {images.map((image, imageIndex) => (
             <button
               type="button"
-              key={image.src}
+              key={`${imageIndex}-${image.src}`}
               className="wp-thumb-btn"
               aria-pressed={imageIndex === index}
               aria-label={`Xem ${image.alt}`}
-              onClick={() => setSelected(image.src)}
+              onClick={() => setSelected(imageIndex)}
             >
               <DishImage candidates={[image.src]} alt="" />
             </button>
@@ -236,15 +234,23 @@ export function CuratedWeeklyPacksList({
     </section>
   );
 }
-export function CuratedWeeklyPackDetail({ pack }: { pack: CuratedPackage }) {
+export function CuratedWeeklyPackDetail({
+  pack,
+  user = null,
+}: {
+  pack: CuratedPackage;
+  user?: Session["user"];
+}) {
   useCatalogRefresh();
   const [days, setDays] = useState([0, 1, 2, 3, 4, 5, 6]),
     [servings, setServings] = useState<1 | 2>(1),
     [notice, setNotice] = useState("");
-  const total =
-    pack.dailyPrices
-      .filter((d) => days.includes(d.dayIndex))
-      .reduce((n, d) => n + d.price, 0) * servings;
+  const total = pack.dailyPrices
+    .filter((d) => days.includes(d.dayIndex))
+    .reduce(
+      (n, d) => n + (servings === 2 ? (d.price2 ?? d.price * 2) : d.price),
+      0,
+    );
   function save() {
     try {
       sessionStorage.setItem(
@@ -390,7 +396,11 @@ export function CuratedWeeklyPackDetail({ pack }: { pack: CuratedPackage }) {
                         );
                         const lunch = meal === "LUNCH";
                         return (
-                          <td key={meal} role="cell" className={styles.mealCell}>
+                          <td
+                            key={meal}
+                            role="cell"
+                            className={styles.mealCell}
+                          >
                             <span
                               className={lunch ? styles.lunch : styles.dinner}
                               aria-hidden="true"
@@ -415,6 +425,11 @@ export function CuratedWeeklyPackDetail({ pack }: { pack: CuratedPackage }) {
           </table>
         )}
       </section>
+      <ProductReviews
+        target={{ type: "PACKAGE", productId: pack.id }}
+        user={user}
+        returnTo={`/weekly-packs/${pack.id}`}
+      />
     </section>
   );
 }
@@ -435,35 +450,46 @@ export function LiveMealCatalog({
   );
   return (
     <section className="ap-wrap ap-section wp-styles">
-      <h1 className="ap-title">Thực đơn của bếp</h1>
+      <div className={commerceStyles.catalogHeading}>
+        <h1 className="ap-title">Thực đơn của bếp</h1>
+        <Link href="/cart">Xem giỏ hàng →</Link>
+      </div>
       {!visible.length ? (
         <div className="kitchen-empty">
           <h2>Bếp đang chuẩn bị thực đơn mới</h2>
-          <p>
-            Món ăn sẽ xuất hiện sau khi bếp duyệt danh sách tuần. Các bữa chưa
-            mở bán được xem trước và chưa nhận đặt.
-          </p>
+          <p>Món ăn sẽ xuất hiện và nhận đặt ngay khi bếp hiển thị thực đơn.</p>
         </div>
       ) : (
         <div className="wp-grid">
           {visible.map((r) => (
-            <article className="wp-card" key={r.id}>
-              <div className="wp-card-media">
-                <img src={r.data.image} alt={r.name} />
-              </div>
+            <article
+              className={`wp-card ${commerceStyles.dishCard}`}
+              key={r.id}
+            >
+              <Link
+                className={`wp-card-media ${commerceStyles.cardImage}`}
+                href={dishHref(r)}
+              >
+                <DishImage candidates={[r.data.image]} alt={r.name} />
+              </Link>
               <div className="wp-card-body">
-                <h2>{r.name}</h2>
+                <Link href={dishHref(r)} className={commerceStyles.cardTitle}>
+                  <h2>{r.name}</h2>
+                </Link>
                 <p>{r.data.description}</p>
                 <strong>{currency(r.data.price)} / phần</strong>
                 <p>
-                  {catalogDay &&
+                  {!r.data.directSale &&
+                  catalogDay &&
                   r.data.openDays.every((day) => day < catalogDay)
                     ? "Đã qua ngày phục vụ"
                     : r.data.menuState === "OPEN"
                       ? "Đã mở bán"
                       : "Xem trước · Chưa mở bán"}
                 </p>
-                <Link href="/weekly-packs">Xem gói ăn theo tuần</Link>
+                <div className={commerceStyles.cardActions}>
+                  <DishQuantity recipe={r} />
+                </div>
               </div>
             </article>
           ))}

@@ -154,7 +154,7 @@ export async function invalidateStockSales(
   pantry: boolean,
 ) {
   await db.query(
-    "UPDATE kitchen_menu_meals SET sale_status='WAITING_RECONCILIATION',version=version+1 WHERE (day=$1 OR ($2 AND day>$1)) AND sale_status NOT IN ('CLOSED','WAITING_STOCK')",
+    "UPDATE kitchen_menu_meals SET sale_status='WAITING_RECONCILIATION',version=version+1 WHERE direct_sale=false AND (day=$1 OR ($2 AND day>$1)) AND sale_status NOT IN ('CLOSED','WAITING_STOCK')",
     [day, pantry],
   );
   await db.query(
@@ -162,7 +162,7 @@ export async function invalidateStockSales(
     [day, pantry],
   );
   await db.query(
-    "UPDATE meal_kits SET active=false WHERE data->>'inventoryDay'=$1 OR ($2 AND data->>'inventoryDay'>$1)",
+    "UPDATE meal_kits SET active=false WHERE COALESCE(data->>'directSale','false')!='true' AND (data->>'inventoryDay'=$1 OR ($2 AND data->>'inventoryDay'>$1))",
     [day, pantry],
   );
 }

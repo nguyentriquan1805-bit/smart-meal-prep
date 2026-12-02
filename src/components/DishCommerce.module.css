@@ -1,0 +1,566 @@
+.catalogHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+.catalogHeading h1 {
+  margin: 0;
+}
+.catalogHeading > a,
+.cartLink,
+.back {
+  color: #0e8223;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+.dishCard {
+  height: 100%;
+}
+.cardImage {
+  display: block;
+}
+.cardTitle {
+  color: inherit;
+  text-decoration: none;
+}
+.cardTitle:hover {
+  color: #d3160c;
+}
+.cardActions {
+  margin-top: auto;
+  padding-top: 18px;
+}
+.homeCardActions {
+  margin-top: auto;
+  padding: 16px 18px 18px;
+}
+.quantityWrap {
+  width: 100%;
+}
+.quantityWrap .selectButton,
+.stepper {
+  width: 100%;
+  min-height: 48px;
+  background: #0e8223;
+  color: #fcfbec;
+  border: 0;
+  border-radius: 999px;
+}
+.quantityWrap .selectButton {
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.quantityWrap .selectButton:hover {
+  background: #d3160c;
+  transform: translateY(-3px);
+  box-shadow: 0 6px 12px rgb(35 26 9 / 16%);
+}
+.quantityWrap .selectButton:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  align-items: center;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stepper button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  width: 48px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 24px;
+  transition:
+    background-color 0.18s ease,
+    transform 0.18s ease;
+}
+.stepper button:hover:enabled {
+  background: #d3160c;
+  transform: translateY(-2px);
+}
+.stepper button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.inlineError {
+  color: #a2120a;
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+.closed {
+  padding: 12px 0;
+  margin: 0;
+  font-weight: 700;
+}
+.dishDetail {
+  padding-top: 28px;
+}
+.back {
+  display: inline-block;
+  margin-bottom: 28px;
+}
+.dishTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 80px);
+  align-items: center;
+}
+.dishImage {
+  background: #fff0d4;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.dishImage img {
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+  object-fit: contain;
+}
+.dishInfo {
+  min-width: 0;
+}
+.dishInfo h1 {
+  font-size: clamp(30px, 3vw, 48px);
+  margin: 0 0 18px;
+}
+.dishInfo > p {
+  line-height: 1.7;
+}
+.dishInfo .quantityWrap {
+  max-width: 360px;
+  margin-top: 24px;
+}
+.dishSchedule {
+  color: #0e8223;
+  font-weight: 700;
+}
+.dishFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  padding-block: 20px;
+  border-block: 1px solid #d7c9a9;
+}
+.dishFacts dt {
+  font-size: 14px;
+  color: #61543d;
+}
+.dishFacts dd {
+  font-weight: 700;
+  margin: 4px 0 0;
+}
+.dishPrice {
+  display: block;
+  color: #d3160c;
+  font-size: 30px;
+}
+.dishPrice small {
+  font-size: 16px;
+  font-weight: 400;
+  color: #61543d;
+}
+.cartLink {
+  display: inline-block;
+  margin-top: 18px;
+}
+.recipeDetails {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 64px;
+  margin-top: 64px;
+}
+.recipeDetails h2,
+.reviews h2,
+.cart h1 {
+  font-family: var(--font-display);
+}
+.recipeDetails h2 {
+  font-size: 28px;
+  margin: 0 0 24px;
+}
+.ingredientList {
+  margin: 0 0 24px;
+}
+.ingredientList > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid #ded3b5;
+  padding: 12px 0;
+}
+.ingredientList dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.steps {
+  padding-left: 24px;
+  line-height: 1.8;
+}
+.steps li {
+  padding-left: 8px;
+  margin-bottom: 16px;
+}
+.reviews {
+  margin-top: 72px;
+  padding-top: 32px;
+  border-top: 1px solid #8b9014;
+}
+.reviewHeading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.reviewHeading h2 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 36px);
+}
+.reviewHeading p {
+  margin: 0;
+  color: #61543d;
+  font-variant-numeric: tabular-nums;
+}
+.reviewColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 64px;
+  align-items: start;
+}
+.reviewColumns > div {
+  min-width: 0;
+}
+.reviewList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.reviewList > li {
+  padding: 0 0 28px;
+  margin: 0 0 28px;
+  border-bottom: 1px solid #ded3b5;
+}
+.reviewAuthor {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.reviewAuthor time {
+  font-size: 14px;
+  color: #61543d;
+}
+.reviewRating {
+  color: #0e8223;
+  font-weight: 700;
+  margin: 8px 0;
+}
+.reviewComment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.reviewPhotos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+.reviewPhotos a {
+  display: block;
+}
+.reviewPhotos img {
+  display: block;
+  width: 100px;
+  height: 100px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.reviewForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.reviewForm h3,
+.reviewLogin h3 {
+  font-size: 20px;
+  margin: 0 0 12px;
+}
+.reviewForm fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 8px;
+}
+.reviewForm legend {
+  margin-bottom: 10px;
+}
+.ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ratings label {
+  width: 48px;
+  min-height: 48px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #8b9014;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.ratings input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.ratings label:has(input:focus-visible) {
+  outline: 3px solid #d3160c;
+  outline-offset: 3px;
+}
+.ratings .ratingSelected {
+  background: #0e8223;
+  color: #fcfbec;
+  border-color: #0e8223;
+}
+.reviewForm textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  padding: 12px;
+  background: #fcfbec;
+  border: 1px solid #8b9014;
+  border-radius: 12px;
+}
+.reviewForm input[type="file"] {
+  width: 100%;
+  max-width: 100%;
+  font: inherit;
+  font-size: 16px;
+  padding: 8px 0;
+}
+.reviewForm small {
+  color: #61543d;
+  font-size: 14px;
+}
+.reviewForm > button,
+.cartBottom button {
+  background: #0e8223;
+  color: #fcfbec;
+  border: 0;
+  min-height: 48px;
+  padding: 12px 24px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.reviewForm > button:hover:enabled,
+.cartBottom button:hover:enabled {
+  background: #d3160c;
+}
+.reviewLogin p {
+  line-height: 1.7;
+}
+.reviewLogin a {
+  color: #0e8223;
+  font-weight: 700;
+}
+.photoPreviews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.reviewForm .photoUploadLabel {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid #8b9014;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.reviewForm .photoUploadLabel:hover {
+  color: #d3160c;
+  border-color: #d3160c;
+}
+.reviewForm .photoUploadLabel:has(+ input:focus-visible) {
+  outline: 3px solid #d3160c;
+  outline-offset: 4px;
+}
+.reviewForm input.photoInput[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.photoPreviews figure {
+  width: 100px;
+  margin: 0;
+}
+.photoPreviews img {
+  width: 100px;
+  height: 100px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.photoPreviews button,
+.textButton {
+  border: 0;
+  padding: 10px 0;
+  background: transparent;
+  color: #a2120a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+}
+.cart {
+  max-width: 1120px;
+}
+.empty {
+  padding: 32px 0 80px;
+}
+.cartRows {
+  list-style: none;
+  margin: 32px 0;
+  padding: 0;
+}
+.cartRows > li {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 180px;
+  align-items: center;
+  gap: 24px;
+  padding: 24px 0;
+  border-bottom: 1px solid #ded3b5;
+}
+.cartImage img {
+  width: 120px;
+  height: 120px;
+  display: block;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.cartCopy h2 {
+  font-size: 22px;
+  line-height: 1.4;
+  margin: 0 0 8px;
+}
+.cartCopy > a {
+  color: inherit;
+  text-decoration: none;
+}
+.cartCopy p {
+  margin: 0 0 8px;
+  color: #61543d;
+}
+.cartCopy strong {
+  color: #d3160c;
+}
+.cartBottom {
+  display: flex;
+  justify-content: space-between;
+  gap: 32px;
+}
+.cartBottom > div {
+  display: grid;
+  gap: 12px;
+  min-width: 280px;
+}
+.cartBottom p {
+  display: flex;
+  justify-content: space-between;
+  gap: 28px;
+  margin: 0;
+}
+.cartBottom strong {
+  color: #d3160c;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.cartBottom small {
+  color: #61543d;
+}
+.dishDetail :focus-visible,
+.reviews :focus-visible,
+.cart :focus-visible,
+.quantityWrap :focus-visible {
+  outline: 3px solid #d3160c;
+  outline-offset: 4px;
+}
+@media (max-width: 760px) {
+  .catalogHeading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .dishTop,
+  .recipeDetails,
+  .reviewColumns {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .recipeDetails {
+    margin-top: 40px;
+  }
+  .reviews {
+    margin-top: 48px;
+  }
+  .dishInfo .quantityWrap {
+    max-width: none;
+  }
+  .cartRows > li {
+    grid-template-columns: 80px minmax(0, 1fr);
+    gap: 16px;
+  }
+  .cartImage img {
+    width: 80px;
+    height: 80px;
+  }
+  .cartRows .quantityWrap {
+    grid-column: 2;
+  }
+  .cartCopy h2 {
+    font-size: 18px;
+  }
+  .cartBottom {
+    flex-direction: column;
+  }
+  .cartBottom > div {
+    min-width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quantityWrap .selectButton,
+  .stepper button {
+    transition: none;
+  }
+  .quantityWrap .selectButton:hover,
+  .stepper button:hover:enabled {
+    transform: none;
+  }
+}

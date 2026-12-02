@@ -29,6 +29,8 @@ export default async function Page({
       path === "/" ||
       [
         "meal-kits",
+        "dishes",
+        "cart",
         "weekly-packs",
         "planner",
         "plan",
@@ -44,9 +46,9 @@ export default async function Page({
   )
     notFound();
   if (
-    (["planner", "auth", "credits", "about"].includes(parts[0]) &&
+    (["planner", "auth", "credits", "about", "cart"].includes(parts[0]) &&
       parts.length !== 1) ||
-    (["plan", "checkout"].includes(parts[0]) && parts.length !== 2)
+    (["plan", "checkout", "dishes"].includes(parts[0]) && parts.length !== 2)
   )
     notFound();
   const s = await session();
@@ -110,6 +112,13 @@ export default async function Page({
     }
   } else if (path !== "/auth" && path !== "/about") {
     Object.assign(data, await publicCatalog());
+    if (
+      parts[0] === "dishes" &&
+      !(data.menuRecipes ?? data.recipes).some(
+        (recipe) => (recipe.data.sourceRecipeId ?? recipe.id) === parts[1],
+      )
+    )
+      notFound();
     if (
       parts[0] === "meal-kits" &&
       parts[1] &&

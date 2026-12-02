@@ -353,7 +353,7 @@ export async function inventoryAction(
           input.scope === "ALL" ? "0000-01-01" : from,
         ]);
         await db.query(
-          "UPDATE meal_kits SET active=false WHERE data ? 'inventoryDay' AND data->>'inventoryDay'>=$1",
+          "UPDATE meal_kits SET active=false WHERE COALESCE(data->>'directSale','false')!='true' AND data ? 'inventoryDay' AND data->>'inventoryDay'>=$1",
           [input.scope === "ALL" ? "0000-01-01" : from],
         );
       }

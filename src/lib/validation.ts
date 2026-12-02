@@ -104,7 +104,7 @@ export const profileSchema = z
 export const standardSchema = z.object({
   kitId: z.string().max(100),
   servings: z.union([z.literal(1), z.literal(2)]),
-  startDay: date,
+  startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   selections: z.array(z.string().max(100)).min(1).max(14).optional(),
 });
 export const addressSchema = z.object({

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { pool, transaction, type DB } from "./db";
 import { AppError } from "./errors";
+import { recipePrice } from "./recipe-pricing";
 import { lockInventory, menuStock } from "./inventory";
 import { stockDay, canonical } from "./stock-workflow";
 import { requireKitchenPermission } from "./kitchen-permissions";
@@ -15,6 +16,7 @@ export type MenuMeal = {
   meal: "LUNCH" | "DINNER";
   content_status: string;
   sale_status: string;
+  direct_sale?: boolean;
   recipe_refs: {
     recipeId: string;
     version: number;
@@ -114,13 +116,23 @@ export async function offeredRecipes(db: DB, planning = false) {
     )
   ).rows as MenuMeal[];
   const recipes: Recipe[] = [];
+  const ids = [
+    ...new Set(
+      states.flatMap((state) => state.recipe_refs.map((ref) => ref.recipeId)),
+    ),
+  ];
+  if (!ids.length) return recipes;
+  const source = (
+    await db.query(
+      "SELECT * FROM recipes WHERE archived_at IS NULL AND id=ANY($1::text[])",
+      [ids],
+    )
+  ).rows as Recipe[];
   for (const state of states) {
-    const ids = state.recipe_refs.map((r) => r.recipeId);
-    const source = (
-      await db.query("SELECT * FROM recipes WHERE archived_at IS NULL AND id=ANY($1::text[])", [ids])
-    ).rows as Recipe[];
     if (
-      state.recipe_refs.length !== 3 ||
+      (state.direct_sale
+        ? state.recipe_refs.length < 1
+        : state.recipe_refs.length !== 3) ||
       state.recipe_refs.some(
         (ref) =>
           !source.some(
@@ -145,6 +157,7 @@ export async function offeredRecipes(db: DB, planning = false) {
           menuOrigin: ref.menuOrigin ?? r.data.menuOrigin,
           openDays: [state.day],
           menuState: state.sale_status,
+          directSale: !!state.direct_sale,
           sourceRecipeId: r.id,
           sourceVersion: r.version,
           menuSlot: {
@@ -159,8 +172,12 @@ export async function offeredRecipes(db: DB, planning = false) {
   }
   return recipes;
 }
-export async function refreshMenuKits(db: DB, day: string) {
-  const recipes = await offeredRecipes(db);
+export async function refreshMenuKits(
+  db: DB,
+  day: string,
+  suppliedRecipes?: Recipe[],
+) {
+  const recipes = suppliedRecipes ?? (await offeredRecipes(db));
   await db.query(
     "UPDATE meal_kits SET active=false WHERE data->>'inventoryDay'=$1",
     [day],
@@ -186,6 +203,7 @@ export async function refreshMenuKits(db: DB, day: string) {
         `Thực đơn ${day} · ${suffix === "DAY" ? "trưa và tối" : suffix === "LUNCH" ? "bữa trưa" : "bữa tối"}`,
         {
           inventoryDay: day,
+          directSale: defaults.every((recipe) => recipe.data.directSale),
           description:
             "Nguyên liệu chia phần theo món đã duyệt. Hai món thay thế xuất hiện khi đổi món.",
           image: "/images/kit-five.png",
@@ -200,16 +218,30 @@ export async function refreshMenuKits(db: DB, day: string) {
             meal: r.data.menuSlot!.meal,
           })),
           price1: price,
-          price2: price * 2,
+          price2: defaults.reduce(
+            (total, recipe) => total + recipePrice(recipe, 2),
+            0,
+          ),
           openDays: [day],
         },
       ],
     );
   }
   for (let i = 0; i < groups.length; i++)
-    if (groups[i].length === 3)
+    if (
+      groups[i].length === 3 ||
+      (groups[i].length > 0 &&
+        groups[i].every((recipe) => recipe.data.directSale))
+    )
       await kit([groups[i]], i === 0 ? "LUNCH" : "DINNER");
-  if (groups.every((g) => g.length === 3)) await kit(groups, "DAY");
+  if (
+    groups.every(
+      (g) =>
+        g.length === 3 ||
+        (g.length > 0 && g.every((recipe) => recipe.data.directSale)),
+    )
+  )
+    await kit(groups, "DAY");
 }
 export async function menuMealAction(
   path: string,
@@ -300,9 +332,10 @@ export async function menuMealAction(
       await db.query("SELECT * FROM ingredients WHERE archived_at IS NULL")
     ).rows as Ingredient[];
     const recipes = (
-      await db.query("SELECT * FROM recipes WHERE archived_at IS NULL AND id=ANY($1::text[])", [
-        entries.map((e) => e.recipeId),
-      ])
+      await db.query(
+        "SELECT * FROM recipes WHERE archived_at IS NULL AND id=ANY($1::text[])",
+        [entries.map((e) => e.recipeId)],
+      )
     ).rows as Recipe[];
     if (["APPROVE", "OPEN", "REPLACE", "PORTIONS"].includes(v.action)) {
       if (

@@ -2,13 +2,15 @@
 import { useEffect, useRef, useState } from "react";
 import DishImage from "./DishImage";
 
-async function prepareImage(file: File) {
+export async function prepareImage(file: File) {
   if (
     !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
     file.size > 10 * 1024 * 1024
   )
     throw Error("Chọn ảnh JPG, PNG hoặc WebP tối đa 10 MB mỗi ảnh.");
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw Error("Không đọc được ảnh này. Chọn ảnh JPG, PNG hoặc WebP khác.");
+  });
   try {
     const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");

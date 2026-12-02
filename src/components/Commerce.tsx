@@ -19,6 +19,7 @@ import {
 } from "@/lib/domain";
 import { api, errorText, Notice, Drawer, MealDetail, Field } from "./ui";
 import { CreditStrip, CodeCard } from "./Credits";
+import { removePurchasedCartItems } from "./ShoppingCart";
 export function Plan({
   initial,
   balance,
@@ -391,10 +392,17 @@ export function Checkout({
   return (
     <div className="container page">
       <Link
-        href={data.planId ? `/plan/${data.planId}` : `/meal-kits/${data.kitId}`}
+        href={
+          data.cartItems
+            ? "/cart"
+            : data.planId
+              ? `/plan/${data.planId}`
+              : `/meal-kits/${data.kitId}`
+        }
         className="back-link"
       >
-        Quay lại {data.planId ? "thực đơn" : "gói đã chọn"}
+        Quay lại{" "}
+        {data.cartItems ? "giỏ hàng" : data.planId ? "thực đơn" : "gói đã chọn"}
       </Link>
       <div className="page-intro">
         <h1>Chuẩn bị cho bữa nhà.</h1>
@@ -417,6 +425,7 @@ export function Checkout({
           setFields({});
           try {
             const r = await api(`drafts/${initial.id}/confirm`, address);
+            if (data.cartItems) removePurchasedCartItems(data.cartItems);
             location.href = `/orders/${r.id}`;
           } catch (e) {
             setError(errorText(e));
@@ -580,14 +589,23 @@ export function Checkout({
             <strong>{data.title}</strong>
             <br />
             <span className="small">
-              {data.source === "STANDARD" ? "Gói có sẵn" : "Cá nhân hóa"} ·{" "}
-              {data.servings} phần / kit
+              {data.cartItems ? (
+                `${data.cartItems.reduce((sum, item) => sum + item.quantity, 0)} phần đã chọn`
+              ) : (
+                <>
+                  {data.source === "STANDARD" ? "Gói có sẵn" : "Cá nhân hóa"} ·{" "}
+                  {data.servings} phần / kit
+                </>
+              )}
             </span>
           </p>
           <ul className="summary-meals">
             {data.meals.map((m) => (
               <li key={m.id}>
-                <span>{m.name}</span>
+                <span>
+                  {m.name}
+                  {data.cartItems && ` · ${m.servings} phần`}
+                </span>
                 <strong>{currency(m.price)}</strong>
               </li>
             ))}

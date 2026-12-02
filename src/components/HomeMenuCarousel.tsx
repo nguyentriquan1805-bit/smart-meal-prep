@@ -11,7 +11,9 @@ import {
   weekStart,
 } from "@/lib/domain";
 import DishImage from "./DishImage";
-import { Drawer, MealDetail } from "./ui";
+import { DishQuantity } from "./ShoppingCart";
+import { dishHref } from "@/lib/shopping-cart";
+import commerceStyles from "./DishCommerce.module.css";
 
 export default function HomeMenuCarousel({
   recipes,
@@ -23,7 +25,6 @@ export default function HomeMenuCarousel({
   catalogDay?: string;
 }) {
   const trackRef = useRef<HTMLUListElement>(null);
-  const [detail, setDetail] = useState<Meal | null>(null);
   const [scrollState, setScrollState] = useState({ back: false, next: false });
   const start = catalogDay ? weekStart(catalogDay) : undefined;
   const end = start ? addDays(start, 6) : undefined;
@@ -149,7 +150,9 @@ export default function HomeMenuCarousel({
         >
           {featured.map(({ recipe, meal }) => (
             <li className="ap-home-dish" key={recipe.id}>
-              <DishImage candidates={[recipe.data.image]} alt={recipe.name} />
+              <Link href={dishHref(recipe)}>
+                <DishImage candidates={[recipe.data.image]} alt={recipe.name} />
+              </Link>
               <div className="ap-home-dish-copy">
                 <span className="ap-home-dish-slot">
                   {dateLabel(recipe.data.menuSlot!.day)} ·{" "}
@@ -157,7 +160,9 @@ export default function HomeMenuCarousel({
                     ? "Bữa trưa"
                     : "Bữa tối"}
                 </span>
-                <h3>{recipe.name}</h3>
+                <Link href={dishHref(recipe)}>
+                  <h3>{recipe.name}</h3>
+                </Link>
                 <p>
                   {meal && `${meal.kcal} kcal · `}
                   {recipe.data.minutes} phút
@@ -166,29 +171,18 @@ export default function HomeMenuCarousel({
                   {currency(recipe.data.price)} / phần
                 </strong>
                 <p className="ap-home-dish-availability">
-                  {catalogDay && recipe.data.menuSlot!.day < catalogDay
+                  {!recipe.data.directSale &&
+                  catalogDay &&
+                  recipe.data.menuSlot!.day < catalogDay
                     ? "Đã qua ngày phục vụ"
                     : recipe.data.menuState === "OPEN"
                       ? "Đã mở bán"
                       : "Chưa mở bán"}
                 </p>
               </div>
-              {meal ? (
-                <button
-                  type="button"
-                  className="ap-home-dish-button"
-                  onClick={() => setDetail(meal)}
-                >
-                  Xem chi tiết
-                </button>
-              ) : (
-                <Link
-                  href="/meal-kits"
-                  className="ap-home-dish-button"
-                >
-                  Xem món trong thực đơn
-                </Link>
-              )}
+              <div className={commerceStyles.homeCardActions}>
+                <DishQuantity recipe={recipe} />
+              </div>
             </li>
           ))}
         </ul>
@@ -200,11 +194,6 @@ export default function HomeMenuCarousel({
             : "Xem thực đơn của bếp →"}
         </Link>
       </div>
-      {detail && (
-        <Drawer title={detail.name} onClose={() => setDetail(null)}>
-          <MealDetail meal={detail} />
-        </Drawer>
-      )}
     </section>
   );
 }
