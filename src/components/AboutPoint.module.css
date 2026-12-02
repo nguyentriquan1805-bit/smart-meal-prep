@@ -38,6 +38,8 @@
 }
 .pageHeroBrand {
   color: #d3160c;
+  margin-left: 0.22em;
+  word-spacing: -0.14em;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -231,6 +233,18 @@
   padding: 8px;
   background: #f7f2e6;
   border: 2px solid #2b2118;
+  transition: box-shadow 0.25s ease;
+}
+:global(.ap-tactile-wrap:hover) .editorialFrame {
+  --frame-shadow-offset: 13px;
+}
+.archSteam {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 4;
 }
 .frameInner {
   position: relative;
@@ -309,11 +323,6 @@
   padding: 8px;
   border-radius: 10px;
   box-shadow: var(--frame-shadow-offset) var(--frame-shadow-offset) 0px #2b2118;
-  transform: rotate(-1.5deg);
-  transition: transform 0.25s ease;
-}
-.framePostcard:hover {
-  transform: rotate(0deg);
 }
 .framePostcard .frameMedia {
   border-radius: 4px;
@@ -355,9 +364,6 @@
     --frame-shadow-offset: 5px;
     padding: 6px;
     max-width: calc(100% - 6px);
-  }
-  .framePostcard {
-    transform: rotate(-1deg);
   }
   .photoCorner {
     width: 18px;

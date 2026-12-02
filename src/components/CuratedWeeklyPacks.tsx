@@ -9,6 +9,7 @@ import { currency, addDays, weekStart, calculateMeal } from "@/lib/domain";
 import { normalizeFood } from "@/lib/ingredient-match";
 import DishImage from "./DishImage";
 import ScrollReveal from "./ScrollReveal";
+import { PackDeckCard } from "./MotionPrimitives";
 import styles from "./CuratedPackDetail.module.css";
 import { DishQuantity } from "./ShoppingCart";
 import ProductReviews from "./ProductReviews";
@@ -53,11 +54,7 @@ export function HomeWeeklyPackages({
         {count > 0 ? (
           <div className="ap-home-packs-grid">
             {packages.map((pack, index) => (
-              <ScrollReveal
-                key={pack.id}
-                className={commerceStyles.revealFlexCol}
-                delay={index * 0.1}
-              >
+              <PackDeckCard key={pack.id} index={index}>
                 <Link
                   className="ap-home-pack"
                   href={`/weekly-packs/${pack.id}`}
@@ -78,7 +75,7 @@ export function HomeWeeklyPackages({
                     {pack.description && <p>{pack.description}</p>}
                   </div>
                 </Link>
-              </ScrollReveal>
+              </PackDeckCard>
             ))}
           </div>
         ) : (

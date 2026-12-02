@@ -2,6 +2,7 @@ import Link from "next/link";
 import { editorialImages } from "./about-editorial-images";
 import SloganMarquee from "./SloganMarquee";
 import ScrollReveal from "./ScrollReveal";
+import { CulinarySteam, KitchenDial, TactileFrame } from "./MotionPrimitives";
 import styles from "./AboutPoint.module.css";
 
 const principles = [
@@ -111,34 +112,39 @@ function EditorialImageFrame({
         : styles.framePostcard;
 
   return (
-    <figure className={`${styles.figure} ${styles.editorialFrame} ${variantClass} ${className}`}>
-      <div className={styles.frameInner}>
-        <div className={styles.frameMedia}>
-          <img
-            src={art.src}
-            alt={art.alt}
-            loading={priority ? "eager" : "lazy"}
-            fetchPriority={priority ? "high" : undefined}
-          />
-        </div>
-        {variant === "classic" && (
-          <div className={styles.classicInset} aria-hidden="true">
-            <LeafCorner className={`${styles.leafCorner} ${styles.cornerTL}`} />
-            <LeafCorner className={`${styles.leafCorner} ${styles.cornerTR}`} />
-            <LeafCorner className={`${styles.leafCorner} ${styles.cornerBL}`} />
-            <LeafCorner className={`${styles.leafCorner} ${styles.cornerBR}`} />
+    <TactileFrame restingRotate={variant === "postcard" ? -1.5 : 0}>
+      <figure
+        className={`${styles.figure} ${styles.editorialFrame} ${variantClass} ${className}`}
+      >
+        {variant === "arch" && <CulinarySteam className={styles.archSteam} />}
+        <div className={styles.frameInner}>
+          <div className={styles.frameMedia}>
+            <img
+              src={art.src}
+              alt={art.alt}
+              loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : undefined}
+            />
           </div>
-        )}
-        {variant === "postcard" && (
-          <>
-            <span className={`${styles.photoCorner} ${styles.cornerTL}`} aria-hidden="true" />
-            <span className={`${styles.photoCorner} ${styles.cornerTR}`} aria-hidden="true" />
-            <span className={`${styles.photoCorner} ${styles.cornerBL}`} aria-hidden="true" />
-            <span className={`${styles.photoCorner} ${styles.cornerBR}`} aria-hidden="true" />
-          </>
-        )}
-      </div>
-    </figure>
+          {variant === "classic" && (
+            <div className={styles.classicInset} aria-hidden="true">
+              <LeafCorner className={`${styles.leafCorner} ${styles.cornerTL}`} />
+              <LeafCorner className={`${styles.leafCorner} ${styles.cornerTR}`} />
+              <LeafCorner className={`${styles.leafCorner} ${styles.cornerBL}`} />
+              <LeafCorner className={`${styles.leafCorner} ${styles.cornerBR}`} />
+            </div>
+          )}
+          {variant === "postcard" && (
+            <>
+              <span className={`${styles.photoCorner} ${styles.cornerTL}`} aria-hidden="true" />
+              <span className={`${styles.photoCorner} ${styles.cornerTR}`} aria-hidden="true" />
+              <span className={`${styles.photoCorner} ${styles.cornerBL}`} aria-hidden="true" />
+              <span className={`${styles.photoCorner} ${styles.cornerBR}`} aria-hidden="true" />
+            </>
+          )}
+        </div>
+      </figure>
+    </TactileFrame>
   );
 }
 
@@ -285,36 +291,7 @@ export default function AboutPoint() {
           <ChapterIndex number="02" label="Tên gọi" reverse />
           <div className={`${styles.spread} ${styles.artFirst}`}>
             <ScrollReveal className={styles.wordmarkGroup}>
-              <svg
-                className={styles.dictionaryMark}
-                width="72"
-                height="72"
-                viewBox="0 0 84 84"
-                fill="none"
-                aria-hidden="true"
-              >
-                <circle
-                  cx="42"
-                  cy="42"
-                  r="39"
-                  stroke="currentColor"
-                  strokeDasharray="3 4"
-                  opacity=".55"
-                />
-                <path
-                  d="M42 1v5m0 72v5M1 42h5m72 0h5"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                />
-                <circle
-                  cx="42"
-                  cy="42"
-                  r="26"
-                  stroke="var(--color-green)"
-                  strokeWidth="8"
-                />
-                <circle cx="42" cy="42" r="10" fill="var(--color-red)" />
-              </svg>
+              <KitchenDial className={styles.dictionaryMark} />
               <div>
                 <p className={`font-patriot ${styles.wordmark}`}>
                   À PO<span className={styles.wordmarkI}>I</span>NT

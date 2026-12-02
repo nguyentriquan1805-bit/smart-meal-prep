@@ -56,7 +56,7 @@ export default function ScrollReveal({
       className={className}
       initial={initial}
       whileInView={visible}
-      viewport={{ once: true, amount: 0.15, margin: "0px 0px -60px 0px" }}
+      viewport={{ once: true, amount: "some" }}
       transition={{ duration: 0.6, delay, ease: EDITORIAL_EASE }}
     >
       {children}

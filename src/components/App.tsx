@@ -3,6 +3,15 @@ import Link from "next/link";
 import { useState } from "react";
 import SloganMarquee from "./SloganMarquee";
 import ScrollReveal from "./ScrollReveal";
+import {
+  CulinarySteam,
+  ReadingProgressBar,
+  SampleTicketRow,
+  SmartHeaderShell,
+  StepStampBadge,
+  StepTrackLine,
+  TactileFrame,
+} from "./MotionPrimitives";
 import DishImage from "./DishImage";
 import HomeMenuCarousel from "./HomeMenuCarousel";
 import AboutPoint from "./AboutPoint";
@@ -180,10 +189,11 @@ export default function App({
         route === "/planner" ? "ap-shell ap-shell--planner" : "ap-shell"
       }
     >
+      <ReadingProgressBar />
       <a className="skip-link" href="#main">
         Đến nội dung chính
       </a>
-      <header className="ap-header-wrap">
+      <SmartHeaderShell forceVisible={menu || accountMenu}>
         <div className="ap-header-pill">
           <Link
             href="/"
@@ -367,7 +377,7 @@ export default function App({
             )}
           </nav>
         )}
-      </header>
+      </SmartHeaderShell>
       {kitchen ? (
         <Kitchen route={route} data={data} />
       ) : (
@@ -616,25 +626,28 @@ function Home({ data }: { data: ViewData }) {
           </ScrollReveal>
 
           <ScrollReveal variant="hero" delay={0.1} className="ap-hero-visual">
-            <div className="ap-hero-editorial-frame">
-              <div className="ap-hero-editorial-media">
-                <DishImage
-                  candidates={[
-                    STITCH_HOME_IMAGES.hero,
-                    "/images/m04_c_m_g_g_ng_c_i_th_a.jpeg",
-                  ]}
-                  alt="Minh họa bộ nguyên liệu nấu ăn À Point trên thớt gỗ"
-                  loading="eager"
-                  fetchPriority="high"
-                />
+            <TactileFrame>
+              <div className="ap-hero-editorial-frame">
+                <CulinarySteam className="ap-hero-steam" />
+                <div className="ap-hero-editorial-media">
+                  <DishImage
+                    candidates={[
+                      STITCH_HOME_IMAGES.hero,
+                      "/images/m04_c_m_g_g_ng_c_i_th_a.jpeg",
+                    ]}
+                    alt="Minh họa bộ nguyên liệu nấu ăn À Point trên thớt gỗ"
+                    loading="eager"
+                    fetchPriority="high"
+                  />
+                </div>
+                <div className="ap-hero-editorial-inset" aria-hidden="true">
+                  <HeroLeafCorner className="ap-hero-leaf tl" />
+                  <HeroLeafCorner className="ap-hero-leaf tr" />
+                  <HeroLeafCorner className="ap-hero-leaf bl" />
+                  <HeroLeafCorner className="ap-hero-leaf br" />
+                </div>
               </div>
-              <div className="ap-hero-editorial-inset" aria-hidden="true">
-                <HeroLeafCorner className="ap-hero-leaf tl" />
-                <HeroLeafCorner className="ap-hero-leaf tr" />
-                <HeroLeafCorner className="ap-hero-leaf bl" />
-                <HeroLeafCorner className="ap-hero-leaf br" />
-              </div>
-            </div>
+            </TactileFrame>
           </ScrollReveal>
         </div>
       </section>
@@ -661,9 +674,10 @@ function Home({ data }: { data: ViewData }) {
           </ScrollReveal>
 
           <div className="ap-steps-grid" aria-label="Ba bước mua meal kit">
+            <StepTrackLine />
             <ScrollReveal className="ap-step-card" delay={0}>
               <div className="ap-step-top">
-                <span className="ap-step-num">Bước 01</span>
+                <StepStampBadge delay={0.05}>Bước 01</StepStampBadge>
                 <span className="ap-step-icon">
                   <IconMenuBook />
                 </span>
@@ -677,7 +691,7 @@ function Home({ data }: { data: ViewData }) {
 
             <ScrollReveal className="ap-step-card" delay={0.1}>
               <div className="ap-step-top">
-                <span className="ap-step-num">Bước 02</span>
+                <StepStampBadge delay={0.15}>Bước 02</StepStampBadge>
                 <span className="ap-step-icon">
                   <IconInventory />
                 </span>
@@ -693,7 +707,7 @@ function Home({ data }: { data: ViewData }) {
 
             <ScrollReveal className="ap-step-card" delay={0.2}>
               <div className="ap-step-top">
-                <span className="ap-step-num">Bước 03</span>
+                <StepStampBadge delay={0.25}>Bước 03</StepStampBadge>
                 <span className="ap-step-icon">
                   <IconSkillet />
                 </span>
@@ -758,8 +772,8 @@ function Home({ data }: { data: ViewData }) {
                 </tr>
               </thead>
               <tbody>
-                {HOME_SAMPLE_SCHEDULE.map(({ day, meals }) => (
-                  <tr className="ap-sample-day" key={day}>
+                {HOME_SAMPLE_SCHEDULE.map(({ day, meals }, idx) => (
+                  <SampleTicketRow className="ap-sample-day" key={day} index={idx}>
                     <th scope="row" className="ap-sample-weekday font-slogan">
                       {day}
                     </th>
@@ -778,7 +792,7 @@ function Home({ data }: { data: ViewData }) {
                         </div>
                       </td>
                     ))}
-                  </tr>
+                  </SampleTicketRow>
                 ))}
               </tbody>
             </table>
