@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import type { Ingredient, Recipe, Session } from "@/lib/types";
-import { calculateMeal, currency, dateLabel } from "@/lib/domain";
+import { calculateMeal, currency } from "@/lib/domain";
 import { dishProductId, dishHref } from "@/lib/shopping-cart";
 import DishImage from "./DishImage";
 import { DishQuantity } from "./ShoppingCart";
@@ -32,8 +32,7 @@ export default function DishDetail({
           <h1 className="ap-title">{recipe.name}</h1>
           <p>{recipe.data.description}</p>
           <p className={styles.dishSchedule}>
-            {dateLabel(slot.day)} ·{" "}
-            {slot.meal === "LUNCH" ? "Bữa trưa" : "Bữa tối"}
+            {slot.meal === "LUNCH" ? "Bữa trưa" : "Bữa tối"} · Phục vụ cả tuần
           </p>
           <dl className={styles.dishFacts}>
             <div>
@@ -63,7 +62,8 @@ export default function DishDetail({
               <div key={part.id}>
                 <dt>{part.name}</dt>
                 <dd>
-                  {part.quantity} {part.unit}
+                  {part.quantity > 0 ? Math.max(1, Math.round(part.quantity)) : 0}{" "}
+                  {part.unit}
                 </dd>
               </div>
             ))}
@@ -71,7 +71,8 @@ export default function DishDetail({
               <div key={`seasoning-${index}`}>
                 <dt>{part.name}</dt>
                 <dd>
-                  {part.quantity} {part.unit}
+                  {part.quantity > 0 ? Math.max(1, Math.round(part.quantity)) : 0}{" "}
+                  {part.unit}
                 </dd>
               </div>
             ))}

@@ -4,7 +4,7 @@
       "C:\\Program Files\\nodejs\\node.exe",
       "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\node_modules\\@playwright\\test\\cli.js",
       "test",
-      "tests/e2e/daily-inventory.spec.ts"
+      "tests/e2e/weekly-packs.spec.ts"
     ],
     "configFile": "C:\\Users\\DELL\\Documents\\Codex\\2026-11-22\\files-pasted-by-the-user-prompt\\outputs\\smart-meal-prep\\playwright.config.ts",
     "rootDir": "C:/Users/DELL/Documents/Codex/2026-11-22/files-pasted-by-the-user-prompt/outputs/smart-meal-prep/tests/e2e",
@@ -108,13 +108,13 @@
   },
   "suites": [
     {
-      "title": "daily-inventory.spec.ts",
-      "file": "daily-inventory.spec.ts",
+      "title": "weekly-packs.spec.ts",
+      "file": "weekly-packs.spec.ts",
       "column": 0,
       "line": 0,
       "specs": [
         {
-          "title": "Duyệt người thật và thực nhập là hai cổng bắt buộc; lịch kho dùng được ở desktop và mobile",
+          "title": "Weekly catalog displays staff packages or its truthful waiting state, without static demo packages",
           "ok": true,
           "tags": [],
           "tests": [
@@ -129,12 +129,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 7110,
+                  "duration": 5251,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-25T01:12:47.383Z",
+                  "startTime": "2026-12-03T05:24:49.760Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -142,9 +142,43 @@
               "status": "expected"
             }
           ],
-          "id": "0209a512c9128fc91280-9e83363e5a1d4d074a63",
-          "file": "daily-inventory.spec.ts",
-          "line": 158,
+          "id": "93d972277a0bbe39e379-8d0a54a10a05a9f5c276",
+          "file": "weekly-packs.spec.ts",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "title": "Customer menu follows live kitchen offers rather than the old hardcoded 42-dish catalog",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2826,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-03T05:24:55.831Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "93d972277a0bbe39e379-6ea7abf2a3c7a10c1c88",
+          "file": "weekly-packs.spec.ts",
+          "line": 13,
           "column": 1
         }
       ]
@@ -152,9 +186,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-25T01:12:42.866Z",
-    "duration": 12315.494999999999,
-    "expected": 1,
+    "startTime": "2026-12-03T05:24:46.046Z",
+    "duration": 12947.746000000001,
+    "expected": 2,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

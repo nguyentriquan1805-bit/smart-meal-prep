@@ -1,0 +1,2651 @@
+(node:26744) Warning: SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'.
+In the next major version (pg-connection-string v3.0.0 and pg v9.0.0), these modes will adopt standard libpq semantics, which have weaker security guarantees.
+
+To prepare for this change:
+- If you want the current behavior, explicitly use 'sslmode=verify-full'
+- If you want libpq compatibility now, use 'uselibpqcompat=true&sslmode=require'
+
+See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL mode definitions.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HotReload globalError={[...]} webSocket={WebSocket} staticIndicatorState={{pathname:null, ...}}>
+      <AppDevOverlayErrorBoundary globalError={[...]}>
+        <ReplaySsrOnlyErrors>
+        <DevRootHTTPAccessFallbackBoundary>
+          <HTTPAccessFallbackBoundary notFound={<NotAllowedRootHTTPFallbackError>}>
+            <HTTPAccessFallbackErrorBoundary pathname="/" notFound={<NotAllowedRootHTTPFallbackError>} ...>
+              <RedirectBoundary>
+                <RedirectErrorBoundary router={{...}}>
+                  <Head headRenderTree={{...}}>
+                    <__next_viewport_boundary__>
+                    <MetadataWrapper>
+                      <__next_metadata_boundary__>
+                        <div
+                          hidden={true}
+-                         bis_skin_checked="1"
+                        >
+                  <__next_root_layout_boundary__>
+                    <SegmentViewNode type="layout" pagePath="layout.tsx">
+                      <SegmentTrieNode>
+                      <link>
+                      <script>
+                      <RootLayout>
+                        <html lang="vi" data-scroll-behavior="smooth">
+                          <body
+-                           __processed_39750d22-bd68-49f7-a308-4262d1afa9ad__="true"
+-                           bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWll..."
+                          >
+                            ...
+                              <SegmentViewNode type="page" pagePath="[[...slug]...">
+                                <SegmentTrieNode>
+                                <Page>
+                                  <App route="/" data={{kits:[...], ...}} user={{id:"demo-k...", ...}} next="/orders">
+                                    <div
+                                      className="ap-shell"
+-                                     bis_skin_checked="1"
+                                    >
+                                      <a>
+                                      <header className="ap-header-...">
+                                        <div
+                                          className="ap-header-pill"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <LinkComponent>
+                                          <nav>
+                                          <div
+                                            className="ap-header-actions"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <button>
+                                            <div
+                                              className="ap-account-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                            ...
+                                      <main id="main" className="ap-main" tabIndex={-1}>
+                                        <Home data={{kits:[...], ...}}>
+                                          <section id="top" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-hero-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-hero-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-eyebrow-pill"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <h1>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-tagline-strip"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-tagline-item strong"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  <div
+                                                    className="ap-tagline-item"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-hero-visual"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-hero-frame"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-hero-img-box"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                          <div
+                                            className="ap-slogan-band"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-wrap ap-slogan-inner"
+-                                             bis_skin_checked="1"
+                                            >
+                                          <section id="thuc-don" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-menu-head"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-menu-titles"
+-                                               bis_skin_checked="1"
+                                              >
+                                              <div
+                                                className="ap-filter-tabs"
+                                                role="tablist"
+                                                aria-label="Lọc thực đơn"
+-                                               bis_skin_checked="1"
+                                              >
+                                            <div
+                                              className="ap-meal-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-menu-cta-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                          <section className="ap-how-sec...">
+                                            <div
+                                              className="ap-wrap ap-how-stack"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-how-head"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-how-copy"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-how-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-how-frame"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                    <div
+                                                      className="ap-how-frame-inner"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                  ...
+                                              <div
+                                                className="ap-steps-grid"
+                                                aria-label="Ba bước mua meal kit"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                          <section id="meal-planner" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-planner-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-planner-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <span>
+                                                <h2>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-planner-subblock"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              <div
+                                                className="ap-planner-board"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-planner-status"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-status-left"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <div
+                                                  className="ap-slot-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                          <section id="ve-a-point" className="ap-story-s...">
+                                            <div
+                                              className="ap-wrap ap-story-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-story-visual-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-story-visual-inner"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-story-copy-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-head"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <p>
+                                                <div
+                                                  className="ap-story-quote-bar"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-story-closing"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-values-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   01 · Personalization
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   02 · Precision
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   03 · Convenience
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   04 · Enjoyment
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   05 · Thoughtfulness
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   {"06 · Health & Well-being"}
+                                                <div
+                                                  className="ap-story-bottom-slogans"
+-                                                 bis_skin_checked="1"
+                                                >
+                                      <footer className="ap-footer">
+                                        <div
+                                          className="ap-wrap ap-footer-stack"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <div
+                                            className="ap-footer-grid"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-footer-brand-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-footer-brand-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                              ...
+                                            <div
+                                              className="ap-footer-nav-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-footer-contact-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <span>
+                                              <span>
+                                              <span>
+                                              <div
+                                                className="ap-footer-socials"
+-                                               bis_skin_checked="1"
+                                              >
+                                          <div
+                                            className="ap-footer-bottom"
+-                                           bis_skin_checked="1"
+                                          >
+                              ...
+                  ...
+ 
+[browser] Uncaught Error: Hydration failed because the server rendered text didn't match the client. As a result this tree will be regenerated on the client. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HTTPAccessFallbackBoundary notFound={undefined} forbidden={undefined} unauthorized={undefined}>
+      <RedirectBoundary>
+        <RedirectErrorBoundary router={{...}}>
+          <InnerLayoutRouter url="/" tree={[...]} params={{slug:[...]}} renderTree={{...}} segmentPath={[...]} ...>
+            <SegmentViewNode type="page" pagePath="[[...slug]...">
+              <SegmentTrieNode>
+              <Page>
+                <App route="/" data={{kits:[...], ...}} user={null} next="/orders">
+                  <div className="ap-shell">
+                    <a>
+                    <header>
+                    <main id="main" className="ap-main" tabIndex={-1}>
+                      <Home data={{kits:[...], ...}}>
+                        <section id="top" className="ap-wrap ap...">
+                          <div className="ap-hero-grid">
+                            <div className="ap-hero-copy">
+                              <div className="ap-eyebrow...">
+                                <span>
+                                <span>
++                                 À POINT · A PERSONALIZED MEAL-KIT EXPERIENCE
+-                                 À POINT · BỮA ĂN ĐÚNG VỚI BẠN
+                              ...
+                            ...
+                        ...
+                    ...
+            ...
+          ...
+
+    at <unknown> (https://react.dev/link/hydration-mismatch)
+    at span (<anonymous>)
+    at Home (src/components/App.tsx:711:21)
+    at App (src/components/App.tsx:389:51)
+    at Page (src\app\[[...slug]]\page.tsx:148:5)
+  709 |             <div className="ap-eyebrow-pill">
+  710 |               <span className="ap-dot ap-dot-red" aria-hidden="true" />
+> 711 |               <span>À POINT · BỮA ĂN ĐÚNG VỚI BẠN</span>
+      |                     ^
+  712 |             </div>
+  713 |             <h1 className="ap-hero-title font-slogan">
+  714 |               Chuẩn từng phần, chất từng bữa.
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HotReload globalError={[...]} webSocket={WebSocket} staticIndicatorState={{pathname:null, ...}}>
+      <AppDevOverlayErrorBoundary globalError={[...]}>
+        <ReplaySsrOnlyErrors>
+        <DevRootHTTPAccessFallbackBoundary>
+          <HTTPAccessFallbackBoundary notFound={<NotAllowedRootHTTPFallbackError>}>
+            <HTTPAccessFallbackErrorBoundary pathname="/" notFound={<NotAllowedRootHTTPFallbackError>} ...>
+              <RedirectBoundary>
+                <RedirectErrorBoundary router={{...}}>
+                  <Head headRenderTree={{...}}>
+                    <__next_viewport_boundary__>
+                    <MetadataWrapper>
+                      <__next_metadata_boundary__>
+                        <div
+                          hidden={true}
+-                         bis_skin_checked="1"
+                        >
+                  <__next_root_layout_boundary__>
+                    <SegmentViewNode type="layout" pagePath="layout.tsx">
+                      <SegmentTrieNode>
+                      <link>
+                      <script>
+                      <RootLayout>
+                        <html lang="vi" data-scroll-behavior="smooth">
+                          <body
+-                           __processed_da90c0e2-7093-4880-bd64-bc7bd2235afd__="true"
+-                           bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWll..."
+                          >
+                            ...
+                              <SegmentViewNode type="page" pagePath="[[...slug]...">
+                                <SegmentTrieNode>
+                                <Page>
+                                  <App route="/" data={{kits:[...], ...}} user={{id:"demo-k...", ...}} next="/orders">
+                                    <div
+                                      className="ap-shell"
+-                                     bis_skin_checked="1"
+                                    >
+                                      <a>
+                                      <header className="ap-header-...">
+                                        <div
+                                          className="ap-header-pill"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <LinkComponent>
+                                          <nav>
+                                          <div
+                                            className="ap-header-actions"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <button>
+                                            <div
+                                              className="ap-account-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                            ...
+                                      <main id="main" className="ap-main" tabIndex={-1}>
+                                        <Home data={{kits:[...], ...}}>
+                                          <section id="top" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-hero-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-hero-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-eyebrow-pill"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <h1>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-tagline-strip"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-tagline-item strong"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  <div
+                                                    className="ap-tagline-item"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-hero-visual"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-hero-frame"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-hero-img-box"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                          <div
+                                            className="ap-slogan-band"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-wrap ap-slogan-inner"
+-                                             bis_skin_checked="1"
+                                            >
+                                          <section id="thuc-don" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-menu-head"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-menu-titles"
+-                                               bis_skin_checked="1"
+                                              >
+                                              <div
+                                                className="ap-filter-tabs"
+                                                role="tablist"
+                                                aria-label="Lọc thực đơn"
+-                                               bis_skin_checked="1"
+                                              >
+                                            <div
+                                              className="ap-meal-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-menu-cta-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                          <section className="ap-how-sec...">
+                                            <div
+                                              className="ap-wrap ap-how-stack"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-how-head"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-how-copy"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-how-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-how-frame"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                    <div
+                                                      className="ap-how-frame-inner"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                  ...
+                                              <div
+                                                className="ap-steps-grid"
+                                                aria-label="Ba bước mua meal kit"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                          <section id="meal-planner" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-planner-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-planner-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <span>
+                                                <h2>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-planner-subblock"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              <div
+                                                className="ap-planner-board"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-planner-status"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-status-left"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <div
+                                                  className="ap-slot-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                          <section id="ve-a-point" className="ap-story-s...">
+                                            <div
+                                              className="ap-wrap ap-story-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-story-visual-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-story-visual-inner"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-story-copy-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-head"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <p>
+                                                <div
+                                                  className="ap-story-quote-bar"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-story-closing"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-values-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   01 · Personalization
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   02 · Precision
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   03 · Convenience
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   04 · Enjoyment
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   05 · Thoughtfulness
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   {"06 · Health & Well-being"}
+                                                <div
+                                                  className="ap-story-bottom-slogans"
+-                                                 bis_skin_checked="1"
+                                                >
+                                      <footer className="ap-footer">
+                                        <div
+                                          className="ap-wrap ap-footer-stack"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <div
+                                            className="ap-footer-grid"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-footer-brand-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-footer-brand-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                              ...
+                                            <div
+                                              className="ap-footer-nav-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-footer-contact-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <span>
+                                              <span>
+                                              <span>
+                                              <div
+                                                className="ap-footer-socials"
+-                                               bis_skin_checked="1"
+                                              >
+                                          <div
+                                            className="ap-footer-bottom"
+-                                           bis_skin_checked="1"
+                                          >
+                              ...
+                  ...
+ 
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HotReload globalError={[...]} webSocket={WebSocket} staticIndicatorState={{pathname:null, ...}}>
+      <AppDevOverlayErrorBoundary globalError={[...]}>
+        <ReplaySsrOnlyErrors>
+        <DevRootHTTPAccessFallbackBoundary>
+          <HTTPAccessFallbackBoundary notFound={<NotAllowedRootHTTPFallbackError>}>
+            <HTTPAccessFallbackErrorBoundary pathname="/" notFound={<NotAllowedRootHTTPFallbackError>} ...>
+              <RedirectBoundary>
+                <RedirectErrorBoundary router={{...}}>
+                  <Head headRenderTree={{...}}>
+                    <__next_viewport_boundary__>
+                    <MetadataWrapper>
+                      <__next_metadata_boundary__>
+                        <div
+                          hidden={true}
+-                         bis_skin_checked="1"
+                        >
+                  <__next_root_layout_boundary__>
+                    <SegmentViewNode type="layout" pagePath="layout.tsx">
+                      <SegmentTrieNode>
+                      <link>
+                      <script>
+                      <RootLayout>
+                        <html lang="vi" data-scroll-behavior="smooth">
+                          <body
+-                           __processed_7903caeb-7f1d-4dc2-ac12-94be02e88825__="true"
+-                           bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWll..."
+                          >
+                            ...
+                              <SegmentViewNode type="page" pagePath="[[...slug]...">
+                                <SegmentTrieNode>
+                                <Page>
+                                  <App route="/" data={{kits:[...], ...}} user={{id:"demo-k...", ...}} next="/orders">
+                                    <div
+                                      className="ap-shell"
+-                                     bis_skin_checked="1"
+                                    >
+                                      <a>
+                                      <header className="ap-header-...">
+                                        <div
+                                          className="ap-header-pill"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <LinkComponent>
+                                          <nav>
+                                          <div
+                                            className="ap-header-actions"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <button>
+                                            <div
+                                              className="ap-account-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                            ...
+                                      <main id="main" className="ap-main" tabIndex={-1}>
+                                        <Home data={{kits:[...], ...}}>
+                                          <section id="top" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-hero-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-hero-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-eyebrow-pill"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <h1>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-tagline-strip"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-tagline-item strong"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  <div
+                                                    className="ap-tagline-item"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-hero-visual"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-hero-frame"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-hero-img-box"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                          <div
+                                            className="ap-slogan-band"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-wrap ap-slogan-inner"
+-                                             bis_skin_checked="1"
+                                            >
+                                          <section id="thuc-don" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-menu-head"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-menu-titles"
+-                                               bis_skin_checked="1"
+                                              >
+                                              <div
+                                                className="ap-filter-tabs"
+                                                role="tablist"
+                                                aria-label="Lọc thực đơn"
+-                                               bis_skin_checked="1"
+                                              >
+                                            <div
+                                              className="ap-meal-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-menu-cta-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                          <section className="ap-how-sec...">
+                                            <div
+                                              className="ap-wrap ap-how-stack"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-how-head"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-how-copy"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-how-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-how-frame"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                    <div
+                                                      className="ap-how-frame-inner"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                  ...
+                                              <div
+                                                className="ap-steps-grid"
+                                                aria-label="Ba bước mua meal kit"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                          <section id="meal-planner" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-planner-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-planner-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <span>
+                                                <h2>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-planner-subblock"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              <div
+                                                className="ap-planner-board"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-planner-status"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-status-left"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <div
+                                                  className="ap-slot-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                          <section id="ve-a-point" className="ap-story-s...">
+                                            <div
+                                              className="ap-wrap ap-story-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-story-visual-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-story-visual-inner"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-story-copy-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-head"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <p>
+                                                <div
+                                                  className="ap-story-quote-bar"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-story-closing"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-values-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   01 · Personalization
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   02 · Precision
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   03 · Convenience
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   04 · Enjoyment
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   05 · Thoughtfulness
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   {"06 · Health & Well-being"}
+                                                <div
+                                                  className="ap-story-bottom-slogans"
+-                                                 bis_skin_checked="1"
+                                                >
+                                      <footer className="ap-footer">
+                                        <div
+                                          className="ap-wrap ap-footer-stack"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <div
+                                            className="ap-footer-grid"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-footer-brand-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-footer-brand-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                              ...
+                                            <div
+                                              className="ap-footer-nav-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-footer-contact-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <span>
+                                              <span>
+                                              <span>
+                                              <div
+                                                className="ap-footer-socials"
+-                                               bis_skin_checked="1"
+                                              >
+                                          <div
+                                            className="ap-footer-bottom"
+-                                           bis_skin_checked="1"
+                                          >
+                              ...
+                  ...
+ 
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HotReload globalError={[...]} webSocket={WebSocket} staticIndicatorState={{pathname:null, ...}}>
+      <AppDevOverlayErrorBoundary globalError={[...]}>
+        <ReplaySsrOnlyErrors>
+        <DevRootHTTPAccessFallbackBoundary>
+          <HTTPAccessFallbackBoundary notFound={<NotAllowedRootHTTPFallbackError>}>
+            <HTTPAccessFallbackErrorBoundary pathname="/auth" notFound={<NotAllowedRootHTTPFallbackError>} ...>
+              <RedirectBoundary>
+                <RedirectErrorBoundary router={{...}}>
+                  <Head headRenderTree={{...}}>
+                    <__next_viewport_boundary__>
+                    <MetadataWrapper>
+                      <__next_metadata_boundary__>
+                        <div
+                          hidden={true}
+-                         bis_skin_checked="1"
+                        >
+                  <__next_root_layout_boundary__>
+                    <SegmentViewNode type="layout" pagePath="layout.tsx">
+                      <SegmentTrieNode>
+                      <link>
+                      <script>
+                      <RootLayout>
+                        <html lang="vi" data-scroll-behavior="smooth">
+                          <body
+-                           __processed_a8ce36f5-aa6f-451f-9c4b-8645da30c01e__="true"
+-                           bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWll..."
+                          >
+                            ...
+                              <SegmentViewNode type="page" pagePath="[[...slug]...">
+                                <SegmentTrieNode>
+                                <Page>
+                                  <App route="/auth" data={{kits:[...], ...}} user={{id:"demo-k...", ...}} ...>
+                                    <div
+                                      className="ap-shell"
+-                                     bis_skin_checked="1"
+                                    >
+                                      <a>
+                                      <header className="ap-header-...">
+                                        <div
+                                          className="ap-header-pill"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <LinkComponent>
+                                          <nav>
+                                          <div
+                                            className="ap-header-actions"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <button>
+                                            <div
+                                              className="ap-account-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                            ...
+                                      <main id="main" className="ap-main" tabIndex={-1}>
+                                        <Auth next="/kitchen/r...">
+                                          <div
+                                            className="container narrow page auth-page"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <h1>
+                                            <p>
+                                            <div
+                                              className="tabs"
+                                              role="tablist"
+                                              onKeyDown={function tabKeys}
+                                              aria-label="Xác thực"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <form onSubmit={function onSubmit}>
+                                              <Field label="Email">
+                                                <div
+                                                  className="field"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              <Field label="Mật khẩu" hint="Ít nhất 10...">
+                                                <div
+                                                  className="field"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              ...
+                                            <div
+                                              className="demo-accounts"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <h2>
+                                              <p>
+                                              <div
+                                                className="button-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                      <footer className="ap-footer">
+                                        <div
+                                          className="ap-wrap ap-footer-stack"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <div
+                                            className="ap-footer-grid"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-footer-brand-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-footer-brand-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                              ...
+                                            <div
+                                              className="ap-footer-nav-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-footer-contact-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <span>
+                                              <span>
+                                              <span>
+                                              <div
+                                                className="ap-footer-socials"
+-                                               bis_skin_checked="1"
+                                              >
+                                          <div
+                                            className="ap-footer-bottom"
+-                                           bis_skin_checked="1"
+                                          >
+                              ...
+                  ...
+ 
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HotReload globalError={[...]} webSocket={WebSocket} staticIndicatorState={{pathname:null, ...}}>
+      <AppDevOverlayErrorBoundary globalError={[...]}>
+        <ReplaySsrOnlyErrors>
+        <DevRootHTTPAccessFallbackBoundary>
+          <HTTPAccessFallbackBoundary notFound={<NotAllowedRootHTTPFallbackError>}>
+            <HTTPAccessFallbackErrorBoundary pathname="/" notFound={<NotAllowedRootHTTPFallbackError>} ...>
+              <RedirectBoundary>
+                <RedirectErrorBoundary router={{...}}>
+                  <Head headRenderTree={{...}}>
+                    <__next_viewport_boundary__>
+                    <MetadataWrapper>
+                      <__next_metadata_boundary__>
+                        <div
+                          hidden={true}
+-                         bis_skin_checked="1"
+                        >
+                  <__next_root_layout_boundary__>
+                    <SegmentViewNode type="layout" pagePath="layout.tsx">
+                      <SegmentTrieNode>
+                      <link>
+                      <script>
+                      <RootLayout>
+                        <html lang="vi" data-scroll-behavior="smooth">
+                          <body
+-                           __processed_030bda70-8982-486c-a1a7-9a4b970ac47f__="true"
+-                           bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWll..."
+                          >
+                            ...
+                              <SegmentViewNode type="page" pagePath="[[...slug]...">
+                                <SegmentTrieNode>
+                                <Page>
+                                  <App route="/" data={{kits:[...], ...}} user={{id:"demo-k...", ...}} next="/orders">
+                                    <div
+                                      className="ap-shell"
+-                                     bis_skin_checked="1"
+                                    >
+                                      <a>
+                                      <header className="ap-header-...">
+                                        <div
+                                          className="ap-header-pill"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <LinkComponent>
+                                          <nav>
+                                          <div
+                                            className="ap-header-actions"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <button>
+                                            <div
+                                              className="ap-account-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                            ...
+                                      <main id="main" className="ap-main" tabIndex={-1}>
+                                        <Home data={{kits:[...], ...}}>
+                                          <section id="top" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-hero-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-hero-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-eyebrow-pill"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <h1>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-tagline-strip"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-tagline-item strong"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  <div
+                                                    className="ap-tagline-item"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-hero-visual"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-hero-frame"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-hero-img-box"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                          <div
+                                            className="ap-slogan-band"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-wrap ap-slogan-inner"
+-                                             bis_skin_checked="1"
+                                            >
+                                          <section id="thuc-don" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-menu-head"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-menu-titles"
+-                                               bis_skin_checked="1"
+                                              >
+                                              <div
+                                                className="ap-filter-tabs"
+                                                role="tablist"
+                                                aria-label="Lọc thực đơn"
+-                                               bis_skin_checked="1"
+                                              >
+                                            <div
+                                              className="ap-meal-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-menu-cta-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                          <section className="ap-how-sec...">
+                                            <div
+                                              className="ap-wrap ap-how-stack"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-how-head"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-how-copy"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-how-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-how-frame"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                    <div
+                                                      className="ap-how-frame-inner"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                  ...
+                                              <div
+                                                className="ap-steps-grid"
+                                                aria-label="Ba bước mua meal kit"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                          <section id="meal-planner" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-planner-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-planner-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <span>
+                                                <h2>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-planner-subblock"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              <div
+                                                className="ap-planner-board"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-planner-status"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-status-left"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <div
+                                                  className="ap-slot-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                          <section id="ve-a-point" className="ap-story-s...">
+                                            <div
+                                              className="ap-wrap ap-story-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-story-visual-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-story-visual-inner"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-story-copy-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-head"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <p>
+                                                <div
+                                                  className="ap-story-quote-bar"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-story-closing"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-values-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   01 · Personalization
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   02 · Precision
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   03 · Convenience
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   04 · Enjoyment
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   05 · Thoughtfulness
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   {"06 · Health & Well-being"}
+                                                <div
+                                                  className="ap-story-bottom-slogans"
+-                                                 bis_skin_checked="1"
+                                                >
+                                      <footer className="ap-footer">
+                                        <div
+                                          className="ap-wrap ap-footer-stack"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <div
+                                            className="ap-footer-grid"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-footer-brand-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-footer-brand-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                              ...
+                                            <div
+                                              className="ap-footer-nav-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-footer-contact-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <span>
+                                              <span>
+                                              <span>
+                                              <div
+                                                className="ap-footer-socials"
+-                                               bis_skin_checked="1"
+                                              >
+                                          <div
+                                            className="ap-footer-bottom"
+-                                           bis_skin_checked="1"
+                                          >
+                              ...
+                  ...
+ 
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HotReload globalError={[...]} webSocket={WebSocket} staticIndicatorState={{pathname:null, ...}}>
+      <AppDevOverlayErrorBoundary globalError={[...]}>
+        <ReplaySsrOnlyErrors>
+        <DevRootHTTPAccessFallbackBoundary>
+          <HTTPAccessFallbackBoundary notFound={<NotAllowedRootHTTPFallbackError>}>
+            <HTTPAccessFallbackErrorBoundary pathname="/" notFound={<NotAllowedRootHTTPFallbackError>} ...>
+              <RedirectBoundary>
+                <RedirectErrorBoundary router={{...}}>
+                  <Head headRenderTree={{...}}>
+                    <__next_viewport_boundary__>
+                    <MetadataWrapper>
+                      <__next_metadata_boundary__>
+                        <div
+                          hidden={true}
+-                         bis_skin_checked="1"
+                        >
+                  <__next_root_layout_boundary__>
+                    <SegmentViewNode type="layout" pagePath="layout.tsx">
+                      <SegmentTrieNode>
+                      <link>
+                      <script>
+                      <RootLayout>
+                        <html lang="vi" data-scroll-behavior="smooth">
+                          <body
+-                           __processed_3b98f66e-ef60-4040-9837-f08abcd5bf35__="true"
+-                           bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWll..."
+                          >
+                            ...
+                              <SegmentViewNode type="page" pagePath="[[...slug]...">
+                                <SegmentTrieNode>
+                                <Page>
+                                  <App route="/" data={{kits:[...], ...}} user={{id:"demo-k...", ...}} next="/orders">
+                                    <div
+                                      className="ap-shell"
+-                                     bis_skin_checked="1"
+                                    >
+                                      <a>
+                                      <header className="ap-header-...">
+                                        <div
+                                          className="ap-header-pill"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <LinkComponent>
+                                          <nav>
+                                          <div
+                                            className="ap-header-actions"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <button>
+                                            <div
+                                              className="ap-account-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                            ...
+                                      <main id="main" className="ap-main" tabIndex={-1}>
+                                        <Home data={{kits:[...], ...}}>
+                                          <section id="top" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-hero-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-hero-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-eyebrow-pill"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <h1>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-tagline-strip"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-tagline-item"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  <div
+                                                    className="ap-tagline-item"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-hero-visual"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-hero-frame"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-hero-img-box"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                          <SloganMarquee>
+                                            <div
+                                              className="ap-slogan-band"
+                                              ref={{current:null}}
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-slogan-viewport"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-slogan-track font-slogan"
+                                                  style={{animationPlayState:"paused"}}
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-slogan-group"
+                                                    aria-hidden={undefined}
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  <div
+                                                    className="ap-slogan-group"
+                                                    aria-hidden={true}
+-                                                   bis_skin_checked="1"
+                                                  >
+                                          <section className="ap-how-sec...">
+                                            <div
+                                              className="ap-wrap ap-how-stack"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-how-head"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-how-copy"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              <div
+                                                className="ap-steps-grid"
+                                                aria-label="Ba bước mua meal kit"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                          <section id="meal-planner" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-planner-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-planner-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <span>
+                                                <h2>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              <div
+                                                className="ap-planner-board ap-sample-board"
+                                                aria-label="Lịch ăn mẫu minh họa"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-sample-heading"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-sample-tags"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-sample-days"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-sample-day"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                    <span>
+                                                    <div
+                                                      className="ap-sample-meal"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                      <DishImage>
+                                                      <div
+-                                                       bis_skin_checked="1"
+                                                      >
+                                                    <div
+                                                      className="ap-sample-meal"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                      <DishImage>
+                                                      <div
+-                                                       bis_skin_checked="1"
+                                                      >
+                                                  <div
+                                                    className="ap-sample-day"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                    <span>
+                                                    <div
+                                                      className="ap-sample-meal"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                      <DishImage>
+                                                      <div
+-                                                       bis_skin_checked="1"
+                                                      >
+                                                    <div
+                                                      className="ap-sample-meal"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                      <DishImage>
+                                                      <div
+-                                                       bis_skin_checked="1"
+                                                      >
+                                                  <div
+                                                    className="ap-sample-day"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                    <span>
+                                                    <div
+                                                      className="ap-sample-meal"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                      <DishImage>
+                                                      <div
+-                                                       bis_skin_checked="1"
+                                                      >
+                                                    <div
+                                                      className="ap-sample-meal"
+-                                                     bis_skin_checked="1"
+                                                    >
+                                                      <DishImage>
+                                                      <div
+-                                                       bis_skin_checked="1"
+                                                      >
+                                          <section id="ve-a-point" className="ap-story-s...">
+                                            <div
+                                              className="ap-wrap ap-story-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-story-visual-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-story-visual-inner"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-story-copy-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-head"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <p>
+                                                <div
+                                                  className="ap-story-quote-bar"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-story-closing"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-values-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   01 · Personalization
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   02 · Precision
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   03 · Convenience
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   04 · Enjoyment
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   05 · Thoughtfulness
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   {"06 · Health & Well-being"}
+                                                <div
+                                                  className="ap-story-bottom-slogans"
+-                                                 bis_skin_checked="1"
+                                                >
+                                      <footer className="ap-footer">
+                                        <div
+                                          className="ap-wrap ap-footer-stack"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <div
+                                            className="ap-footer-grid"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-footer-brand-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-footer-brand-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                              ...
+                                            <div
+                                              className="ap-footer-nav-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-footer-contact-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <span>
+                                              <span>
+                                              <span>
+                                              <div
+                                                className="ap-footer-socials"
+-                                               bis_skin_checked="1"
+                                              >
+                                          <div
+                                            className="ap-footer-bottom"
+-                                           bis_skin_checked="1"
+                                          >
+                              ...
+                  ...
+ 
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HotReload globalError={[...]} webSocket={WebSocket} staticIndicatorState={{pathname:null, ...}}>
+      <AppDevOverlayErrorBoundary globalError={[...]}>
+        <ReplaySsrOnlyErrors>
+        <DevRootHTTPAccessFallbackBoundary>
+          <HTTPAccessFallbackBoundary notFound={<NotAllowedRootHTTPFallbackError>}>
+            <HTTPAccessFallbackErrorBoundary pathname="/" notFound={<NotAllowedRootHTTPFallbackError>} ...>
+              <RedirectBoundary>
+                <RedirectErrorBoundary router={{...}}>
+                  <Head headRenderTree={{...}}>
+                    <__next_viewport_boundary__>
+                    <MetadataWrapper>
+                      <__next_metadata_boundary__>
+                        <div
+                          hidden={true}
+-                         bis_skin_checked="1"
+                        >
+                  <__next_root_layout_boundary__>
+                    <SegmentViewNode type="layout" pagePath="layout.tsx">
+                      <SegmentTrieNode>
+                      <link>
+                      <script>
+                      <RootLayout>
+                        <html lang="vi" data-scroll-behavior="smooth">
+                          <body
+-                           __processed_21d8bedb-82de-49f9-9cbb-e5c55c0a2674__="true"
+-                           bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWll..."
+                          >
+                            ...
+                              <SegmentViewNode type="page" pagePath="[[...slug]...">
+                                <SegmentTrieNode>
+                                <Page>
+                                  <App route="/" data={{kits:[...], ...}} user={{id:"demo-k...", ...}} next="/orders">
+                                    <div
+                                      className="ap-shell"
+-                                     bis_skin_checked="1"
+                                    >
+                                      <a>
+                                      <header className="ap-header-...">
+                                        <div
+                                          className="ap-header-pill"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <LinkComponent>
+                                          <nav>
+                                          <div
+                                            className="ap-header-actions"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <button>
+                                            <div
+                                              className="ap-account-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                            ...
+                                      <main id="main" className="ap-main" tabIndex={-1}>
+                                        <Home data={{kits:[...], ...}}>
+                                          <section id="top" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-hero-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-hero-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-eyebrow-pill"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <h1>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-tagline-strip"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-tagline-item"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  <div
+                                                    className="ap-tagline-item"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-hero-visual"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-hero-frame"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-hero-img-box"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                          <SloganMarquee>
+                                            <div
+                                              className="ap-slogan-band"
+                                              ref={{current:null}}
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-slogan-viewport"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-slogan-track font-slogan"
+                                                  style={{animationPlayState:"paused"}}
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-slogan-group"
+                                                    aria-hidden={undefined}
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  <div
+                                                    className="ap-slogan-group"
+                                                    aria-hidden={true}
+-                                                   bis_skin_checked="1"
+                                                  >
+                                          <section className="ap-how-sec...">
+                                            <div
+                                              className="ap-wrap ap-how-stack"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-how-head"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-how-copy"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              <div
+                                                className="ap-steps-grid"
+                                                aria-label="Ba bước mua meal kit"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                                <article className="ap-step-card">
+                                                  <div
+                                                    className="ap-step-top"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                                  ...
+                                          <section id="meal-planner" className="ap-wrap ap...">
+                                            <div
+                                              className="ap-planner-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-planner-copy"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <h2>
+                                                <p>
+                                                <div
+                                                  className="ap-hero-ctas"
+-                                                 bis_skin_checked="1"
+                                                >
+                                              <div
+                                                className="ap-sample-board"
+                                                aria-label="Lịch ăn mẫu minh họa"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-sample-heading"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <p>
+                                                <table className="ap-sample-...">
+                                                  <caption>
+                                                  <thead>
+                                                  <tbody>
+                                                    <tr className="ap-sample-day">
+                                                      <th>
+                                                      <td>
+                                                        <div
+                                                          className="ap-sample-meal"
+-                                                         bis_skin_checked="1"
+                                                        >
+                                                      <td>
+                                                        <div
+                                                          className="ap-sample-meal"
+-                                                         bis_skin_checked="1"
+                                                        >
+                                                    <tr className="ap-sample-day">
+                                                      <th>
+                                                      <td>
+                                                        <div
+                                                          className="ap-sample-meal"
+-                                                         bis_skin_checked="1"
+                                                        >
+                                                      <td>
+                                                        <div
+                                                          className="ap-sample-meal"
+-                                                         bis_skin_checked="1"
+                                                        >
+                                                    <tr className="ap-sample-day">
+                                                      <th>
+                                                      <td>
+                                                        <div
+                                                          className="ap-sample-meal"
+-                                                         bis_skin_checked="1"
+                                                        >
+                                                      <td>
+                                                        <div
+                                                          className="ap-sample-meal"
+-                                                         bis_skin_checked="1"
+                                                        >
+                                          <section id="ve-a-point" className="ap-story-s...">
+                                            <div
+                                              className="ap-wrap ap-story-grid"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-story-visual-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-visual"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-story-visual-inner"
+-                                                   bis_skin_checked="1"
+                                                  >
+                                              <div
+                                                className="ap-story-copy-col"
+-                                               bis_skin_checked="1"
+                                              >
+                                                <div
+                                                  className="ap-story-head"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <p>
+                                                <div
+                                                  className="ap-story-quote-bar"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-story-closing"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                <div
+                                                  className="ap-values-grid"
+-                                                 bis_skin_checked="1"
+                                                >
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   01 · Personalization
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   02 · Precision
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   03 · Convenience
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   04 · Enjoyment
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   05 · Thoughtfulness
+                                                  <div
+                                                    className="ap-value-pill"
+-                                                   bis_skin_checked="1"
+                                                  >
++                                                   {"06 · Health & Well-being"}
+                                                <div
+                                                  className="ap-story-bottom-slogans"
+-                                                 bis_skin_checked="1"
+                                                >
+                                      <footer className="ap-footer">
+                                        <div
+                                          className="ap-wrap ap-footer-stack"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <div
+                                            className="ap-footer-grid"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-footer-brand-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-footer-brand-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                              ...
+                                            <div
+                                              className="ap-footer-nav-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-footer-contact-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <span>
+                                              <span>
+                                              <span>
+                                              <div
+                                                className="ap-footer-socials"
+-                                               bis_skin_checked="1"
+                                              >
+                                          <div
+                                            className="ap-footer-bottom"
+-                                           bis_skin_checked="1"
+                                          >
+                              ...
+                  ...
+ 
+⨯ Error: The destination stream errored while writing data.
+    at ignore-listed frames {
+  digest: '1355881335'
+}
+⨯ Error: The destination stream errored while writing data.
+    at ignore-listed frames {
+  digest: '1355881335'
+}
+⨯ Error: The destination stream errored while writing data.
+    at ignore-listed frames {
+  digest: '1355881335'
+}
+⨯ Error: The destination stream errored while writing data.
+    at ignore-listed frames {
+  digest: '1355881335'
+}
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HotReload globalError={[...]} webSocket={WebSocket} staticIndicatorState={{pathname:null, ...}}>
+      <AppDevOverlayErrorBoundary globalError={[...]}>
+        <ReplaySsrOnlyErrors>
+        <DevRootHTTPAccessFallbackBoundary>
+          <HTTPAccessFallbackBoundary notFound={<NotAllowedRootHTTPFallbackError>}>
+            <HTTPAccessFallbackErrorBoundary pathname="/meal-kits" notFound={<NotAllowedRootHTTPFallbackError>} ...>
+              <RedirectBoundary>
+                <RedirectErrorBoundary router={{...}}>
+                  <Head headRenderTree={{...}}>
+                    <__next_viewport_boundary__>
+                    <MetadataWrapper>
+                      <__next_metadata_boundary__>
+                        <div
+                          hidden={true}
+-                         bis_skin_checked="1"
+                        >
+                  <__next_root_layout_boundary__>
+                    <SegmentViewNode type="layout" pagePath="layout.tsx">
+                      <SegmentTrieNode>
+                      <link>
+                      <script>
+                      <RootLayout>
+                        <html lang="vi" data-scroll-behavior="smooth">
+                          <body
+-                           __processed_3655afe4-0cb7-42da-b985-cf6733f0011b__="true"
+-                           bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWll..."
+                          >
+                            ...
+                              <SegmentViewNode type="page" pagePath="[[...slug]...">
+                                <SegmentTrieNode>
+                                <Page>
+                                  <App route="/meal-kits" data={{kits:[...], ...}} user={{id:"demo-k...", ...}} ...>
+                                    <div
+                                      className="ap-shell"
+-                                     bis_skin_checked="1"
+                                    >
+                                      <a>
+                                      <header className="ap-header-...">
+                                        <div
+                                          className="ap-header-pill"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <LinkComponent>
+                                          <nav>
+                                          <div
+                                            className="ap-header-actions"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <button>
+                                            <div
+                                              className="ap-account-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                            ...
+                                      <main id="main" className="ap-main" tabIndex={-1}>
+                                        <LiveMealCatalog recipes={[...]}>
+                                          <section className="ap-wrap ap...">
+                                            <h1>
+                                            <div
+                                              className="kitchen-empty"
+-                                             bis_skin_checked="1"
+                                            >
+                                      <footer className="ap-footer">
+                                        <div
+                                          className="ap-wrap ap-footer-stack"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <div
+                                            className="ap-footer-grid"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-footer-brand-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-footer-brand-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                              ...
+                                            <div
+                                              className="ap-footer-nav-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-footer-contact-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <span>
+                                              <span>
+                                              <span>
+                                              <div
+                                                className="ap-footer-socials"
+-                                               bis_skin_checked="1"
+                                              >
+                                          <div
+                                            className="ap-footer-bottom"
+-                                           bis_skin_checked="1"
+                                          >
+                              ...
+                  ...
+ 
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <HotReload globalError={[...]} webSocket={WebSocket} staticIndicatorState={{pathname:null, ...}}>
+      <AppDevOverlayErrorBoundary globalError={[...]}>
+        <ReplaySsrOnlyErrors>
+        <DevRootHTTPAccessFallbackBoundary>
+          <HTTPAccessFallbackBoundary notFound={<NotAllowedRootHTTPFallbackError>}>
+            <HTTPAccessFallbackErrorBoundary pathname="/meal-kits" notFound={<NotAllowedRootHTTPFallbackError>} ...>
+              <RedirectBoundary>
+                <RedirectErrorBoundary router={{...}}>
+                  <Head headRenderTree={{...}}>
+                    <__next_viewport_boundary__>
+                    <MetadataWrapper>
+                      <__next_metadata_boundary__>
+                        <div
+                          hidden={true}
+-                         bis_skin_checked="1"
+                        >
+                  <__next_root_layout_boundary__>
+                    <SegmentViewNode type="layout" pagePath="layout.tsx">
+                      <SegmentTrieNode>
+                      <link>
+                      <script>
+                      <RootLayout>
+                        <html lang="vi" data-scroll-behavior="smooth">
+                          <body
+-                           __processed_afc2a0b9-90d6-4e7b-a746-66a159ea3d7f__="true"
+-                           bis_register="W3sibWFzdGVyIjp0cnVlLCJleHRlbnNpb25JZCI6ImVwcGlvY2VtaG1ubGJoanBsY2drb2ZjaWll..."
+                          >
+                            ...
+                              <SegmentViewNode type="page" pagePath="[[...slug]...">
+                                <SegmentTrieNode>
+                                <Page>
+                                  <App route="/meal-kits" data={{kits:[...], ...}} user={{id:"demo-k...", ...}} ...>
+                                    <div
+                                      className="ap-shell"
+-                                     bis_skin_checked="1"
+                                    >
+                                      <a>
+                                      <header className="ap-header-...">
+                                        <div
+                                          className="ap-header-pill"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <LinkComponent>
+                                          <nav>
+                                          <div
+                                            className="ap-header-actions"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <button>
+                                            <div
+                                              className="ap-account-wrap"
+-                                             bis_skin_checked="1"
+                                            >
+                                            ...
+                                      <main id="main" className="ap-main" tabIndex={-1}>
+                                        <LiveMealCatalog recipes={[...]}>
+                                          <section className="ap-wrap ap...">
+                                            <h1>
+                                            <div
+                                              className="kitchen-empty"
+-                                             bis_skin_checked="1"
+                                            >
+                                      <footer className="ap-footer">
+                                        <div
+                                          className="ap-wrap ap-footer-stack"
+-                                         bis_skin_checked="1"
+                                        >
+                                          <div
+                                            className="ap-footer-grid"
+-                                           bis_skin_checked="1"
+                                          >
+                                            <div
+                                              className="ap-footer-brand-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <div
+                                                className="ap-footer-brand-row"
+-                                               bis_skin_checked="1"
+                                              >
+                                              ...
+                                            <div
+                                              className="ap-footer-nav-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                            <div
+                                              className="ap-footer-contact-col"
+-                                             bis_skin_checked="1"
+                                            >
+                                              <span>
+                                              <span>
+                                              <span>
+                                              <div
+                                                className="ap-footer-socials"
+-                                               bis_skin_checked="1"
+                                              >
+                                          <div
+                                            className="ap-footer-bottom"
+-                                           bis_skin_checked="1"
+                                          >
+                              ...
+                  ...
+ 
+[browser] The final argument passed to useEffect changed size between renders. The order and size of this array must remain constant.
+
+Previous: [/images/m04_c_m_g_g_ng_c_i_th_a.jpeg, 3]
+Incoming: [/images/m04_c_m_g_g_ng_c_i_th_a.jpeg, 3, 1] 
+    at ImageCandidates (src/components/DishImage.tsx:39:12)
+    at Set.forEach (<anonymous>)
+  37 |   const imageRef = useRef<HTMLImageElement>(null);
+  38 |   const src = candidates[index];
+> 39 |   useEffect(() => {
+     |            ^
+  40 |     // Recover if an image fails before hydration attaches the error handler.
+  41 |     if (imageRef.current?.complete && imageRef.current.naturalWidth === 0) {
+  42 |       setIndex((current) => current === index ? Math.min(current + 1, candidates.length - 1) : current); (src/components/DishImage.tsx:39:12)
+[browser] The final argument passed to useEffect changed size between renders. The order and size of this array must remain constant.
+
+Previous: [/images/m01_th_t_heo_x_o_ti_u_en_u_que.jpeg, 2]
+Incoming: [/images/m01_th_t_heo_x_o_ti_u_en_u_que.jpeg, 2, 0] 
+    at ImageCandidates (src/components/DishImage.tsx:39:12)
+    at Set.forEach (<anonymous>)
+  37 |   const imageRef = useRef<HTMLImageElement>(null);
+  38 |   const src = candidates[index];
+> 39 |   useEffect(() => {
+     |            ^
+  40 |     // Recover if an image fails before hydration attaches the error handler.
+  41 |     if (imageRef.current?.complete && imageRef.current.naturalWidth === 0) {
+  42 |       setIndex((current) => current === index ? Math.min(current + 1, candidates.length - 1) : current); (src/components/DishImage.tsx:39:12)
+[browser] The final argument passed to useEffect changed size between renders. The order and size of this array must remain constant.
+
+Previous: [/images/m02_c_basa_h_p_g_ng_h_nh_l_c_i_th_a.jpeg, 2]
+Incoming: [/images/m02_c_basa_h_p_g_ng_h_nh_l_c_i_th_a.jpeg, 2, 0] 
+    at ImageCandidates (src/components/DishImage.tsx:39:12)
+    at Set.forEach (<anonymous>)
+  37 |   const imageRef = useRef<HTMLImageElement>(null);
+  38 |   const src = candidates[index];
+> 39 |   useEffect(() => {
+     |            ^
+  40 |     // Recover if an image fails before hydration attaches the error handler.
+  41 |     if (imageRef.current?.complete && imageRef.current.naturalWidth === 0) {
+  42 |       setIndex((current) => current === index ? Math.min(current + 1, candidates.length - 1) : current); (src/components/DishImage.tsx:39:12)
+[browser] The final argument passed to useEffect changed size between renders. The order and size of this array must remain constant.
+
+Previous: [/images/m04_c_m_g_g_ng_c_i_th_a.jpeg, 2]
+Incoming: [/images/m04_c_m_g_g_ng_c_i_th_a.jpeg, 2, 0] 
+    at ImageCandidates (src/components/DishImage.tsx:39:12)
+    at Set.forEach (<anonymous>)
+  37 |   const imageRef = useRef<HTMLImageElement>(null);
+  38 |   const src = candidates[index];
+> 39 |   useEffect(() => {
+     |            ^
+  40 |     // Recover if an image fails before hydration attaches the error handler.
+  41 |     if (imageRef.current?.complete && imageRef.current.naturalWidth === 0) {
+  42 |       setIndex((current) => current === index ? Math.min(current + 1, candidates.length - 1) : current); (src/components/DishImage.tsx:39:12)
+[browser] The final argument passed to useEffect changed size between renders. The order and size of this array must remain constant.
+
+Previous: [/images/m06_u_h_s_t_c_chua_h_nh_l.jpeg, 2]
+Incoming: [/images/m06_u_h_s_t_c_chua_h_nh_l.jpeg, 2, 0] 
+    at ImageCandidates (src/components/DishImage.tsx:39:12)
+    at Set.forEach (<anonymous>)
+  37 |   const imageRef = useRef<HTMLImageElement>(null);
+  38 |   const src = candidates[index];
+> 39 |   useEffect(() => {
+     |            ^
+  40 |     // Recover if an image fails before hydration attaches the error handler.
+  41 |     if (imageRef.current?.complete && imageRef.current.naturalWidth === 0) {
+  42 |       setIndex((current) => current === index ? Math.min(current + 1, candidates.length - 1) : current); (src/components/DishImage.tsx:39:12)
+[browser] The final argument passed to useEffect changed size between renders. The order and size of this array must remain constant.
+
+Previous: [/images/m05_b_x_o_b_ng_c_i_xanh.jpeg, 2]
+Incoming: [/images/m05_b_x_o_b_ng_c_i_xanh.jpeg, 2, 0] 
+    at ImageCandidates (src/components/DishImage.tsx:39:12)
+    at Set.forEach (<anonymous>)
+  37 |   const imageRef = useRef<HTMLImageElement>(null);
+  38 |   const src = candidates[index];
+> 39 |   useEffect(() => {
+     |            ^
+  40 |     // Recover if an image fails before hydration attaches the error handler.
+  41 |     if (imageRef.current?.complete && imageRef.current.naturalWidth === 0) {
+  42 |       setIndex((current) => current === index ? Math.min(current + 1, candidates.length - 1) : current); (src/components/DishImage.tsx:39:12)
+[browser] The final argument passed to useEffect changed size between renders. The order and size of this array must remain constant.
+
+Previous: [/images/m03_tr_ng_x_o_c_chua_b_p_c_i_x_o_t_i.jpeg, 2]
+Incoming: [/images/m03_tr_ng_x_o_c_chua_b_p_c_i_x_o_t_i.jpeg, 2, 0] 
+    at ImageCandidates (src/components/DishImage.tsx:39:12)
+    at Set.forEach (<anonymous>)
+  37 |   const imageRef = useRef<HTMLImageElement>(null);
+  38 |   const src = candidates[index];
+> 39 |   useEffect(() => {
+     |            ^
+  40 |     // Recover if an image fails before hydration attaches the error handler.
+  41 |     if (imageRef.current?.complete && imageRef.current.naturalWidth === 0) {
+  42 |       setIndex((current) => current === index ? Math.min(current + 1, candidates.length - 1) : current); (src/components/DishImage.tsx:39:12)
+[browser] The final argument passed to useEffect changed size between renders. The order and size of this array must remain constant.
+
+Previous: [https://lh3.googleusercontent.com/aida/ALJJyrDSmUfr-hGRm8Tf-ZOr-NnCNOHR8-2r6C38809UpK4ZTOXoq-yiKuT6ycmYL5qZaO2D_nX9ra6toHkTmokFPeZsguOi5FA0tXYUsO5YQ0MdaREMP73cHy5_M6iK2tkBOo8NSgNFluY0kHdDRtLRs2qUAKBkU2rUt8jVplLA5nAtc61gj-YLQyqxDJNJimlmrbPjxr_J3d_lscK5PX3e9U2zdjUYweyeBVHHMO95vZWpntQzuY7ow70gfEeijGIWrecpkw, 3]
+Incoming: [https://lh3.googleusercontent.com/aida/ALJJyrDSmUfr-hGRm8Tf-ZOr-NnCNOHR8-2r6C38809UpK4ZTOXoq-yiKuT6ycmYL5qZaO2D_nX9ra6toHkTmokFPeZsguOi5FA0tXYUsO5YQ0MdaREMP73cHy5_M6iK2tkBOo8NSgNFluY0kHdDRtLRs2qUAKBkU2rUt8jVplLA5nAtc61gj-YLQyqxDJNJimlmrbPjxr_J3d_lscK5PX3e9U2zdjUYweyeBVHHMO95vZWpntQzuY7ow70gfEeijGIWrecpkw, 3, 0] 
+    at ImageCandidates (src/components/DishImage.tsx:39:12)
+    at Set.forEach (<anonymous>)
+  37 |   const imageRef = useRef<HTMLImageElement>(null);
+  38 |   const src = candidates[index];
+> 39 |   useEffect(() => {
+     |            ^
+  40 |     // Recover if an image fails before hydration attaches the error handler.
+  41 |     if (imageRef.current?.complete && imageRef.current.naturalWidth === 0) {
+  42 |       setIndex((current) => current === index ? Math.min(current + 1, candidates.length - 1) : current); (src/components/DishImage.tsx:39:12)

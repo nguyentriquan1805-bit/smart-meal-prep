@@ -12,6 +12,11 @@ import {
   statusLabels,
   demands,
 } from "@/lib/domain";
+import {
+  formatAddressLine,
+  resolveWindow,
+  windowLabel,
+} from "@/lib/delivery-config";
 import { api, errorText, Notice, Field, Drawer } from "./ui";
 type Leg = Order["deliveries"][number] & { order: Order };
 export default function KitchenOperations({
@@ -57,12 +62,19 @@ export default function KitchenOperations({
           data.kitchenIssues?.some(
             (i) => i.order_id === d.order.id && (!i.day || i.day === day),
           )),
+    )
+    .sort((a, b) =>
+      resolveWindow(a.delivery_window, a.shift).startTime.localeCompare(
+        resolveWindow(b.delivery_window, b.shift).startTime,
+      ),
     );
   const meals = legs
     .filter((d) => d.status !== "CANCELLED")
     .flatMap((d) =>
-      d.order.snapshot.meals.filter(
-        (m) => m.deliveryDay === d.day && m.shift === d.shift,
+      d.order.snapshot.meals.filter((m) =>
+        m.deliveryId
+          ? m.deliveryId === d.id
+          : m.deliveryDay === d.day && m.shift === d.shift,
       ),
     );
   async function act(path: string, body: object) {
@@ -259,6 +271,14 @@ export default function KitchenOperations({
       )}
       {!legs.length && <Notice>Không có lượt giao khớp bộ lọc.</Notice>}
       {legs.map((leg) => {
+        const legMeals = leg.order.snapshot.meals.filter((m) =>
+          m.deliveryId
+            ? m.deliveryId === leg.id
+            : m.deliveryDay === leg.day && m.shift === leg.shift,
+        );
+        const legPortions = legMeals.reduce((sum, m) => sum + m.servings, 0);
+        const legAddr = leg.address ?? leg.order.address;
+        const isDemoOrder = !!leg.order.snapshot.demoMode;
         const kits =
           data.kitchenKits?.filter((k) => k.delivery_id === leg.id) ?? [];
         const issues =
@@ -286,17 +306,22 @@ export default function KitchenOperations({
             <div className="section-head">
               <div>
                 <h2>
-                  {leg.order.id} · {shiftLabel(leg.shift)}
+                  {leg.order.id} · {windowLabel(leg.delivery_window, leg.shift)}
                 </h2>
                 <p>
-                  {leg.order.address.name} · {leg.order.address.phone} ·{" "}
-                  {statusLabels[leg.status] ?? leg.status}
+                  <strong>{legAddr.label || "Địa chỉ"}</strong> · {legAddr.name}{" "}
+                  · {legAddr.phone} ·{" "}
+                  <span className="status">
+                    {statusLabels[leg.status] ?? leg.status}
+                  </span>
                 </p>
                 <p className="small">
+                  {legPortions} phần ({legMeals.length} kit) ·{" "}
                   {leg.order.source === "STANDARD"
-                    ? "Gói có sẵn"
-                    : "Cá nhân hóa"}{" "}
-                  · {leg.order.address.address}, {leg.order.address.district}
+                    ? "Gói & thực đơn"
+                    : "Cá nhân hóa"} ·{" "}
+                  {formatAddressLine(legAddr)}
+                  {legAddr.note ? ` · Ghi chú: ${legAddr.note}` : ""}
                 </p>
               </div>
               <div className="button-row no-print">
@@ -304,7 +329,7 @@ export default function KitchenOperations({
                   <button
                     disabled={
                       busy ||
-                      !!issues.length ||
+                      (!isDemoOrder && !!issues.length) ||
                       (next === "PREPARING" && !issueConfirm[leg.id]) ||
                       (next === "PACKED" && !readyToPack) ||
                       (next === "HANDED_OFF" &&
@@ -382,8 +407,7 @@ export default function KitchenOperations({
                     })
                   }
                 />
-                Tôi đã đối chiếu phiếu và lấy đúng nguyên liệu thực tế để sơ
-                chế. Xác nhận sẽ trừ kho một lần.
+                Tôi đã đối chiếu phiếu và lấy đúng nguyên liệu thực tế để sơ chế. Xác nhận sẽ trừ kho một lần.
               </label>
             )}
             {leg.issued_at && (
@@ -433,14 +457,15 @@ export default function KitchenOperations({
                             </small>
                           </td>
                           <td data-label="Một phần">
-                            {Number(
-                              (p.quantity / kit.meal_data.servings).toFixed(3),
+                            {Math.max(
+                              1,
+                              Math.round(p.quantity / kit.meal_data.servings),
                             )}{" "}
                             {p.unit}
                           </td>
                           <td data-label="Cả kit">
                             <strong>
-                              {p.quantity} {p.unit}
+                              {Math.max(1, Math.round(p.quantity))} {p.unit}
                             </strong>
                           </td>
                           <td data-label="Sơ chế / gói">
@@ -458,7 +483,7 @@ export default function KitchenOperations({
                     {kit.meal_data.seasonings
                       .map(
                         (s) =>
-                          `${s.name}: ${s.quantity}${s.unit}${s.note ? ` (${s.note})` : ""}`,
+                          `${s.name}: ${Math.max(1, Math.round(s.quantity))}${s.unit}${s.note ? ` (${s.note})` : ""}`,
                       )
                       .join(", ")}
                   </p>

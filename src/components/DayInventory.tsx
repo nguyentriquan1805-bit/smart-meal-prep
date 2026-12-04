@@ -9,6 +9,7 @@ import {
 } from "@/lib/ingredient-meta";
 import type { ViewData } from "@/lib/view";
 import StockOperations from "./StockOperations";
+import IngredientPriceFields, { useReceiptPrices } from "./IngredientPriceFields";
 import { api, Drawer, Field, Notice, errorText } from "./ui";
 
 type ReceiptLine = {
@@ -33,6 +34,9 @@ export default function DayInventory({
   newIngredient: () => void;
 }) {
   const nextRowKey = useRef(0);
+  const pricing = useReceiptPrices(data.ingredientPrices);
+  const pricesFor = (id: string) =>
+    pricing.changes(id, data.ingredients.find((item) => item.id === id)?.unit ?? "");
   const newReceiptRow = (
     ingredientId = "",
     quantity = "",
@@ -230,6 +234,7 @@ export default function DayInventory({
         rows: [...itemsMap.entries()].map(([ingredientId, quantity]) => ({
           ingredientId,
           quantity,
+          prices: pricesFor(ingredientId),
         })),
       });
     } else {
@@ -252,12 +257,14 @@ export default function DayInventory({
         rows: [...nextMap.entries()].map(([ingredientId, quantity]) => ({
           ingredientId,
           quantity,
+          prices: itemsMap.has(ingredientId) ? pricesFor(ingredientId) : undefined,
         })),
       });
     }
   }
 
   function openTopup() {
+    pricing.reset();
     setTopupRows([newReceiptRow()]);
     setTopupOpen(true);
     setError("");
@@ -295,6 +302,7 @@ export default function DayInventory({
   }
 
   function openEditOpening() {
+    pricing.reset();
     const existing = rows.filter((r) => r.day === day);
     const hasPending = existing.some(
       (r) => Number(r.planned) > 0 && Number(r.received) <= 0,
@@ -357,6 +365,7 @@ export default function DayInventory({
           : [...mergedRows.entries()].map(([ingredientId, quantity]) => ({
               ingredientId,
               quantity,
+              prices: pricesFor(ingredientId),
             })),
       });
       await refresh();
@@ -723,6 +732,7 @@ export default function DayInventory({
                         className="secondary mini-btn"
                         disabled={busy}
                         onClick={() => {
+                          pricing.reset();
                           setItemTarget({
                             ingredientId: item.ingredientId,
                             name: item.name,
@@ -877,6 +887,10 @@ export default function DayInventory({
                       Bỏ
                     </button>
                   </div>
+                  {ing && (
+                    <IngredientPriceFields unit={ing.unit} value={pricing.display(ing.id, ing.unit)}
+                      onChange={(value) => pricing.set(ing.id, value)} disabled={busy} />
+                  )}
                 </div>
               );
             })}
@@ -1098,6 +1112,13 @@ export default function DayInventory({
                           Bỏ
                         </button>
                       </div>
+                      {ing && (
+                        <IngredientPriceFields unit={ing.unit} value={pricing.display(ing.id, ing.unit)}
+                          onChange={(value) => {
+                            pricing.set(ing.id, value);
+                            setRequestId(crypto.randomUUID());
+                          }} disabled={busy} />
+                      )}
                     </div>
                   );
                 })}
@@ -1162,6 +1183,14 @@ export default function DayInventory({
                 onChange={(e) => setItemQty(e.target.value)}
               />
             </Field>
+            {itemMode === "TOPUP" && (
+              <IngredientPriceFields
+                unit={itemTarget.unit}
+                value={pricing.display(itemTarget.ingredientId, itemTarget.unit)}
+                onChange={(value) => pricing.set(itemTarget.ingredientId, value)}
+                disabled={busy}
+              />
+            )}
             {itemMode === "WASTE" && (
               <Field label="Lý do">
                 <input

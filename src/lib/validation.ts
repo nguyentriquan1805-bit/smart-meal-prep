@@ -1,6 +1,12 @@
 import { z } from "zod";
 z.config(z.locales.vi());
 import { today, addDays } from "./domain";
+import {
+  SUPPORTED_DISTRICTS,
+  detectOutOfZoneMention,
+  isSupportedDistrict,
+  outOfZoneMessage,
+} from "./delivery-config";
 const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -11,6 +17,7 @@ const date = z
 export const profileSchema = z
   .object({
     age: z.number().int().min(18).max(80),
+    weeklyPackId: z.string().trim().min(1).max(200).optional(),
     sex: z.enum(["male", "female", "other"]),
     height: z.number().min(120).max(220),
     weight: z.number().min(35).max(200),
@@ -28,6 +35,7 @@ export const profileSchema = z
     avoid: z.array(z.string().max(40)).max(14),
     minutes: z.number().int().min(5).max(120),
     budget: z.number().int().min(50000).max(3000000),
+    dailyBudget: z.number().int().positive().max(3000000).optional(),
     save: z.boolean(),
     diet: z
       .enum([
@@ -75,6 +83,12 @@ export const profileSchema = z
   })
   .superRefine((p, ctx) => {
     const days = new Set(p.slots.map((s) => s.day));
+    if (p.dailyBudget !== undefined && p.dailyBudget * days.size !== p.budget)
+      ctx.addIssue({
+        code: "custom",
+        path: ["dailyBudget"],
+        message: "Ngân sách ngày phải khớp với tổng ngân sách cho các ngày đã chọn.",
+      });
     const sorted = [...days].sort();
     if (
       sorted.length &&
@@ -107,16 +121,58 @@ export const standardSchema = z.object({
   startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   selections: z.array(z.string().max(100)).min(1).max(14).optional(),
 });
-export const addressSchema = z.object({
-  name: z.string().trim().min(2, "Nhập họ tên người nhận.").max(100),
-  phone: z
-    .string()
-    .regex(/^0\d{9}$/, "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0."),
-  address: z
-    .string()
-    .trim()
-    .min(8, "Nhập số nhà và đường (ít nhất 8 ký tự).")
-    .max(240),
-  district: z.enum(["Quận 1", "Quận 3", "Bình Thạnh", "Phú Nhuận"]),
-  note: z.string().max(300).default(""),
-});
+export const addressSchema = z
+  .object({
+    id: z.string().max(120).optional(),
+    label: z.string().trim().min(1).max(40).default("Nhà"),
+    name: z.string().trim().min(2, "Nhập họ tên người nhận.").max(100),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^0\d{9}$/, "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0."),
+    street: z.string().trim().max(240).optional(),
+    address: z.string().trim().max(240).optional(),
+    district: z.string().trim().min(1, "Chọn khu vực giao hàng."),
+    apartment: z.string().trim().max(80).default(""),
+    floor: z.string().trim().max(40).default(""),
+    gate: z.string().trim().max(80).default(""),
+    note: z.string().trim().max(300).default(""),
+    preferred_window: z.string().trim().max(30).optional(),
+    is_default: z.boolean().optional(),
+    saveToBook: z.boolean().optional(),
+  })
+  .transform((val) => {
+    const line = (val.street || val.address || "").trim();
+    return {
+      ...val,
+      label: val.label.trim() || "Nhà",
+      street: line,
+      address: line,
+    };
+  })
+  .superRefine((val, ctx) => {
+    if (val.address.length < 8) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["address"],
+        message: "Nhập số nhà và đường (ít nhất 8 ký tự).",
+      });
+    }
+    if (!isSupportedDistrict(val.district)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["district"],
+        message: outOfZoneMessage(val.district),
+      });
+    } else {
+      const mentioned = detectOutOfZoneMention(val.address, val.district);
+      if (mentioned) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["address"],
+          message: `Địa chỉ có nhắc tới ${mentioned}. ${outOfZoneMessage(mentioned)}`,
+        });
+      }
+    }
+  });
+export { SUPPORTED_DISTRICTS };

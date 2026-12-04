@@ -1,0 +1,179 @@
+▲ Next.js 16.4.6 (Turbopack)
+- Local:         http://127.0.0.1:3000
+- Network:       http://127.0.0.1:3000
+- Environments: .env.local
+✓ Ready in 6.1s
+✓ Running next.config.ts took 642ms
+
+ GET /auth?next=%2Fkitchen%2Frecipes 200 in 4.9s (next.js: 2.6s, application-code: 2.2s)
+ GET / 200 in 2.8s (next.js: 15ms, application-code: 2.8s)
+ GET / 200 in 4.2s (next.js: 1367ms, application-code: 2.8s)
+ GET /favicon.ico 404 in 129ms (next.js: 11ms, application-code: 118ms)
+ GET /favicon.ico 404 in 88ms (next.js: 4ms, application-code: 84ms)
+ GET / 200 in 907ms (next.js: 6ms, application-code: 901ms)
+ GET / 200 in 2.1s (next.js: 10ms, application-code: 2.1s)
+ GET / 200 in 1562ms (next.js: 13ms, application-code: 1549ms)
+ GET /api/health 200 in 950ms (next.js: 402ms, application-code: 548ms)
+ GET / 200 in 910ms (next.js: 26ms, application-code: 884ms)
+ GET /meal-kits 200 in 698ms (next.js: 6ms, application-code: 692ms)
+ GET /weekly-packs 200 in 672ms (next.js: 14ms, application-code: 658ms)
+ GET / 200 in 927ms (next.js: 5ms, application-code: 922ms)
+ GET / 200 in 982ms (next.js: 13ms, application-code: 969ms)
+✓ Compiled in 95ms
+✓ Compiled in 32ms
+✓ Compiled in 49ms
+✓ Compiled in 69ms
+✓ Compiled in 22ms
+✓ Compiled in 27ms
+ GET / 200 in 3.1s (next.js: 20ms, application-code: 3.1s)
+✓ Compiled in 100ms
+ GET / 200 in 3.9s (next.js: 24ms, application-code: 3.9s)
+✓ Compiled in 85ms
+✓ Compiled in 59ms
+✓ Compiled in 75ms
+ GET / 200 in 3.0s (next.js: 11ms, application-code: 3.0s)
+ GET / 200 in 1780ms (next.js: 5ms, application-code: 1775ms)
+✓ Compiled in 46ms
+ GET / 200 in 915ms (next.js: 6ms, application-code: 909ms)
+✓ Compiled in 27ms
+✓ Compiled in 42ms
+ GET / 200 in 948ms (next.js: 11ms, application-code: 936ms)
+ GET /weekly-packs 200 in 895ms (next.js: 19ms, application-code: 876ms)
+ GET / 200 in 531ms (next.js: 4ms, application-code: 527ms)
+✓ Compiled in 130ms
+✓ Compiled in 178ms
+ GET / 200 in 424ms (next.js: 3ms, application-code: 421ms)
+ GET / 200 in 731ms (next.js: 9ms, application-code: 722ms)
+ GET / 200 in 98ms (next.js: 11ms, application-code: 88ms)
+ GET / 200 in 65ms (next.js: 9ms, application-code: 56ms)
+ GET / 200 in 1000ms (next.js: 15ms, application-code: 985ms)
+✓ Compiled in 101ms
+✓ Compiled in 52ms
+ GET / 200 in 2.3s (next.js: 3ms, application-code: 2.3s)
+ GET / 200 in 605ms (next.js: 11ms, application-code: 594ms)
+ GET / 200 in 3.2s (next.js: 17ms, application-code: 3.1s)
+ GET / 200 in 1049ms (next.js: 5ms, application-code: 1044ms)
+✓ Compiled in 23ms
+ GET / 200 in 1585ms (next.js: 15ms, application-code: 1570ms)
+ GET / 200 in 1543ms (next.js: 3ms, application-code: 1540ms)
+ GET / 200 in 887ms (next.js: 12ms, application-code: 875ms)
+ GET / 200 in 1160ms (next.js: 25ms, application-code: 1135ms)
+ GET / 200 in 1081ms (next.js: 7ms, application-code: 1074ms)
+ GET / 200 in 802ms (next.js: 5ms, application-code: 797ms)
+ GET / 200 in 1003ms (next.js: 12ms, application-code: 991ms)
+ GET / 200 in 945ms (next.js: 3ms, application-code: 942ms)
+ GET / 200 in 1821ms (next.js: 12ms, application-code: 1808ms)
+ GET / 200 in 961ms (next.js: 15ms, application-code: 945ms)
+✓ Compiled in 117ms
+✓ Compiled in 35ms
+ GET / 200 in 778ms (next.js: 20ms, application-code: 757ms)
+✓ Compiled in 198ms
+✓ Compiled in 68ms
+ GET / 200 in 1568ms (next.js: 51ms, application-code: 1517ms)
+ GET / 200 in 1742ms (next.js: 4ms, application-code: 1738ms)
+ GET / 200 in 2.1s (next.js: 23ms, application-code: 2.1s)
+ GET / 200 in 1560ms (next.js: 13ms, application-code: 1547ms)
+ GET / 200 in 670ms (next.js: 10ms, application-code: 661ms)
+ GET / 200 in 1043ms (next.js: 3ms, application-code: 1040ms)
+✓ Compiled in 71ms
+ GET /meal-kits 200 in 845ms (next.js: 15ms, application-code: 831ms)
+ GET /meal-kits 200 in 751ms (next.js: 17ms, application-code: 735ms)
+ GET / 200 in 829ms (next.js: 75ms, application-code: 754ms)
+✓ Compiled in 370ms
+✓ Compiled in 68ms
+ GET / 200 in 1574ms (next.js: 22ms, application-code: 1552ms)
+ GET / 200 in 681ms (next.js: 12ms, application-code: 668ms)
+✓ Compiled in 46ms
+✓ Compiled in 28ms
+✓ Compiled in 23ms
+ GET / 200 in 1672ms (next.js: 81ms, application-code: 1591ms)
+ GET / 200 in 1781ms (next.js: 41ms, application-code: 1740ms)
+ GET / 200 in 2.1s (next.js: 9ms, application-code: 2.1s)
+ GET / 200 in 2.4s (next.js: 6ms, application-code: 2.3s)
+ GET /kitchen 200 in 2.2s (next.js: 4ms, application-code: 2.2s)
+ GET /kitchen/ingredients 200 in 1219ms (next.js: 15ms, application-code: 1205ms)
+ GET /kitchen/recipes 200 in 1154ms (next.js: 16ms, application-code: 1138ms)
+ GET / 200 in 1679ms (next.js: 12ms, application-code: 1667ms)
+ POST /api/kitchen/recipes-import 200 in 3.8s (next.js: 352ms, application-code: 3.5s)
+ POST /api/kitchen/state 200 in 2.5s (next.js: 1035ms, application-code: 1419ms)
+ GET / 200 in 2.7s (next.js: 14ms, application-code: 2.7s)
+ GET / 200 in 1220ms (next.js: 9ms, application-code: 1211ms)
+ GET / 200 in 4.2s (next.js: 12ms, application-code: 4.2s)
+✓ Compiled in 32ms
+✓ Compiled in 43ms
+ GET / 200 in 679ms (next.js: 9ms, application-code: 670ms)
+✓ Compiled in 22ms
+ GET /kitchen/recipes 200 in 1852ms (next.js: 41ms, application-code: 1811ms)
+ GET / 200 in 942ms (next.js: 11ms, application-code: 930ms)
+✓ Compiled in 46ms
+ GET / 200 in 955ms (next.js: 22ms, application-code: 933ms)
+ GET /meal-kits 200 in 960ms (next.js: 5ms, application-code: 955ms)
+ GET /meal-kits 200 in 796ms (next.js: 11ms, application-code: 785ms)
+ GET /weekly-packs 200 in 749ms (next.js: 18ms, application-code: 731ms)
+ GET /about 200 in 795ms (next.js: 7ms, application-code: 787ms)
+ GET /kitchen 200 in 1488ms (next.js: 14ms, application-code: 1473ms)
+ GET /kitchen/ingredients 200 in 1306ms (next.js: 16ms, application-code: 1291ms)
+ GET /kitchen/recipes 200 in 1394ms (next.js: 15ms, application-code: 1380ms)
+ POST /api/kitchen/curation-week 200 in 983ms (next.js: 15ms, application-code: 967ms)
+ POST /api/kitchen/state 200 in 1175ms (next.js: 4ms, application-code: 1171ms)
+ GET / 200 in 735ms (next.js: 12ms, application-code: 723ms)
+ GET /meal-kits 200 in 552ms (next.js: 3ms, application-code: 550ms)
+ GET /meal-kits 200 in 749ms (next.js: 13ms, application-code: 736ms)
+ GET /kitchen 200 in 1515ms (next.js: 11ms, application-code: 1504ms)
+ GET /kitchen/recipes 200 in 1198ms (next.js: 14ms, application-code: 1184ms)
+ GET / 200 in 700ms (next.js: 12ms, application-code: 688ms)
+ GET / 200 in 1514ms (next.js: 5ms, application-code: 1509ms)
+ GET / 200 in 2.1s (next.js: 15ms, application-code: 2.1s)
+ GET / 200 in 944ms (next.js: 16ms, application-code: 928ms)
+✓ Compiled in 44ms
+ GET / 200 in 2.1s (next.js: 21ms, application-code: 2.1s)
+ GET /kitchen/recipes 200 in 2.3s (next.js: 5ms, application-code: 2.3s)
+ GET / 200 in 5.5s (next.js: 17ms, application-code: 5.4s)
+✓ Compiled in 120ms
+✓ Compiled in 179ms
+ GET / 200 in 2.0s (next.js: 23ms, application-code: 1997ms)
+ GET / 200 in 3.0s (next.js: 6ms, application-code: 3.0s)
+ GET /kitchen/recipes 200 in 3.7s (next.js: 74ms, application-code: 3.6s)
+ GET /kitchen/recipes 200 in 3.1s (next.js: 41ms, application-code: 3.0s)
+ GET / 200 in 1029ms (next.js: 12ms, application-code: 1018ms)
+✓ Compiled in 79ms
+✓ Compiled in 61ms
+✓ Compiled in 64ms
+✓ Compiled in 30ms
+ GET / 200 in 1818ms (next.js: 15ms, application-code: 1803ms)
+ GET /kitchen/recipes 200 in 1828ms (next.js: 41ms, application-code: 1787ms)
+✓ Compiled in 96ms
+✓ Compiled in 56ms
+✓ Compiled in 33ms
+✓ Compiled in 111ms
+ GET / 200 in 1350ms (next.js: 12ms, application-code: 1338ms)
+✓ Compiled in 114ms
+✓ Compiled in 39ms
+ GET / 200 in 1511ms (next.js: 18ms, application-code: 1493ms)
+ GET /kitchen/recipes 200 in 1899ms (next.js: 55ms, application-code: 1844ms)
+✓ Compiled in 75ms
+✓ Compiled in 80ms
+✓ Compiled in 43ms
+ GET / 200 in 3.7s (next.js: 12ms, application-code: 3.7s)
+ GET / 200 in 1745ms (next.js: 15ms, application-code: 1730ms)
+ GET / 200 in 751ms (next.js: 14ms, application-code: 736ms)
+ GET / 200 in 1282ms (next.js: 16ms, application-code: 1267ms)
+ GET /api/health 200 in 1053ms (next.js: 12ms, application-code: 1040ms)
+ GET / 200 in 987ms (next.js: 10ms, application-code: 977ms)
+ GET /about 200 in 116ms (next.js: 4ms, application-code: 111ms)
+ GET / 200 in 822ms (next.js: 12ms, application-code: 809ms)
+ POST /api/auth/login 200 in 428ms (next.js: 20ms, application-code: 409ms)
+ POST /api/kitchen/state 200 in 1146ms (next.js: 3ms, application-code: 1143ms)
+ GET /kitchen/recipes 200 in 1495ms (next.js: 9ms, application-code: 1485ms)
+ POST /api/auth/logout 200 in 146ms (next.js: 26ms, application-code: 120ms)
+ GET / 200 in 2.7s (next.js: 21ms, application-code: 2.6s)
+✓ Compiled in 96ms
+✓ Compiled in 121ms
+✓ Compiled in 63ms
+ GET / 200 in 1302ms (next.js: 10ms, application-code: 1292ms)
+ GET / 200 in 1245ms (next.js: 5ms, application-code: 1240ms)
+ GET / 200 in 1338ms (next.js: 6ms, application-code: 1333ms)
+ GET / 200 in 1802ms (next.js: 8ms, application-code: 1794ms)
+ GET / 200 in 2.2s (next.js: 6ms, application-code: 2.2s)
+ GET / 200 in 2.4s (next.js: 6ms, application-code: 2.4s)
+ GET / 200 in 3.5s (next.js: 6ms, application-code: 3.5s)

@@ -7,6 +7,7 @@ import {
 } from "@/lib/dish-images";
 import { useState } from "react";
 import type { ViewData } from "@/lib/view";
+import type { IngredientPriceRow } from "@/lib/ingredient-prices";
 import type { Recipe, Kit, Order, Ingredient, RecipePart } from "@/lib/types";
 import {
   currency,
@@ -17,6 +18,11 @@ import {
   addDays,
 } from "@/lib/domain";
 import {
+  formatAddressLine,
+  resolveWindow,
+  windowLabel,
+} from "@/lib/delivery-config";
+import {
   DIETARY_CLASS_OPTIONS,
   UNIT_PRESETS,
   categoryOptions,
@@ -25,8 +31,10 @@ import {
 import { api, errorText, Notice, Drawer, Field, MealDetail } from "./ui";
 import DailyInventory from "./DailyInventory";
 import DayInventory from "./DayInventory";
+import IngredientPriceFields, { emptyPriceDraft, ingredientPricesForUnit } from "./IngredientPriceFields";
 import KitchenOperations from "./KitchenOperations";
 import KitchenMenu from "./KitchenMenu";
+import RecipeIngredientCosts from "./RecipeIngredientCosts";
 export default function Kitchen({
   route,
   data,
@@ -70,10 +78,17 @@ export default function Kitchen({
   };
   const deliveries = state.orders
     .flatMap((o) => o.deliveries.map((d) => ({ ...d, order: o })))
-    .filter((d) => d.day === day && (shift === "ALL" || d.shift === shift));
+    .filter((d) => d.day === day && (shift === "ALL" || d.shift === shift))
+    .sort((a, b) =>
+      resolveWindow(a.delivery_window, a.shift).startTime.localeCompare(
+        resolveWindow(b.delivery_window, b.shift).startTime,
+      ),
+    );
   const meals = deliveries.flatMap((d) =>
-    d.order.snapshot.meals.filter(
-      (m) => m.deliveryDay === d.day && m.shift === d.shift,
+    d.order.snapshot.meals.filter((m) =>
+      m.deliveryId
+        ? m.deliveryId === d.id
+        : m.deliveryDay === d.day && m.shift === d.shift,
     ),
   );
   const shortage = (state.inventoryShortages ?? [])
@@ -109,44 +124,58 @@ export default function Kitchen({
         <thead>
           <tr>
             <th>Đơn / nguồn</th>
-            <th>Ca giao</th>
-            <th>Kit</th>
+            <th>Khung giờ nhận</th>
+            <th>Số phần / Kit</th>
+            <th>Địa chỉ bàn giao</th>
             <th>Trạng thái</th>
             <th>Thao tác</th>
           </tr>
         </thead>
         <tbody>
-          {deliveries.map((d) => (
-            <tr key={d.id}>
-              <td data-label="Đơn / nguồn">
-                <button
-                  className="text-button"
-                  onClick={() => setOrder(d.order)}
-                >
-                  {d.order.id}
-                </button>
-                <small>
-                  {d.order.source === "STANDARD" ? "Gói có sẵn" : "Cá nhân hóa"}
-                </small>
-              </td>
-              <td data-label="Ca giao">{shiftLabel(d.shift)}</td>
-              <td data-label="Kit">
-                {
-                  d.order.snapshot.meals.filter(
-                    (m) => m.deliveryDay === d.day && m.shift === d.shift,
-                  ).length
-                }
-              </td>
-              <td data-label="Trạng thái">
-                <span className="status">{statusLabels[d.status]}</span>
-              </td>
-              <td data-label="Thao tác">
-                <Link href="/kitchen/prep" className="text-link">
-                  Mở phiếu sơ chế
-                </Link>
-              </td>
-            </tr>
-          ))}
+          {deliveries.map((d) => {
+            const legMeals = d.order.snapshot.meals.filter((m) =>
+              m.deliveryId
+                ? m.deliveryId === d.id
+                : m.deliveryDay === d.day && m.shift === d.shift,
+            );
+            const legAddr = d.address ?? d.order.address;
+            const portions = legMeals.reduce((sum, m) => sum + m.servings, 0);
+            return (
+              <tr key={d.id}>
+                <td data-label="Đơn / nguồn">
+                  <button
+                    className="text-button"
+                    onClick={() => setOrder(d.order)}
+                  >
+                    {d.order.id}
+                  </button>
+                  <small>
+                    {d.order.source === "STANDARD"
+                      ? "Gói & thực đơn"
+                      : "Cá nhân hóa"}
+                  </small>
+                </td>
+                <td data-label="Khung giờ nhận">
+                  {windowLabel(d.delivery_window, d.shift)}
+                </td>
+                <td data-label="Số phần / Kit">
+                  {portions} phần ({legMeals.length} kit)
+                </td>
+                <td data-label="Địa chỉ bàn giao">
+                  <strong>{legAddr.name}</strong> · {legAddr.phone}
+                  <small>{formatAddressLine(legAddr)}</small>
+                </td>
+                <td data-label="Trạng thái">
+                  <span className="status">{statusLabels[d.status]}</span>
+                </td>
+                <td data-label="Thao tác">
+                  <Link href="/kitchen/prep" className="text-link">
+                    Mở phiếu sơ chế
+                  </Link>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {!deliveries.length && (
@@ -428,6 +457,7 @@ export default function Kitchen({
                 ) ?? false
               }
               ingredients={state.ingredients}
+              ingredientPrices={state.ingredientPrices ?? []}
               dates={dates}
               save={async (value) => {
                 const ok = await act(
@@ -507,12 +537,14 @@ export default function Kitchen({
 function RecipeForm({
   recipe,
   ingredients,
+  ingredientPrices,
   dates,
   save,
 }: {
   menuPublished?: boolean;
   recipe: Recipe;
   ingredients: Ingredient[];
+  ingredientPrices: IngredientPriceRow[];
   dates: string[];
   save: (value: unknown) => Promise<boolean>;
 }) {
@@ -804,7 +836,9 @@ function RecipeForm({
                   {i.name} ({i.unit}, bước {i.step}){" "}
                   <small className="text-muted">
                     · {i.category ?? "Chưa phân nhóm"} · {dietaryLabel}
-                    {i.data_status !== "KNOWN" ? " · chờ Kcal" : ""}
+                    {i.data_status === "KNOWN"
+                      ? ` · ${Number(i.kcal_100).toLocaleString("vi-VN")} kcal/100 ${i.unit === "ml" || i.pack_unit === "ml" ? "ml" : "g"}`
+                      : " · chờ Kcal"}
                   </small>
                 </span>
               </label>
@@ -855,6 +889,7 @@ function RecipeForm({
             </div>
           );
         })}
+      <RecipeIngredientCosts data={r.data} ingredients={ingredients} prices={ingredientPrices} />
       <Field label="Dụng cụ, phân cách bằng dấu phẩy">
         <input
           value={r.data.tools.join(", ")}
@@ -1135,6 +1170,7 @@ function IngredientForm({
   ingredients: Ingredient[];
   save: (value: unknown) => Promise<boolean>;
 }) {
+  const [prices, setPrices] = useState(emptyPriceDraft);
   const [v, setV] = useState({
     id: "",
     name: "",
@@ -1164,6 +1200,7 @@ function IngredientForm({
         setError("");
         const ok = await save({
           ...v,
+          prices: ingredientPricesForUnit(prices, v.unit),
           allergens: v.allergens
             .split(",")
             .map((x) => x.trim())
@@ -1296,6 +1333,7 @@ function IngredientForm({
           </Field>
         </div>
       )}
+      <IngredientPriceFields unit={v.unit} value={prices} onChange={setPrices} disabled={busy} required />
       <div className="form-grid">
         <Field label="Bước cân / chia">
           <input

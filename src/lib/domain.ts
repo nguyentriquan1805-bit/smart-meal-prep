@@ -1,3 +1,12 @@
+import {
+  DELIVERY_FEE_PER_LEG,
+  addressFingerprint,
+  defaultWindowForMeal,
+  defaultWindowForShift,
+  findWindowSpec,
+  groupDeliveryLegs,
+  resolveWindow,
+} from "./delivery-config";
 import type {
   Recipe,
   Ingredient,
@@ -9,37 +18,82 @@ import type {
 import { recipePrice } from "./recipe-pricing";
 
 export function normalizePlannerText(value: string) {
-  return value.toLocaleLowerCase("vi").normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "").replace(/đ/g, "d")
-    .replace(/[^a-z0-9]+/g, " ").trim();
+  return value
+    .toLocaleLowerCase("vi")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 }
 
 function includesPlannerTerm(text: string, term: string) {
-  const words = (value: string) => value.toLocaleLowerCase("vi").normalize("NFC")
-    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const words = (value: string) =>
+    value
+      .toLocaleLowerCase("vi")
+      .normalize("NFC")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
   const key = words(term);
   if (!key) return false;
-  const source = key === normalizePlannerText(key) ? normalizePlannerText(text) : words(text);
-  return (` ${source} `).includes(` ${key} `);
+  const source =
+    key === normalizePlannerText(key)
+      ? normalizePlannerText(text)
+      : words(text);
+  return ` ${source} `.includes(` ${key} `);
 }
 
-const allergyGroups: Record<string, { classes?: string[]; names?: string[] }> = {
-  "hai san": { classes: ["FISH", "SEAFOOD"], names: ["cá", "tôm", "cua", "ghẹ", "mực", "ốc", "sò", "nghêu", "hàu", "bạch tuộc"] },
-  "cac loai hat": { names: ["đậu phộng", "lạc", "hạt điều", "hạnh nhân", "óc chó", "hạt dẻ", "mắc ca", "hạt phỉ", "hạt hồ trăn"] },
-  "sua": { classes: ["DAIRY"], names: ["bơ sữa", "phô mai", "whey"] },
-  "trung": { classes: ["EGG"] },
-  "gluten": { names: ["lúa mì", "bột mì", "lúa mạch", "wheat", "barley", "rye"] },
-  "dau nanh": { names: ["đậu tương", "đậu hũ", "đậu phụ", "xì dầu", "nước tương", "soy"] },
-};
+const allergyGroups: Record<string, { classes?: string[]; names?: string[] }> =
+  {
+    "hai san": {
+      classes: ["FISH", "SEAFOOD"],
+      names: [
+        "cá",
+        "tôm",
+        "cua",
+        "ghẹ",
+        "mực",
+        "ốc",
+        "sò",
+        "nghêu",
+        "hàu",
+        "bạch tuộc",
+      ],
+    },
+    "cac loai hat": {
+      names: [
+        "đậu phộng",
+        "lạc",
+        "hạt điều",
+        "hạnh nhân",
+        "óc chó",
+        "hạt dẻ",
+        "mắc ca",
+        "hạt phỉ",
+        "hạt hồ trăn",
+      ],
+    },
+    sua: { classes: ["DAIRY"], names: ["bơ sữa", "phô mai", "whey"] },
+    trung: { classes: ["EGG"] },
+    gluten: {
+      names: ["lúa mì", "bột mì", "lúa mạch", "wheat", "barley", "rye"],
+    },
+    "dau nanh": {
+      names: ["đậu tương", "đậu hũ", "đậu phụ", "xì dầu", "nước tương", "soy"],
+    },
+  };
 
 function matchesRestriction(text: string, term: string, dietaryClass?: string) {
   const group = allergyGroups[normalizePlannerText(term)];
-  return includesPlannerTerm(text, term) ||
+  return (
+    includesPlannerTerm(text, term) ||
     !!group?.names?.some((name) => includesPlannerTerm(text, name)) ||
-    !!(dietaryClass && group?.classes?.includes(dietaryClass));
+    !!(dietaryClass && group?.classes?.includes(dietaryClass))
+  );
 }
 
-const ketoStarches = /\b(com|gao|bun|pho|mi|mien|bot|banh|duong|mat ong|yen mach|ngo|bap|khoai|lua mi)\b/;
+const ketoStarches =
+  /\b(com|gao|bun|pho|mi|mien|bot|banh|duong|mat ong|yen mach|ngo|bap|khoai|lua mi)\b/;
 export function recipeMatches(
   r: Recipe,
   p: PlanPreferences,
@@ -53,11 +107,15 @@ export function recipeMatches(
   const recipeText = [r.name, ...r.data.tags].join(" ");
   if (p.dislikes.some((x) => includesPlannerTerm(recipeText, x))) return false;
   const seasonings = r.data.seasonings ?? [];
-  if (seasonings.some((s) =>
-    p.avoid.some((x) => matchesRestriction(s.name, x)) ||
-    p.dislikes.some((x) => includesPlannerTerm(s.name, x)) ||
-    (p.diet === "KETO" && ketoStarches.test(normalizePlannerText(s.name))),
-  )) return false;
+  if (
+    seasonings.some(
+      (s) =>
+        p.avoid.some((x) => matchesRestriction(s.name, x)) ||
+        p.dislikes.some((x) => includesPlannerTerm(s.name, x)) ||
+        (p.diet === "KETO" && ketoStarches.test(normalizePlannerText(s.name))),
+    )
+  )
+    return false;
   const diet = p.diet || "TRADITIONAL";
   const allowed =
     diet === "VEGAN"
@@ -70,30 +128,39 @@ export function recipeMatches(
     const paleoExcluded = /gạo|bún|mì|đậu|sữa|lúa|ngô|bắp|yến mạch/i.test(
       [i?.name, ...(i?.constituents || [])].join(" "),
     );
-    const ingredientText = [i?.name, i?.category, ...(i?.constituents || [])].join(" ");
+    const ingredientText = [
+      i?.name,
+      i?.category,
+      ...(i?.constituents || []),
+    ].join(" ");
     const dietAllowed =
       diet === "TRADITIONAL" ||
       (diet === "KETO"
-        ? !!i?.dietary_class && i.dietary_class !== "UNKNOWN" &&
+        ? !!i?.dietary_class &&
+          i.dietary_class !== "UNKNOWN" &&
           !ketoStarches.test(normalizePlannerText(ingredientText))
         : diet === "PALEO"
-        ? !!i?.dietary_class &&
-          i.dietary_class !== "DAIRY" &&
-          i.dietary_class !== "UNKNOWN" &&
-          !paleoExcluded
-        : diet === "MEDITERRANEAN"
           ? !!i?.dietary_class &&
+            i.dietary_class !== "DAIRY" &&
             i.dietary_class !== "UNKNOWN" &&
-            (i.dietary_class !== "MEAT" || i.id === "chicken")
-          : allowed.includes(i?.dietary_class || "UNKNOWN"));
+            !paleoExcluded
+          : diet === "MEDITERRANEAN"
+            ? !!i?.dietary_class &&
+              i.dietary_class !== "UNKNOWN" &&
+              (i.dietary_class !== "MEAT" || i.id === "chicken")
+            : allowed.includes(i?.dietary_class || "UNKNOWN"));
     return (
       i &&
       i.data_status === "KNOWN" &&
       dietAllowed &&
       !p.dislikes.some((a) => includesPlannerTerm(ingredientText, a)) &&
-      !p.avoid.some((a) => matchesRestriction(
-        [ingredientText, ...i.allergens].join(" "), a, i.dietary_class,
-      ))
+      !p.avoid.some((a) =>
+        matchesRestriction(
+          [ingredientText, ...i.allergens].join(" "),
+          a,
+          i.dietary_class,
+        ),
+      )
     );
   });
 }
@@ -146,7 +213,9 @@ export function energyEstimate(
   p: Pick<Profile, "age" | "sex" | "weight" | "height" | "activity" | "goal">,
 ) {
   const bmr =
-    10 * p.weight + 6.25 * p.height - 5 * p.age +
+    10 * p.weight +
+    6.25 * p.height -
+    5 * p.age +
     (p.sex === "male" ? 5 : p.sex === "female" ? -161 : (5 - 161) / 2);
   const expenditure = bmr * p.activity;
   return {
@@ -229,7 +298,7 @@ export function calculateMeal(
     const raw = p.quantity * servings;
     const rounded = Math.round(raw / p.step) * p.step;
     const safe = raw > 0 && rounded <= 0 ? p.step : rounded;
-    p.quantity = Math.round(safe * 1000) / 1000;
+    p.quantity = safe > 0 ? Math.max(1, Math.round(safe)) : 0;
   }
   const scaledSeasonings = recipe.data.seasonings?.map((s) => ({
     ...s,
@@ -285,6 +354,7 @@ export function calculateMeal(
     meal: slot.meal,
     deliveryDay: slot.day,
     shift: slot.meal === "LUNCH" ? "LUNCH" : "EVENING",
+    deliveryWindow: defaultWindowForMeal(slot.meal),
     parts,
     ...(scaledSeasonings?.length ? { seasonings: scaledSeasonings } : {}),
     steps: recipe.data.steps,
@@ -318,7 +388,8 @@ export function scaleRecipeForCalories(
     recipe.data.baseKcal && recipe.data.baseKcal > 0
       ? recipe.data.baseKcal
       : meal.kcal;
-  const factor = baseKcal > 0 ? Math.round((safeTarget / baseKcal) * 100) / 100 : 1;
+  const factor =
+    baseKcal > 0 ? Math.round((safeTarget / baseKcal) * 100) / 100 : 1;
   return {
     recipeId: recipe.id,
     name: recipe.name,
@@ -364,10 +435,38 @@ export function demands(meals: Meal[]) {
   );
 }
 export function totals(data: DraftData) {
+  for (const m of data.meals) {
+    const existing = findWindowSpec(m.deliveryWindow);
+    const spec =
+      existing && existing.shift === m.shift
+        ? existing
+        : resolveWindow(defaultWindowForShift(m.shift), m.shift);
+    m.deliveryWindow = spec.id;
+    m.shift = spec.shift;
+  }
+  const feePerLeg =
+    data.deliverySpeed === "PRIORITY"
+      ? 25000
+      : data.deliverySpeed === "SAVER"
+        ? 10000
+        : DELIVERY_FEE_PER_LEG;
   data.subtotal = data.meals.reduce((n, m) => n + m.price, 0);
   data.shipping =
-    new Set(data.meals.map((m) => `${m.deliveryDay}|${m.shift}`)).size * 15000;
-  data.total = data.subtotal + data.shipping;
+    groupDeliveryLegs(data.meals, data.defaultAddress).length * feePerLeg;
+  const bundleDisc = Math.max(
+    0,
+    Math.min(data.subtotal, data.bundleDiscount ?? 0),
+  );
+  const rawPromo = data.promoDiscount ?? 0;
+  const maxPromo =
+    data.promoCode === "FREESHIP15" || data.promoCode === "FREESHIP"
+      ? data.shipping
+      : Math.max(0, data.subtotal - bundleDisc);
+  const promoDisc = Math.max(0, Math.min(maxPromo, rawPromo));
+  const totalDiscount = bundleDisc + promoDisc;
+  if (totalDiscount > 0) data.discount = totalDiscount;
+  else delete data.discount;
+  data.total = Math.max(0, data.subtotal + data.shipping - totalDiscount);
   return data;
 }
 export function sameQuote(a: DraftData, b: DraftData) {
@@ -376,21 +475,29 @@ export function sameQuote(a: DraftData, b: DraftData) {
       a.meals.map((m) => [
         m.recipeId,
         m.price,
+        ...(a.weeklyPlan ? [m.kcal] : []),
         m.parts.map((p) => [p.id, p.quantity]),
         m.version,
         m.deliveryDay,
         m.shift,
+        resolveWindow(m.deliveryWindow, m.shift).id,
+        addressFingerprint(m.deliveryAddress ?? a.defaultAddress),
       ]),
     ) ===
       JSON.stringify(
         b.meals.map((m) => [
           m.recipeId,
           m.price,
+          ...(b.weeklyPlan ? [m.kcal] : []),
           m.parts.map((p) => [p.id, p.quantity]),
           m.version,
           m.deliveryDay,
           m.shift,
+          resolveWindow(m.deliveryWindow, m.shift).id,
+          addressFingerprint(m.deliveryAddress ?? b.defaultAddress),
         ]),
-      ) && a.total === b.total
+      ) &&
+    a.shipping === b.shipping &&
+    a.total === b.total
   );
 }

@@ -15,14 +15,18 @@ export function CreditStrip({
     <div className="credit-strip">
       <div>
         <strong>
-          {balance && !balance.free_plan_used
-            ? "Bạn có 1 lần tạo tuần miễn phí"
-            : "Lượt cá nhân hóa"}
+          {balance?.unlimited
+            ? "Tài khoản demo · Không giới hạn lượt"
+            : balance && !balance.free_plan_used
+              ? "Bạn có 1 lần tạo tuần miễn phí"
+              : "Lượt cá nhân hóa"}
         </strong>
         <span>
-          {balance
-            ? `${balance.plan_credits} lượt tạo tuần · ${balance.swap_credits} lượt đổi món`
-            : "Đăng nhập để nhận một thực đơn tuần miễn phí"}
+          {balance?.unlimited
+            ? "Không giới hạn lượt tạo tuần · Không giới hạn lượt đổi món"
+            : balance
+              ? `${balance.plan_credits} lượt tạo tuần · ${balance.swap_credits} lượt đổi món`
+              : "Đăng nhập để nhận một thực đơn tuần miễn phí"}
         </span>
       </div>
       {onNavigateToCredits ? (
@@ -65,9 +69,6 @@ export function CodeCard({
         </span>
       </div>
       <p className="redemption-code">{code.code_value}</p>
-      <p className="small">
-        Mã thuộc tài khoản của bạn, dùng một lần. Chỉ cộng lượt sau khi nạp.
-      </p>
       <div className="button-row">
         <button
           className="secondary"
@@ -174,7 +175,9 @@ export default function Credits({
       {message && (
         <div>
           <Notice>{message}</Notice>
-          {returnTo && (state.balance?.plan_credits || 0) > 0 && (
+          {returnTo &&
+            (state.balance?.unlimited ||
+              (state.balance?.plan_credits || 0) > 0) && (
             <div style={{ marginTop: "12px", marginBottom: "16px" }}>
               <Link className="btn" href={returnTo}>
                 Tiếp tục tạo thực đơn
@@ -316,7 +319,9 @@ export default function Credits({
                       ? `${h.plan_delta > 0 ? "+" : ""}${h.plan_delta} lượt tạo tuần`
                       : h.kind === "FREE_PLAN"
                         ? "Lần đầu miễn phí"
-                        : ""}
+                        : h.swap_delta === 0
+                          ? "Không trừ lượt"
+                          : ""}
                     {h.swap_delta !== 0
                       ? ` · ${h.swap_delta > 0 ? "+" : ""}${h.swap_delta} lượt đổi món`
                       : ""}

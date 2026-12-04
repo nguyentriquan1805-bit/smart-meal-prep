@@ -25,6 +25,7 @@ export type Ingredient = {
     | "UNKNOWN";
 };
 export type RecipePart = {
+  role?: "PROTEIN" | "STARCH" | "FIXED";
   ingredientId: string;
   quantity: number;
   min: number;
@@ -48,6 +49,7 @@ export type RecipeData = {
     quantity: number;
     unit: string;
     note?: string;
+    ingredientId?: string;
   }[];
   scheduledSlot?: {
     dayIndex: number;
@@ -118,7 +120,25 @@ export type Part = Ingredient & {
   prep: string;
   packet?: string;
 };
+export type DeliveryAddress = {
+  id?: string;
+  label?: string;
+  name: string;
+  phone: string;
+  district: string;
+  street?: string;
+  address: string;
+  apartment?: string;
+  floor?: string;
+  gate?: string;
+  note: string;
+  preferred_window?: string;
+  is_default?: boolean;
+  saveToBook?: boolean;
+};
 export type Meal = {
+  portionFactor?: number;
+  budgetPriceCap?: number;
   directSale?: boolean;
   menuState?: string;
   orderable?: boolean;
@@ -126,12 +146,22 @@ export type Meal = {
   menuOrigin?: "CHEF" | "WEB";
   stockWeek?: string;
   stockDay?: string;
+  originKind?: "DISH" | "WEEKLY_PACK" | "STANDARD" | "PLAN";
+  originLabel?: string;
+  packId?: string;
+  dayIndex?: number;
+  deliveryId?: string;
+  kitCode?: string;
+  deliveryWindow?: string;
+  deliveryAddress?: DeliveryAddress;
   id: string;
   recipeId: string;
   name: string;
   image: string;
   minutes: number;
   price: number;
+  unitPrice?: number;
+  quantity?: number;
   kcal: number;
   totalWeight: number;
   servings: number;
@@ -151,8 +181,54 @@ export type Meal = {
   version: number;
   reason?: string;
 };
+export type WeeklyPackCartSelection = {
+  id?: string;
+  packId: string;
+  packName?: string;
+  weekStart: string;
+  dayIndices: number[];
+  servings: 1 | 2;
+  revision: number;
+};
 export type DraftData = {
-  cartItems?: { recipeId: string; quantity: number }[];
+  weeklyPlan?: {
+    packId: string;
+    packName: string;
+    revision: number;
+    proteinBoost: boolean;
+    costed?: boolean;
+    capBudget?: boolean;
+  };
+  cartItems?: {
+    id?: string;
+    recipeId: string;
+    quantity: number;
+    servings?: 1 | 2;
+    cookDay?: string;
+    cookMeal?: "LUNCH" | "DINNER";
+    deliveryWindow?:
+      | "10:00-11:00"
+      | "11:00-12:00"
+      | "16:00-17:00"
+      | "17:00-18:00";
+  }[];
+  weeklyPackItems?: WeeklyPackCartSelection[];
+  defaultAddress?: DeliveryAddress | null;
+  deliverySpeed?: "PRIORITY" | "STANDARD" | "SAVER";
+  deliveryNote?: string;
+  paymentMethod?: {
+    group: string;
+    providerId?: string;
+    label: string;
+    detail?: string;
+  };
+  demoMode?: boolean;
+  bundleDiscount?: number;
+  bundleLabel?: string;
+  promoCode?: string;
+  promoDiscount?: number;
+  promoLabel?: string;
+  discount?: number;
   source: "STANDARD" | "PERSONALIZED";
   title: string;
   servings: number;
@@ -170,6 +246,7 @@ export type DraftData = {
   planNotes?: string[];
 };
 export type Profile = {
+  weeklyPackId?: string;
   age: number;
   sex: "male" | "female" | "other";
   height: number;
@@ -182,6 +259,7 @@ export type Profile = {
   avoid: string[];
   minutes: number;
   budget: number;
+  dailyBudget?: number;
   save: boolean;
   diet?:
     | "TRADITIONAL"
@@ -207,7 +285,15 @@ export type Profile = {
 };
 export type Session = {
   hash: string;
-  user: { id: string; name: string; email: string; role: string } | null;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    phone?: string | null;
+    preferred_lunch_window?: string | null;
+    preferred_evening_window?: string | null;
+  } | null;
 };
 export type PlanPreferences = Pick<
   Profile,
@@ -217,6 +303,7 @@ export type PlanPreferences = Pick<
   | "avoid"
   | "minutes"
   | "budget"
+  | "dailyBudget"
   | "diet"
   | "cookingSkill"
   | "workSchedule"
@@ -228,6 +315,7 @@ export type Wallet = {
   free_plan_used: boolean;
   plan_credits: number;
   swap_credits: number;
+  unlimited?: boolean;
 };
 export type CreditCode = {
   id: string;
@@ -269,13 +357,7 @@ export type Order = {
   source: string;
   status: string;
   payment_status: string;
-  address: {
-    name: string;
-    phone: string;
-    address: string;
-    district: string;
-    note: string;
-  };
+  address: DeliveryAddress;
   total: number;
   shipping: number;
   snapshot: DraftData;
@@ -284,11 +366,116 @@ export type Order = {
     id: string;
     day: string;
     shift: string;
+    delivery_window?: string | null;
+    address?: DeliveryAddress | null;
+    address_key?: string | null;
     status: string;
     version: number;
     issued_at?: string;
     issued_by?: string;
     packed_at?: string;
     handed_at?: string;
+    delivered_at?: string;
   }[];
+};
+
+export type SupportTicketCategory =
+  | "MISSING_SEASONING"
+  | "DAMAGED_INGREDIENT"
+  | "LATE_DELIVERY"
+  | "WRONG_ITEM"
+  | "OTHER";
+
+export type CustomerSupportTicket = {
+  id: string;
+  user_id: string;
+  order_id: string | null;
+  delivery_id: string | null;
+  category: SupportTicketCategory;
+  subject: string;
+  description: string;
+  status: "OPEN" | "IN_REVIEW" | "RESOLVED";
+  kitchen_note: string;
+  created_at: string;
+};
+
+export type CookingGuideEntry = {
+  kitId: string;
+  code: string;
+  orderId: string;
+  deliveryId: string;
+  day: string;
+  shift: string;
+  orderCreatedAt: string;
+  meal: Meal;
+  storageTips: string[];
+};
+
+export type ReorderAlternative = {
+  recipeId: string;
+  name: string;
+  image: string;
+  day: string;
+  meal: "LUNCH" | "DINNER";
+  kcal: number;
+  price: number;
+  minutes: number;
+  stockNote: string;
+};
+
+export type ReorderPreviewItem = {
+  originalMealId: string;
+  originalRecipeId: string;
+  originalName: string;
+  image: string;
+  mealSlot: "LUNCH" | "DINNER";
+  originalDay: string;
+  servings: 1 | 2;
+  oldPrice: number;
+  status: "AVAILABLE" | "PRICE_CHANGED" | "UNAVAILABLE";
+  statusReason: string;
+  stockStatus: "IN_STOCK" | "LOW_OR_ZERO_DEMO" | "OUT_OF_STOCK";
+  stockNote: string;
+  matchedRecipeId?: string;
+  matchedName?: string;
+  matchedDay?: string;
+  newPrice?: number;
+  priceDelta?: number;
+  alternatives: ReorderAlternative[];
+};
+
+export type ReorderPreview = {
+  orderId: string;
+  orderTitle: string;
+  items: ReorderPreviewItem[];
+  hasUnavailable: boolean;
+  hasPriceChange: boolean;
+  estimatedSubtotal: number;
+};
+
+export type AccountOverview = {
+  user: NonNullable<Session["user"]>;
+  savedProfile: Profile | null;
+  addresses: DeliveryAddress[];
+  orders: Order[];
+  cookingGuides: CookingGuideEntry[];
+  supportTickets: CustomerSupportTicket[];
+  slotStates: SlotStateView[];
+};
+
+export type SlotStateView = {
+  day: string;
+  deliveryWindow: string;
+  label: string;
+  shift: "LUNCH" | "EVENING";
+  startTime: string;
+  endTime: string;
+  cutoffAt: string;
+  capacity: number;
+  booked: number;
+  remaining: number;
+  expired: boolean;
+  full: boolean;
+  available: boolean;
+  reason: string;
 };

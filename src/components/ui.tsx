@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useId,
+  useSyncExternalStore,
   cloneElement,
   type ReactNode,
   type ReactElement,
@@ -10,25 +11,106 @@ import {
 } from "react";
 import type { Meal } from "@/lib/types";
 import { currency } from "@/lib/domain";
+
+let pendingApiCount = 0;
+const apiListeners = new Set<() => void>();
+function notifyApiLoading() {
+  for (const listener of apiListeners) listener();
+}
+function subscribeApiLoading(listener: () => void) {
+  apiListeners.add(listener);
+  return () => {
+    apiListeners.delete(listener);
+  };
+}
+function getApiLoadingSnapshot() {
+  return pendingApiCount > 0;
+}
+export function useGlobalLoading() {
+  return useSyncExternalStore(
+    subscribeApiLoading,
+    getApiLoadingSnapshot,
+    () => false,
+  );
+}
+
+const APOINT_CHARS = ["À", " ", "P", "O", "I", "N", "T", ".", ".", "."] as const;
+
+export function APointLoader({
+  size = "md",
+  tone = "dark",
+  overlay = false,
+  label = "Đang tải…",
+}: {
+  size?: "sm" | "md" | "lg" | "header";
+  tone?: "dark" | "cream" | "green";
+  overlay?: boolean;
+  label?: string;
+}) {
+  let animIndex = 0;
+  const wordmark = (
+    <span
+      className={`ap-brand-loader ap-loader-${size} ap-loader-tone-${tone}`}
+      role="status"
+      aria-label={label}
+    >
+      {APOINT_CHARS.map((ch, idx) => {
+        if (ch === " ") {
+          return (
+            <span key={idx} className="ap-loader-space" aria-hidden="true">
+              &nbsp;
+            </span>
+          );
+        }
+        const order = animIndex++;
+        const isDot = ch === ".";
+        return (
+          <span
+            key={idx}
+            className={`ap-loader-char${isDot ? " ap-loader-dot" : ""}`}
+            style={{ ["--ap-i" as string]: order }}
+            aria-hidden="true"
+          >
+            {ch}
+          </span>
+        );
+      })}
+    </span>
+  );
+  if (!overlay) return wordmark;
+  return (
+    <div className="ap-loading-backdrop" role="presentation">
+      <div className="ap-loading-card">{wordmark}</div>
+    </div>
+  );
+}
+
 export async function api(path: string, body: unknown = {}) {
-  const r = await fetch(`/api/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await r.json();
-  if (!r.ok) {
-    const e = new Error(
-      data.error || "Không thể hoàn tất thao tác.",
-    ) as Error & {
-      fields?: { path: string; message: string }[];
-      details?: { changed?: boolean };
-    };
-    e.fields = data.fields;
-    e.details = data.details;
-    throw e;
+  pendingApiCount += 1;
+  notifyApiLoading();
+  try {
+    const r = await fetch(`/api/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      const e = new Error(
+        data.error || "Không thể hoàn tất thao tác.",
+      ) as Error & {
+        fields?: { path: string; message: string }[];
+        details?: { changed?: boolean };
+      };
+      e.fields = data.fields;
+      e.details = data.details;
+      throw e;
+    }
+    return data;
+  } finally {
+    pendingApiCount = Math.max(0, pendingApiCount - 1);
+    notifyApiLoading();
   }
-  return data;
 }
 export const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "Có lỗi xảy ra, vui lòng thử lại.";
@@ -130,11 +212,14 @@ export function Drawer({
   title,
   onClose,
   children,
+  className,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  className?: string;
 }) {
+  const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropDown = useRef(false);
   useEffect(() => {
@@ -151,7 +236,7 @@ export function Drawer({
   return (
     <dialog
       ref={dialog}
-      className="drawer"
+      className={className ? `drawer ${className}` : "drawer"}
       onPointerDown={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
         backdropDown.current =
@@ -169,11 +254,11 @@ export function Drawer({
         if (backdropDown.current && e.target === e.currentTarget) onClose();
         backdropDown.current = false;
       }}
-      aria-labelledby="drawer-title"
+      aria-labelledby={titleId}
     >
       <div className="drawer-inner">
         <div className="drawer-heading">
-          <h2 id="drawer-title">{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button
             className="icon-button"
             onClick={onClose}
@@ -195,6 +280,7 @@ export function Drawer({
   );
 }
 export function MealDetail({ meal }: { meal: Meal }) {
+  const freshParts = meal.parts.filter((p) => p.inventory_mode !== "PANTRY");
   return (
     <>
       <img
@@ -203,11 +289,30 @@ export function MealDetail({ meal }: { meal: Meal }) {
         alt={`Thành phẩm ${meal.name.toLowerCase()} sau khi tự nấu`}
       />
       <p className="caption">Ảnh minh họa thành phẩm sau khi tự nấu.</p>
+      {meal.kitCode && (
+        <p className="small">
+          <strong>Mã bao bì / QR:</strong>{" "}
+          <span className="num">{meal.kitCode}</span> ·{" "}
+          <a href={`/kit/${meal.kitCode}`} className="text-link">
+            Mở liên kết QR hướng dẫn
+          </a>
+        </p>
+      )}
       <div className="meal-facts">
         <span>{meal.servings} phần</span>
         <span>{meal.kcal} kcal / phần · ước tính</span>
         <span>{meal.minutes} phút</span>
       </div>
+      <Notice>
+        <strong>Bảo quản nguyên liệu:</strong>{" "}
+        {freshParts.length
+          ? `Ngăn mát 0–4°C cho ${freshParts
+              .slice(0, 3)
+              .map((p) => p.name)
+              .join(", ")}${freshParts.length > 3 ? "…" : ""}; nấu trong ngày ${meal.deliveryDay || meal.day}. `
+          : "Để ngăn mát 0–4°C ngay khi nhận. "}
+        Các gói gia vị/sốt khô giữ nơi thoáng mát.
+      </Notice>
       <p>
         Tổng khối lượng kit: <strong>{meal.totalWeight} g</strong>
         {meal.parts.some((p) => p.unit === "ml")
@@ -233,7 +338,7 @@ export function MealDetail({ meal }: { meal: Meal }) {
                   {p.packet && <small>Gói {p.packet}</small>}
                 </td>
                 <td className="num">
-                  {p.quantity} {p.unit}
+                  {p.quantity > 0 ? Math.max(1, Math.round(p.quantity)) : 0} {p.unit}
                 </td>
                 <td>{p.prep}</td>
               </tr>
@@ -245,7 +350,7 @@ export function MealDetail({ meal }: { meal: Meal }) {
         <p className="small">
           <strong>Gia vị &amp; dầu ăn đã quy đổi theo Kcal:</strong>{" "}
           {meal.seasonings
-            .map((s) => `${s.name}: ${s.quantity}${s.unit}`)
+            .map((s) => `${s.name}: ${Math.max(1, Math.round(s.quantity))}${s.unit}`)
             .join(", ")}
           .
         </p>

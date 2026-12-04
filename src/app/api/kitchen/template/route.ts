@@ -4,6 +4,18 @@ import { requireUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { today, weekStart, addDays } from "@/lib/domain";
 import { CATEGORY_TAXONOMY } from "@/lib/ingredient-meta";
+import { priceUnitFor } from "@/lib/ingredient-prices";
+import { stockUnitFactor } from "@/lib/stock-import";
+import type { Ingredient } from "@/lib/types";
+
+type CatalogRow = Pick<Ingredient, "id" | "name" | "category" | "unit" | "kcal_100" | "data_status" | "inventory_mode" | "conversions"> & {
+  cost_per_unit: string | null;
+  sale_price_per_unit: string | null;
+};
+
+const priceFormat = "#,##0.######";
+const maxImportRows = 500;
+
 export const runtime = "nodejs";
 export async function GET(req: NextRequest) {
   try {
@@ -15,6 +27,13 @@ export async function GET(req: NextRequest) {
         : weekStart(today());
     const wb = new ExcelJS.Workbook();
     wb.creator = "Smart Meal-Prep";
+    const { rows: items } = await pool.query<CatalogRow>(
+      `SELECT i.id, i.name, i.category, i.unit, i.kcal_100, i.data_status,
+              i.inventory_mode, i.conversions, p.cost_per_unit, p.sale_price_per_unit
+       FROM ingredients i LEFT JOIN ingredient_prices p ON p.ingredient_id = i.id
+       WHERE i.archived_at IS NULL ORDER BY i.category, i.name, i.id`,
+    );
+    const includeCatalogRows = items.length <= maxImportRows;
     const sheet = wb.addWorksheet("Nhap kho");
     sheet.columns = [
       { header: "Thực phẩm", key: "food", width: 34 },
@@ -24,10 +43,16 @@ export async function GET(req: NextRequest) {
       { header: "Nhóm nguyên liệu", key: "category", width: 30 },
       { header: "Cách lưu kho", key: "mode", width: 20 },
       { header: "Kcal / 100g", key: "kcal", width: 14 },
+      { header: "Giá vốn mới / đơn vị", key: "cost", width: 24 },
+      { header: "Giá bán mới / đơn vị", key: "sale", width: 24 },
+      { header: "Mã nguyên liệu", key: "id", width: 28 },
+      { header: "Đơn giá vốn hiện tại", key: "currentCost", width: 26 },
+      { header: "Đơn giá bán hiện tại", key: "currentSale", width: 26 },
     ];
     sheet.views = [{ state: "frozen", ySplit: 1 }];
-    sheet.autoFilter = "A1:G1";
-    for (let row = 2; row <= 301; row++) {
+    sheet.autoFilter = `A1:L${includeCatalogRows ? items.length + 1 : 1}`;
+    const inputFill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF7DC" } } as const;
+    for (let row = 2; row <= Math.max(301, includeCatalogRows ? items.length + 1 : 1); row++) {
       sheet.getCell(row, 2).numFmt = "dd/mm/yyyy";
       sheet.getCell(row, 3).dataValidation = {
         type: "list",
@@ -49,6 +74,9 @@ export async function GET(req: NextRequest) {
         showErrorMessage: false,
       };
       sheet.getCell(row, 7).numFmt = "#,##0.#";
+      sheet.getCell(row, 8).numFmt = priceFormat;
+      sheet.getCell(row, 9).numFmt = priceFormat;
+      for (const col of [2, 4, 8, 9]) sheet.getCell(row, col).fill = inputFill;
     }
 
     const categoriesSheet = wb.addWorksheet("Nhom 23");
@@ -64,16 +92,17 @@ export async function GET(req: NextRequest) {
     const guide = wb.addWorksheet("Huong dan");
     guide.getColumn(1).width = 110;
     for (const line of [
-      "DỰ KIẾN NHẬP HÀNG THEO TUẦN",
+      "NHẬP NGUYÊN LIỆU VÀ GIÁ",
       `Tuần ${week} đến ${addDays(week, 6)}.`,
-      "File này chỉ lưu dự kiến để soạn menu nháp. Không tạo tồn thực nhập, không dùng để bán.",
-      "4 cột bắt buộc trong sheet Nhap kho: Thực phẩm · Ngày nhập · Đơn vị · Số lượng.",
-      "3 cột tùy chọn giúp nhập thẳng không cần AI: Nhóm nguyên liệu (dropdown 23 nhóm) · Cách lưu kho · Kcal / 100g.",
-      "Nếu bạn tự chọn Nhóm nguyên liệu và điền Kcal / 100g trong Excel cho món mới, hệ thống xác minh ngay tức thì khi lưu dự kiến.",
-      "Dùng tên/mã có sẵn trong Danh muc hoặc tự gõ tên thực phẩm mới bất kỳ. Ngày: dd/mm/yyyy hoặc yyyy-mm-dd.",
+      includeCatalogRows
+        ? "Trang Nhap kho có sẵn nguyên liệu và đơn giá hiện tại. Điền vào ô màu vàng của những dòng cần cập nhật."
+        : "Trang Danh muc có đầy đủ nguyên liệu và đơn giá. Chép mã, tên và đơn vị tính giá của các dòng cần nhập sang trang Nhap kho.",
+      "Chỉ đổi giá thì điền Giá vốn mới hoặc Giá bán mới và để trống Ngày nhập, Số lượng. Ô giá mới bỏ trống giữ giá đã lưu.",
+      "Giá mới tính theo đơn vị cột C. Ví dụ giá 85.000 đồng mỗi kg thì chọn kg và điền số 85000.",
+      "Nhập hàng dự kiến thì điền thêm Ngày nhập và Số lượng. File có dòng nhập hàng sẽ thay thế dự kiến của cả tuần.",
+      "Thêm nguyên liệu mới trên dòng trống. Có thể điền nhóm, cách lưu kho và kcal. Để trống Mã nguyên liệu cho nguyên liệu mới.",
       "Một nguyên liệu có thể nhập nhiều ngày. Các dòng trùng nguyên liệu và ngày sẽ được cộng lại.",
-      "Lưu file mới sẽ THAY THẾ dự kiến cả tuần; giữ nguyên thực nhập và đơn cũ.",
-      "Tối đa 500 dòng, 2 MB. Không dùng công thức hoặc liên kết trong ô dữ liệu.",
+      "Dùng ngày dd/mm/yyyy hoặc yyyy-mm-dd. Tối đa 500 dòng, 2 MB. Chỉ điền giá trị trong các ô nhập.",
     ])
       guide.addRow([line]);
 
@@ -82,23 +111,36 @@ export async function GET(req: NextRequest) {
       { header: "Mã", key: "id", width: 28 },
       { header: "Thực phẩm", key: "name", width: 36 },
       { header: "Nhóm nguyên liệu", key: "category", width: 28 },
-      { header: "Đơn vị", key: "unit", width: 14 },
+      { header: "Đơn vị tồn kho", key: "unit", width: 18 },
       { header: "Kcal / 100g", key: "kcal", width: 14 },
       { header: "Cách lưu kho", key: "mode", width: 22 },
+      { header: "Đơn vị tính giá", key: "priceUnit", width: 18 },
+      { header: "Giá vốn hiện tại (₫)", key: "cost", width: 25 },
+      { header: "Giá bán hiện tại (₫)", key: "sale", width: 25 },
     ];
-    for (const i of (
-      await pool.query(
-        "SELECT id,name,category,unit,kcal_100,inventory_mode FROM ingredients WHERE archived_at IS NULL ORDER BY category, name",
-      )
-    ).rows)
+    catalog.getColumn("cost").numFmt = priceFormat;
+    catalog.getColumn("sale").numFmt = priceFormat;
+    catalog.views = [{ state: "frozen", ySplit: 1 }];
+    catalog.autoFilter = `A1:I${items.length + 1}`;
+    for (const [index, i] of items.entries()) {
+      const preferred = priceUnitFor(i.unit);
+      const basis = stockUnitFactor(preferred.unit, i) === preferred.factor
+        ? preferred : { unit: i.unit, factor: 1 };
+      const cost = i.cost_per_unit == null ? null : Number(i.cost_per_unit) * basis.factor;
+      const sale = i.sale_price_per_unit == null ? null : Number(i.sale_price_per_unit) * basis.factor;
+      const category = i.category ?? "Chưa phân nhóm";
+      const mode = i.inventory_mode === "PANTRY" ? "Dùng dần" : "Dùng đúng ngày";
+      const kcal = i.data_status === "KNOWN" ? Number(i.kcal_100) : null;
       catalog.addRow([
-        i.id,
-        i.name,
-        i.category ?? "Chưa phân nhóm",
-        i.unit,
-        Number(i.kcal_100 ?? 0),
-        i.inventory_mode === "PANTRY" ? "Dùng dần" : "Dùng đúng ngày",
+        i.id, i.name, category, i.unit, kcal, mode, basis.unit, cost, sale,
       ]);
+      if (!includeCatalogRows) continue;
+      const row = sheet.getRow(index + 2);
+      row.values = [i.name, null, basis.unit, null, category, mode, kcal, null, null, i.id, cost, sale];
+      for (const col of [11, 12]) {
+        row.getCell(col).numFmt = `${priceFormat}" ₫/${basis.unit.replaceAll('"', '')}"`;
+      }
+    }
 
     for (const s of wb.worksheets) {
       s.getRow(1).font = {
@@ -118,7 +160,7 @@ export async function GET(req: NextRequest) {
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="du-kien-${week}.xlsx"`,
+        "Content-Disposition": `attachment; filename="nguyen-lieu-va-gia-${week}.xlsx"`,
         "Cache-Control": "no-store",
       },
     });

@@ -1,27 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { currency, energyEstimate, normalizePlannerText } from "@/lib/domain";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  currency,
+  dateLabel,
+  energyEstimate,
+  normalizePlannerText,
+} from "@/lib/domain";
 import {
   allergyNames,
-  budgetForPlan,
+  packPlannerDays,
   lastPlannerStep,
   mealNames,
   plannerAnswersSchema,
-  plannerDays,
   plannerProfile,
-  plannerSteps,
-  plannerValidation,
+  weeklyPlannerSteps as plannerSteps,
+  weeklyPlannerValidation,
+  weeklyPlannerSlots,
+  restoreWeeklySchedule,
   restorePlannerAnswers,
-  suggestedMeals,
-  type MealChoice,
+  type PlannerPackChoice,
   type PlannerAnswers,
 } from "@/lib/planner-questionnaire";
 import { toggleQuizValue } from "@/lib/quiz";
 import type { Profile, Session, Wallet } from "@/lib/types";
 import { profileSchema } from "@/lib/validation";
-import { api, errorText } from "./ui";
+import { api, APointLoader, Drawer, errorText } from "./ui";
+import AuthForm from "./AuthForm";
+import DishImage from "./DishImage";
 
 type Option<T extends string = string> = {
   value: T;
@@ -30,9 +38,12 @@ type Option<T extends string = string> = {
   detail?: string;
 };
 
+const quizStoragePrefix = "mealprep:quiz:v3:";
+const mealChoices = ["LUNCH", "DINNER"] as const;
 const goals = [
   { value: "BALANCED", label: "Ăn uống cân bằng", icon: "balance" },
   { value: "MAINTAIN", label: "Duy trì cân nặng", icon: "monitor_weight" },
+  { value: "LOSE", label: "Giảm cân", icon: "trending_down" },
   { value: "GAIN", label: "Tăng cơ", icon: "fitness_center" },
   { value: "HEALTH", label: "Cải thiện sức khỏe", icon: "spa" },
 ] as const;
@@ -62,32 +73,17 @@ const activities = [
     icon: "bolt",
   },
 ] as const;
-const diets = [
-  { value: "TRADITIONAL", label: "Không hạn chế" },
-  { value: "VEGETARIAN", label: "Ăn chay" },
-  { value: "VEGAN", label: "Thuần chay" },
-  { value: "KETO", label: "Keto" },
-  { value: "PALEO", label: "Paleo" },
-  { value: "MEDITERRANEAN", label: "Địa Trung Hải" },
-  { value: "OTHER", label: "Khác" },
-] as const;
 const preparation = [
   { value: "UNDER15", label: "Dưới 15 phút", icon: "bolt" },
   { value: "FROM15", label: "15–30 phút", icon: "schedule" },
   { value: "FROM30", label: "30–45 phút", icon: "skillet" },
   { value: "OVER45", label: "Trên 45 phút", icon: "soup_kitchen" },
 ] as const;
-const skills = [
-  { value: "BEGINNER", label: "Người mới bắt đầu", icon: "restaurant" },
-  { value: "BASIC", label: "Có thể nấu các món cơ bản", icon: "skillet" },
-  { value: "CONFIDENT", label: "Thành thạo", icon: "soup_kitchen" },
-] as const;
 const sexes = [
   { value: "male", label: "Nam", icon: "male" },
   { value: "female", label: "Nữ", icon: "female" },
   { value: "other", label: "Khác", icon: "person" },
 ] as const;
-const mealCounts = ["2", "3", "4", "5"] as const;
 const dislikeSuggestions = [
   "Hành tây",
   "Ngò rí",
@@ -166,35 +162,52 @@ function labelFor(options: readonly Option[], value?: string) {
 
 export default function MealQuiz({
   initial,
-  days,
+  packs,
+  firstDay,
   user,
   balance,
   resume = false,
   aiConfigured = false,
 }: {
   initial?: Profile;
-  days: string[];
+  packs: PlannerPackChoice[];
+  firstDay: string;
   user: Session["user"];
   balance?: Wallet;
   resume?: boolean;
   aiConfigured?: boolean;
 }) {
-  const schedule = plannerDays(days, initial?.slots);
-  const storageKey = `mealprep:quiz:v3:${user?.id ?? "guest"}`;
-  const numberOfDays = schedule.length;
-  const [answers, setAnswers] = useState(() => restorePlannerAnswers(initial));
+  const router = useRouter();
+  const storageKey = quizStoragePrefix + (user?.id ?? "guest");
+  const customer = user?.role === "CUSTOMER" ? user : null;
+  const [answers, setAnswers] = useState(() =>
+    restoreWeeklySchedule(restorePlannerAnswers(initial), packs, firstDay),
+  );
+  const selectedPack = packs.find((pack) => pack.id === answers.weeklyPackId);
+  const schedule = selectedPack ? packPlannerDays(selectedPack, firstDay) : [];
+  const selectedSlots = weeklyPlannerSlots(answers);
+  const selectedDays = [...new Set(selectedSlots.map((slot) => slot.day))];
+  const numberOfDays = selectedDays.length;
+  const initialOptions = useRef({ packs, firstDay });
   const [step, setStep] = useState(() => {
     if (!resume) return 0;
-    const saved = restorePlannerAnswers(initial);
+    const saved = restoreWeeklySchedule(
+      restorePlannerAnswers(initial),
+      packs,
+      firstDay,
+    );
     const incomplete = plannerSteps.findIndex((_, index) =>
-      plannerValidation(index, saved, numberOfDays),
+      weeklyPlannerValidation(index, saved, packs, firstDay),
     );
     return incomplete < 0 ? lastPlannerStep : incomplete;
   });
   const [hydrated, setHydrated] = useState(false);
   const [error, setError] = useState("");
   const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [creatingPlan, setCreatingPlan] = useState(false);
+  const [authRefreshing, refreshAuth] = useTransition();
+  const busy = creatingPlan || authRefreshing;
+  const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
   const [review, setReview] = useState(false);
   const [returnToReview, setReturnToReview] = useState(false);
   const [ingredient, setIngredient] = useState("");
@@ -202,9 +215,10 @@ export default function MealQuiz({
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const heading = useRef<HTMLHeadingElement>(null);
   const submitting = useRef(false);
+  const signedInUser = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!resume) {
+    if (!resume && signedInUser.current !== user?.id) {
       try {
         const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
         const parsed = plannerAnswersSchema.safeParse(saved?.answers);
@@ -214,14 +228,27 @@ export default function MealQuiz({
           saved.step >= 0 &&
           saved.step <= lastPlannerStep
         ) {
+          const restored = restoreWeeklySchedule(
+            parsed.data,
+            initialOptions.current.packs,
+            initialOptions.current.firstDay,
+          );
           const incomplete = plannerSteps.findIndex(
             (_, index) =>
               index < saved.step &&
-              plannerValidation(index, parsed.data, numberOfDays),
+              weeklyPlannerValidation(
+                index,
+                restored,
+                initialOptions.current.packs,
+                initialOptions.current.firstDay,
+              ),
           );
-          setAnswers(parsed.data);
+          setAnswers(restored);
           setStep(incomplete < 0 ? saved.step : incomplete);
-          if (typeof saved.requestId === "string")
+          if (
+            typeof saved.requestId === "string" &&
+            restored.selectedSlots?.length === parsed.data.selectedSlots?.length
+          )
             setRequestId(saved.requestId);
         } else {
           const oldKey = `mealprep:quiz:v2:${user?.id ?? "guest"}`;
@@ -234,7 +261,7 @@ export default function MealQuiz({
       }
     }
     setHydrated(true);
-  }, [resume, storageKey, user?.id, numberOfDays]);
+  }, [resume, storageKey, user?.id]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -296,12 +323,29 @@ export default function MealQuiz({
   }
 
   const hasQuota =
-    !balance || !balance.free_plan_used || balance.plan_credits > 0;
-  const issue = plannerValidation(step, answers, numberOfDays);
+    !balance ||
+    balance.unlimited ||
+    !balance.free_plan_used ||
+    balance.plan_credits > 0;
+  const issue = weeklyPlannerValidation(step, answers, packs, firstDay);
   const question = plannerSteps[step];
 
+  function continueAfterAuth(account: NonNullable<Session["user"]>) {
+    signedInUser.current = account.id;
+    try {
+      sessionStorage.setItem(
+        quizStoragePrefix + account.id,
+        JSON.stringify({ answers, step, requestId }),
+      );
+    } catch {
+      // The quiz also keeps the answers in memory during the refresh.
+    }
+    setAuthMode(null);
+    refreshAuth(() => router.refresh());
+  }
+
   async function submit() {
-    if (submitting.current || issue) return;
+    if (submitting.current || busy || authMode || issue) return;
     if (returnToReview) {
       setReturnToReview(false);
       move(lastPlannerStep, true);
@@ -312,7 +356,7 @@ export default function MealQuiz({
       return;
     }
     const invalid = plannerSteps.findIndex((_, index) =>
-      plannerValidation(index, answers, numberOfDays),
+      weeklyPlannerValidation(index, answers, packs, firstDay),
     );
     if (invalid >= 0) {
       move(invalid);
@@ -320,7 +364,7 @@ export default function MealQuiz({
       return;
     }
     const result = profileSchema.safeParse(
-      plannerProfile(answers, schedule, initial),
+      plannerProfile(answers, selectedDays, initial),
     );
     if (!result.success) {
       setError(
@@ -328,31 +372,34 @@ export default function MealQuiz({
       );
       return;
     }
+    if (!customer) {
+      setError("");
+      setAuthMode("login");
+      return;
+    }
     submitting.current = true;
-    setBusy(true);
+    setCreatingPlan(true);
     setError("");
     try {
-      if (!user || !hasQuota) {
+      if (!hasQuota) {
         const draft = await api("planner/profile-draft", result.data);
         const returnTo = encodeURIComponent(`/planner?input=${draft.id}`);
-        window.location.assign(
-          user ? `/credits?returnTo=${returnTo}` : `/auth?next=${returnTo}`,
-        );
+        window.location.assign(`/credits?returnTo=${returnTo}`);
         return;
       }
       const plan = await api("ai/plans", { ...result.data, requestId });
       try {
         sessionStorage.removeItem(storageKey);
-        sessionStorage.removeItem("mealprep:quiz:v3:guest");
+        sessionStorage.removeItem(quizStoragePrefix + "guest");
         sessionStorage.removeItem("mealprep:quiz:v2:guest");
-        sessionStorage.removeItem(`mealprep:quiz:v2:${user.id}`);
+        sessionStorage.removeItem(`mealprep:quiz:v2:${customer.id}`);
       } catch {
         // Storage is unrelated to the saved plan.
       }
       window.location.assign(`/plan/${plan.id}`);
     } catch (err) {
       setError(errorText(err));
-      setBusy(false);
+      setCreatingPlan(false);
       submitting.current = false;
     }
   }
@@ -462,39 +509,42 @@ export default function MealQuiz({
           />
         );
       case "diet":
-        return (
-          <div className="quiz-fields">
-            <Options
-              options={diets}
-              active={answers.diet}
-              variant="pills"
-              label={question.group}
-              onPick={(diet) => update({ diet })}
-            />
-            {answers.diet === "OTHER" && (
-              <label>
-                <span className="quiz-label">Chế độ ăn của bạn</span>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={answers.otherDiet}
-                  onChange={(event) =>
-                    update({ otherDiet: event.target.value })
-                  }
+        return packs.length ? (
+          <div
+            className="quiz-pack-options"
+            role="group"
+            aria-label="Gói ăn theo tuần"
+          >
+            {packs.map((pack) => (
+              <button
+                key={pack.id}
+                className="quiz-option quiz-pack-option"
+                type="button"
+                aria-pressed={answers.weeklyPackId === pack.id}
+                disabled={!packPlannerDays(pack, firstDay).length}
+                onClick={() => {
+                  if (pack.id !== answers.weeklyPackId)
+                    update({ weeklyPackId: pack.id, selectedSlots: [] });
+                }}
+              >
+                <DishImage
+                  candidates={pack.image ? [pack.image] : []}
+                  alt=""
+                  loading="eager"
                 />
-                <small>
-                  Với chế độ ăn riêng, hãy liệt kê nguyên liệu cần tránh ở bước
-                  06.
-                </small>
-              </label>
-            )}
-            {answers.diet === "KETO" && (
-              <p className="quiz-hint">
-                Gợi ý ưu tiên món ít tinh bột theo nguyên liệu. Dữ liệu món hiện
-                chưa có số gram carbohydrate.
-              </p>
-            )}
+                <span>
+                  {pack.name}
+                  <small>{pack.description}</small>
+                </span>
+                {answers.weeklyPackId === pack.id && <Icon name="check" />}
+              </button>
+            ))}
           </div>
+        ) : (
+          <p className="quiz-hint">
+            Tuần này chưa có gói ăn được công bố.{" "}
+            <Link href="/weekly-packs">Xem gói theo tuần</Link>.
+          </p>
         );
       case "allergies":
         return (
@@ -610,51 +660,60 @@ export default function MealQuiz({
             <p className="quiz-hint">Bạn có thể để trống và tiếp tục.</p>
           </div>
         );
-      case "meals":
+      case "meals": {
+        const current = answers.selectedSlots ?? [];
+        const allSlots = schedule.flatMap((day) =>
+          mealChoices.map((meal) => day + "-" + meal),
+        );
+        const allSelected = allSlots.every((slot) => current.includes(slot));
         return (
           <div className="quiz-fields">
-            <fieldset>
-              <legend>Số bữa mỗi ngày</legend>
-              <Options
-                options={mealCounts.map((value) => ({
-                  value,
-                  label: `${value} bữa`,
-                }))}
-                active={answers.mealsPerDay}
-                label="Số bữa mỗi ngày"
-                variant="pills"
-                onPick={(mealsPerDay) => {
-                  if (mealsPerDay !== answers.mealsPerDay)
-                    update({ mealsPerDay, meals: suggestedMeals(mealsPerDay) });
-                }}
-              />
-            </fieldset>
-            <fieldset>
-              <legend>Các bữa bạn muốn lên lịch</legend>
-              <Options
-                options={(Object.keys(mealNames) as MealChoice[]).map(
-                  (value) => ({ value, label: mealNames[value] }),
-                )}
-                active={answers.meals}
-                label="Các bữa bạn muốn lên lịch"
-                onPick={(meal) =>
-                  update({
-                    meals: answers.meals.includes(meal)
-                      ? answers.meals.filter((value) => value !== meal)
-                      : [...answers.meals, meal],
-                  })
+            {allSlots.length > 0 && (
+              <button
+                type="button"
+                className="quiz-secondary quiz-day-select-all"
+                onClick={() =>
+                  update({ selectedSlots: allSelected ? [] : allSlots })
                 }
-              />
-            </fieldset>
+              >
+                {allSelected ? "Bỏ chọn hết" : "Chọn hết"}
+              </button>
+            )}
+            <div className="quiz-day-list">
+              {schedule.map((day) => (
+                <fieldset key={day} className="quiz-day-row">
+                  <legend>{dateLabel(day)}</legend>
+                  <div>
+                    {mealChoices.map((meal) => {
+                      const key = day + "-" + meal;
+                      return (
+                        <label key={key}>
+                          <input
+                            type="checkbox"
+                            checked={current.includes(key)}
+                            onChange={() =>
+                              update({
+                                selectedSlots: current.includes(key)
+                                  ? current.filter((slot) => slot !== key)
+                                  : [...current, key],
+                              })
+                            }
+                          />
+                          {mealNames[meal]}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
             <p className="quiz-hint">
-              À POINT hiện phục vụ Meal Kit cho bữa trưa và tối. Bữa sáng và bữa
-              phụ được ghi nhận để tính phân bổ năng lượng.
-              {answers.mealsPerDay === "5" &&
-                answers.meals.includes("SNACK") &&
-                " Chọn 5 bữa sẽ tính thêm một bữa phụ mỗi ngày."}
+              Mỗi bữa trưa hoặc tối chiếm khoảng 35% mục tiêu năng lượng cả
+              ngày.
             </p>
           </div>
         );
+      }
       case "time":
         return (
           <Options
@@ -691,8 +750,8 @@ export default function MealQuiz({
                     amount: answers.amount
                       ? String(
                           budgetUnit === "WEEK"
-                            ? amount * 7
-                            : Math.round(amount / 7),
+                            ? amount * Math.max(1, numberOfDays)
+                            : Math.round(amount / Math.max(1, numberOfDays)),
                         )
                       : "",
                   });
@@ -731,8 +790,10 @@ export default function MealQuiz({
               onPick={(amount) => update({ amount })}
             />
             <p className="quiz-hint">
-              Ngân sách áp dụng cho tiền Meal Kit trong {numberOfDays} ngày,
-              chưa gồm phí giao hàng.
+              {answers.budgetUnit === "DAY"
+                ? "Giới hạn tiền món áp dụng cho mỗi ngày đã chọn."
+                : `Giới hạn tiền món áp dụng cho cả lịch ${numberOfDays} ngày đã chọn.`}{" "}
+              Phí giao tính riêng.
             </p>
           </div>
         );
@@ -740,10 +801,15 @@ export default function MealQuiz({
       case "skill":
         return (
           <Options
-            options={skills}
-            active={answers.skill}
+            options={
+              [
+                { value: "1", label: "1 phần" },
+                { value: "2", label: "2 phần" },
+              ] as const
+            }
+            active={answers.servings}
             label={question.group}
-            onPick={(skill) => update({ skill })}
+            onPick={(servings) => update({ servings })}
           />
         );
     }
@@ -753,21 +819,29 @@ export default function MealQuiz({
     `${labelFor(sexes, answers.sex)}, ${answers.age || "–"} tuổi, ${answers.height || "–"} cm, ${answers.weight || "–"} kg`,
     labelFor(goals, answers.goal),
     labelFor(activities, answers.activity),
-    answers.diet === "OTHER"
-      ? answers.otherDiet
-      : labelFor(diets, answers.diet),
+    selectedPack?.name ?? "Chưa chọn gói",
     answers.allergies
       .map((value) =>
         value === "OTHER" ? answers.otherAllergies : allergyNames[value],
       )
       .join(", ") || "Chưa chọn",
     answers.dislikes.join(", ") || "Không có nguyên liệu cần tránh",
-    `${answers.mealsPerDay ?? "–"} bữa/ngày · ${answers.meals.map((meal) => mealNames[meal]).join(", ")}`,
+    selectedDays
+      .map(
+        (day) =>
+          dateLabel(day) +
+          " · " +
+          selectedSlots
+            .filter((slot) => slot.day === day)
+            .map((slot) => mealNames[slot.meal])
+            .join(", "),
+      )
+      .join(" / ") || "Chưa chọn bữa",
     labelFor(preparation, answers.time),
     answers.amount
       ? `${currency(Number(answers.amount))}/${answers.budgetUnit === "DAY" ? "ngày" : "tuần"}`
       : "Chưa nhập",
-    labelFor(skills, answers.skill),
+    answers.servings ? `${answers.servings} phần/bữa` : "Chưa chọn",
   ];
 
   return (
@@ -868,13 +942,15 @@ export default function MealQuiz({
               <span>Lưu hồ sơ cho lần sau</span>
             </label>
             <p>
-              {!user
+              {!customer
                 ? "Đăng nhập để tạo thực đơn. Câu trả lời sẽ được giữ."
                 : !hasQuota
                   ? "Bạn cần nạp lượt để tạo thực đơn. Câu trả lời sẽ được giữ."
-                  : !balance?.free_plan_used
-                    ? "Lần tạo thực đơn đầu tiên miễn phí."
-                    : "Mỗi thực đơn tạo thành công dùng 1 lượt."}
+                  : balance?.unlimited
+                    ? "Tài khoản demo được tạo thực đơn không giới hạn lượt."
+                    : !balance?.free_plan_used
+                      ? "Lần tạo thực đơn đầu tiên miễn phí."
+                      : "Mỗi thực đơn tạo thành công dùng 1 lượt."}
             </p>
             {!aiConfigured && (
               <p>Thực đơn sẽ được gợi ý theo tiêu chí bạn đã chọn.</p>
@@ -931,6 +1007,40 @@ export default function MealQuiz({
           )}
         </div>
       </form>
+      {authMode && (
+        <Drawer
+          title="Đăng nhập để tạo thực đơn"
+          className="quiz-auth-dialog"
+          onClose={() => setAuthMode(null)}
+        >
+          <p>
+            {user?.role === "KITCHEN"
+              ? "Hãy đăng nhập hoặc đăng ký tài khoản khách hàng để tiếp tục."
+              : "Đăng nhập hoặc đăng ký để tiếp tục với các câu trả lời của bạn."}
+          </p>
+          <AuthForm
+            mode={authMode}
+            onModeChange={setAuthMode}
+            onAuthenticated={continueAfterAuth}
+            customerOnly
+          />
+          <button
+            type="button"
+            className="quiz-text-button"
+            onClick={() => setAuthMode(null)}
+          >
+            Quay lại bộ câu hỏi
+          </button>
+        </Drawer>
+      )}
+      {busy && (
+        <APointLoader
+          size="lg"
+          tone="green"
+          overlay
+          label="Đang tạo thực đơn…"
+        />
+      )}
     </div>
   );
 }

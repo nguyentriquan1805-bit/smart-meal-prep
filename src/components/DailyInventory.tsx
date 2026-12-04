@@ -7,6 +7,7 @@ import type { ViewData } from "@/lib/view";
 import { api, Drawer, Field, Notice, errorText } from "./ui";
 import StockImport from "./StockImport";
 import StockOperations from "./StockOperations";
+import IngredientPriceFields, { useReceiptPrices } from "./IngredientPriceFields";
 import {
   receiptUnitOptions,
   categoryOrderIndex,
@@ -31,6 +32,7 @@ export default function DailyInventory({
   newIngredient: () => void;
 }) {
   const nextRowKey = useRef(0);
+  const pricing = useReceiptPrices(data.ingredientPrices);
   const newReceiptRow = (
     ingredientId = "",
     quantity = "",
@@ -259,6 +261,7 @@ export default function DailyInventory({
   }
 
   function open(p: typeof panel, receiptDay = day) {
+    pricing.reset();
     setDay(receiptDay);
     setPanel(p);
     setError("");
@@ -993,6 +996,10 @@ export default function DailyInventory({
                             ([ingredientId, quantity]) => ({
                               ingredientId,
                               quantity,
+                              prices: panel === "receive" ? pricing.changes(
+                                ingredientId,
+                                data.ingredients.find((item) => item.id === ingredientId)?.unit ?? "",
+                              ) : undefined,
                             }),
                           ),
                   },
@@ -1222,6 +1229,17 @@ export default function DailyInventory({
                             Bỏ
                           </button>
                         </div>
+                        {panel === "receive" && ing && (
+                          <IngredientPriceFields
+                            unit={ing.unit}
+                            value={pricing.display(ing.id, ing.unit)}
+                            onChange={(value) => {
+                              pricing.set(ing.id, value);
+                              setRequestId(crypto.randomUUID());
+                            }}
+                            disabled={busy}
+                          />
+                        )}
                         {ing && activeUnit && activeUnit.factor !== 1 && r.quantity && (
                           <small className="conversion-hint">
                             Quy đổi tồn kho:{" "}

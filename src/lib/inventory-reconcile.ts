@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { DB } from "./db";
 import { today, addDays } from "./domain";
 import { AppError } from "./errors";
+import { ingredientPriceSchema, sameIngredientPrices, saveIngredientPrices, type PricedIngredient } from "./ingredient-prices";
 import {
   inventoryBudget,
   type InventoryRow,
@@ -38,6 +39,7 @@ export async function reconcileInventory(
           z.object({
             ingredientId: z.string().min(1),
             quantity: z.number().nonnegative().max(10000000),
+            prices: ingredientPriceSchema.optional(),
           }),
         )
         .max(300),
@@ -63,14 +65,13 @@ export async function reconcileInventory(
       previous.kind !== path ||
       previous.payload.reason !== input.reason ||
       previous.payload.day !== input.day ||
-      JSON.stringify(
-        previous.payload.rows.map(
-          (r: { ingredientId: string; quantity: number }) => [
-            r.ingredientId,
-            r.quantity,
-          ],
-        ),
-      ) !== JSON.stringify(input.rows.map((r) => [r.ingredientId, r.quantity]))
+      previous.payload.rows.length !== input.rows.length ||
+      previous.payload.rows.some(
+        (r: PricedIngredient & { quantity: number }, index: number) =>
+          r.ingredientId !== input.rows[index].ingredientId ||
+          r.quantity !== input.rows[index].quantity ||
+          !sameIngredientPrices(r.prices, input.rows[index].prices),
+      )
     )
       throw new AppError("Mã yêu cầu đã dùng cho dữ liệu khác.", 409);
     return { ok: true, reused: true };
@@ -191,6 +192,8 @@ export async function reconcileInventory(
     [input.day],
   );
   const changed = changedIds.size > 0 || !wasConfirmed;
+  const pricedRows = input.rows.filter((row) => row.prices);
+  await saveIngredientPrices(db, pricedRows);
   if (changed) {
     const pantry = ingredients.some(
       (i) => changedIds.has(i.id) && i.inventory_mode === "PANTRY",
@@ -207,8 +210,9 @@ export async function reconcileInventory(
     await db.query(
       "UPDATE kitchen_menu_cycles c SET status=CASE WHEN (SELECT count(*) FROM kitchen_menu_days d WHERE d.cycle_id=c.id)=7 THEN 'PUBLISHED' ELSE 'DRAFT' END WHERE status!='ARCHIVED'",
     );
-    await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
   }
+  if (changed || pricedRows.length)
+    await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
   await refreshShortageIssues(db, actor);
   await recordReceipt(
     db,
@@ -222,6 +226,7 @@ export async function reconcileInventory(
       quantity: Number(r.received),
     })),
     input.rows,
+    pricedRows.map((row) => row.ingredientId),
   );
   await db.query(
     "INSERT INTO inventory_events(id,kind,actor,payload) VALUES($1,$2,$3,$4)",

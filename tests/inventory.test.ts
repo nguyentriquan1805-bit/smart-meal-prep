@@ -87,6 +87,53 @@ test("Thực nhập đã chốt thay thế dự kiến, kể cả nguyên liệu
     10,
   );
 });
+test("Planner keeps using the forecast after confirmation and retains pantry carryover", () => {
+  const yesterday = addDays(day, -1);
+  const rows = [
+    { ...row("meat", day, "DAILY", 500, 100, 20), actual_confirmed: true },
+    row("veg", day, "DAILY", 0, 100),
+    row("spice", yesterday, "PANTRY", 300, 50, 5),
+    { ...row("spice", day, "PANTRY", 60, 5), actual_confirmed: true },
+  ];
+  const reservations = [{
+    day,
+    ingredient_id: "meat",
+    inventory_mode: "DAILY" as const,
+    quantity: "30",
+  }];
+  const planned = inventoryBudget(rows, reservations, day, "PLANNER");
+  assert.equal(planned.get("meat"), 450);
+  assert.equal(planned.get("veg"), 0);
+  assert.equal(planned.get("spice"), 105);
+  assert.equal(inventoryBudget(rows, reservations, day).get("meat"), 50);
+  const lastDay = addDays(weekStart(day), 6);
+  assert.equal(inventoryBudget(rows, [], lastDay, "PLANNER").get("meat"), 480);
+  assert.equal(
+    inventoryBudget(rows, [], addDays(lastDay, 1), "PLANNER").get("meat"),
+    undefined,
+  );
+});
+test("Weekly planned deliveries cover later days while respecting future arrival dates and reservations", () => {
+  const monday = weekStart(day);
+  const wednesday = addDays(monday, 2);
+  const friday = addDays(monday, 4);
+  const rows = [
+    row("meat", monday, "DAILY", 100, 40),
+    row("meat", friday, "DAILY", 80),
+    row("veg", friday, "DAILY", 40),
+  ];
+  const reservation = {
+    day: friday,
+    ingredient_id: "meat",
+    inventory_mode: "DAILY" as const,
+    quantity: "90",
+  };
+  const weekly = inventoryBudget(rows, [reservation], wednesday, "PLANNER");
+  assert.equal(weekly.get("meat"), 90);
+  assert.equal(weekly.get("veg"), 0);
+  assert.equal(inventoryBudget(rows, [], friday, "PLANNER").get("meat"), 180);
+  assert.equal(inventoryBudget(rows, [], wednesday).get("meat"), undefined);
+});
 test("Xếp menu tôn trọng ngân sách từng ngày và không nhân ba lượng cho ba phương án", () => {
   const week = weekStart(addDays(day, 7));
   const recipes = Array.from(
@@ -546,6 +593,108 @@ test("parseStockFile đọc cột Nhóm nguyên liệu, Cách lưu kho & Kcal / 
       categoryFromFile: true,
     },
   ]);
+});
+
+test("Excel ingredient prices are converted from VNĐ per input unit to VNĐ per stock unit", async () => {
+  const { default: ExcelJS } = await import("exceljs");
+  const { parseStockFile } = await import("../src/lib/stock-import");
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet("Nhap kho");
+  sheet.addRow(["Thực phẩm", "Ngày nhập", "Đơn vị", "Số lượng", "Giá vốn / đơn vị", "Giá bán / đơn vị"]);
+  sheet.addRow(["Cà rốt", day, "kg", 2, 24000, 36000]);
+  sheet.addRow(["Cà rốt", day, "kg", 1, -1, 0]);
+  const parsed = await parseStockFile(Buffer.from(await book.xlsx.writeBuffer()), [{
+    id: "carrot", name: "Cà rốt", unit: "g", kcal_100: 41, allergens: [],
+    constituents: [], data_status: "KNOWN", source: "fixture", step: 5,
+  }]);
+  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.rows[0].quantity, 2000);
+  assert.deepEqual(parsed.rows[0].prices, { costPerUnit: 24, salePricePerUnit: 36 });
+  assert.match(parsed.errors[0].message, /Giá vốn và giá bán/);
+});
+
+test("Excel chỉ cập nhật giá nhận đúng tên có dấu và giữ được giá bằng 0", async () => {
+  const { default: ExcelJS } = await import("exceljs");
+  const { parseStockFile } = await import("../src/lib/stock-import");
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet("Nhap kho");
+  sheet.addRow(["Thực phẩm", "Ngày nhập", "Đơn vị", "Số lượng", "Giá vốn / đơn vị", "Giá bán / đơn vị"]);
+  sheet.addRow(["Bơ", null, "kg", null, 24000, 36000]);
+  sheet.addRow(["thit-bo", null, "kg", null, null, 0]);
+  sheet.addRow(["bo", null, "kg", null, 90000]);
+  sheet.addRow(["Bò", null, "kg", 2, 180000]);
+  const base = { unit: "g", kcal_100: 100, allergens: [], constituents: [], data_status: "KNOWN", source: "TEST", step: 5 };
+  const result = await parseStockFile(Buffer.from(await book.xlsx.writeBuffer()), [
+    { ...base, id: "qua-bo", name: "Bơ" },
+    { ...base, id: "thit-bo", name: "Bò" },
+  ]);
+  assert.equal(result.rows.length, 0);
+  assert.deepEqual(result.priceRows.map(({ ingredientId, prices }) => [ingredientId, prices]), [
+    ["qua-bo", { costPerUnit: 24, salePricePerUnit: 36 }],
+    ["thit-bo", { costPerUnit: undefined, salePricePerUnit: 0 }],
+  ]);
+  assert.deepEqual(result.errors.map((error) => error.row), [4, 5]);
+  assert.deepEqual(result.missingFoods, []);
+});
+
+test("Mẫu Excel có sẵn danh mục chỉ nhập các dòng đã điền và kiểm tra mã nguyên liệu", async () => {
+  const { default: ExcelJS } = await import("exceljs");
+  const { parseStockFile } = await import("../src/lib/stock-import");
+  const wb = new ExcelJS.Workbook();
+  const sheet = wb.addWorksheet("Nhap kho");
+  sheet.addRow([
+    "Thực phẩm", "Ngày nhập", "Đơn vị", "Số lượng", "Nhóm nguyên liệu",
+    "Cách lưu kho", "Kcal / 100g", "Giá vốn mới / đơn vị", "Giá bán mới / đơn vị",
+    "Mã nguyên liệu", "Đơn giá vốn hiện tại", "Đơn giá bán hiện tại",
+  ]);
+  sheet.addRow(["Cà rốt", null, "kg", null, null, null, null, null, null, "carrot", 24000, 36000]);
+  sheet.addRow(["Dầu ăn", null, "lít", null, null, null, null, null, 45000, "oil", 28000, 40000]);
+  sheet.addRow(["Cà rốt", day, "kg", 2, null, null, null, null, null, "carrot", 24000, 36000]);
+  sheet.addRow(["Dầu ăn", null, "kg", null, null, null, null, 36000, null, "carrot"]);
+  const base = { kcal_100: 100, allergens: [], constituents: [], data_status: "KNOWN", source: "TEST", step: 5 };
+  const result = await parseStockFile(Buffer.from(await wb.xlsx.writeBuffer()), [
+    { ...base, id: "carrot", name: "Cà rốt", unit: "g" },
+    { ...base, id: "oil", name: "Dầu ăn", unit: "ml" },
+  ]);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].quantity, 2000);
+  assert.equal(result.rows[0].prices, undefined);
+  assert.equal(result.priceRows.length, 1);
+  assert.equal(result.priceRows[0].ingredientId, "oil");
+  assert.deepEqual(result.priceRows[0].prices, { costPerUnit: undefined, salePricePerUnit: 45 });
+  assert.deepEqual(result.errors.map((error) => error.row), [5]);
+});
+
+test("Lưu riêng giá Excel vào danh mục giữ nguyên dự kiến, thực nhập và giá để trống", async () => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { importStock } = await import("../src/lib/stock-import");
+  const pg = new PGlite();
+  const db = pg as unknown as import("../src/lib/db").DB;
+  const week = weekStart(day);
+  try {
+    await pg.exec(`CREATE TABLE inventory_state(id integer PRIMARY KEY, revision integer);
+      CREATE TABLE inventory_plan_weeks(week_start text PRIMARY KEY, file_hash text);
+      CREATE TABLE inventory_stock(day text, ingredient_id text, planned int, received int);
+      CREATE TABLE stock_imports(id text PRIMARY KEY, file_hash text UNIQUE, filename text, imported_by text, rows jsonb, week_start text);
+      CREATE TABLE ingredient_prices(ingredient_id text PRIMARY KEY, cost_per_unit numeric, sale_price_per_unit numeric, updated_at timestamptz DEFAULT now());
+      INSERT INTO inventory_state VALUES (1, 2);
+      INSERT INTO ingredient_prices(ingredient_id, cost_per_unit, sale_price_per_unit) VALUES ('carrot', 18, 36);`);
+    await pg.query("INSERT INTO inventory_plan_weeks VALUES ($1, 'plan-a')", [week]);
+    await pg.query("INSERT INTO inventory_stock VALUES ($1, 'carrot', 500, 200)", [week]);
+    const result = await importStock([], "prices-only", "prices.xlsx", "chef", week, db, 2, [
+      { row: 2, ingredientId: "carrot", name: "Cà rốt", unit: "g", prices: { costPerUnit: 24 } },
+    ]);
+    assert.equal(result.priceCount, 1);
+    assert.deepEqual((await pg.query("SELECT planned, received FROM inventory_stock")).rows, [{ planned: 500, received: 200 }]);
+    assert.deepEqual((await pg.query("SELECT file_hash FROM inventory_plan_weeks")).rows, [{ file_hash: "plan-a" }]);
+    const [price] = (await pg.query<{ cost_per_unit: string; sale_price_per_unit: string }>(
+      "SELECT cost_per_unit, sale_price_per_unit FROM ingredient_prices WHERE ingredient_id='carrot'",
+    )).rows;
+    assert.equal(Number(price.cost_per_unit), 24);
+    assert.equal(Number(price.sale_price_per_unit), 36);
+  } finally {
+    await pg.close();
+  }
 });
 
 test("parseRecipesImportText & parseRecipesImportFile nhập danh sách món ăn hợp lệ cho AI", async () => {

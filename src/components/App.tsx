@@ -16,6 +16,7 @@ import DishImage from "./DishImage";
 import HomeMenuCarousel from "./HomeMenuCarousel";
 import AboutPoint from "./AboutPoint";
 import DishDetail from "./DishDetail";
+import AuthForm from "./AuthForm";
 import ShoppingCart, { CartCount } from "./ShoppingCart";
 import { DISH_IMAGE_LIBRARY } from "@/lib/dish-image-library";
 import type { Session, Meal } from "@/lib/types";
@@ -23,17 +24,19 @@ import type { ViewData, AvailableKit } from "@/lib/view";
 import { currency, dateLabel, calculateMeal, addDays } from "@/lib/domain";
 import {
   api,
+  APointLoader,
   errorText,
   Notice,
   Field,
   Drawer,
   MealDetail,
-  tabKeys,
+  useGlobalLoading,
 } from "./ui";
 
 import Planner from "./MealQuiz";
 import Credits from "./Credits";
 import { Plan, Checkout, Orders } from "./Commerce";
+import Account, { KitGuideView } from "./Account";
 import Kitchen from "./Kitchen";
 import {
   LiveMealCatalog,
@@ -148,7 +151,13 @@ function IconSkillet() {
     </svg>
   );
 }
-function BrandLogo({ compact = false }: { compact?: boolean }) {
+function BrandLogo({
+  compact = false,
+  loading = false,
+}: {
+  compact?: boolean;
+  loading?: boolean;
+}) {
   const size = compact ? 28 : 32;
   return (
     <span className={`ap-brand-logo ${compact ? "compact" : ""}`}>
@@ -162,7 +171,11 @@ function BrandLogo({ compact = false }: { compact?: boolean }) {
         <circle cx="18" cy="18" r="14" stroke="#FCFBEC" strokeWidth="4.5" />
         <circle cx="18" cy="18" r="5" fill="#D3160C" />
       </svg>
-      <span className="ap-brand-text">À POINT</span>
+      {loading ? (
+        <APointLoader size="header" tone="cream" label="Đang tải…" />
+      ) : (
+        <span className="ap-brand-text">À POINT</span>
+      )}
     </span>
   );
 }
@@ -182,6 +195,7 @@ export default function App({
     route.startsWith("/meal-kits") || route.startsWith("/dishes/");
   const [menu, setMenu] = useState(false);
   const [accountMenu, setAccountMenu] = useState(false);
+  const globalLoading = useGlobalLoading();
   const authHref = `/auth?next=${encodeURIComponent(route === "/" ? "/orders" : route)}`;
   return (
     <div
@@ -200,7 +214,7 @@ export default function App({
             className="ap-logo-link"
             aria-label="À POINT Trang chủ"
           >
-            <BrandLogo />
+            <BrandLogo loading={globalLoading} />
           </Link>
           <nav className="ap-nav" aria-label="Điều hướng chính">
             <Link
@@ -266,6 +280,13 @@ export default function App({
                 {accountMenu && (
                   <div className="ap-account-dropdown" role="menu">
                     <p className="ap-account-name">{user.name}</p>
+                    <Link
+                      href="/account"
+                      onClick={() => setAccountMenu(false)}
+                      role="menuitem"
+                    >
+                      Tài khoản cá nhân
+                    </Link>
                     <Link
                       href="/orders"
                       onClick={() => setAccountMenu(false)}
@@ -355,6 +376,7 @@ export default function App({
             >
               Về À Point
             </Link>
+            <Link href="/account">Tài khoản cá nhân</Link>
             <Link href="/orders">Đơn hàng</Link>
             <Link href="/credits">Lượt cá nhân hóa</Link>
             {user ? (
@@ -406,7 +428,15 @@ export default function App({
               user={user}
             />
           ) : route === "/cart" ? (
-            <ShoppingCart recipes={data.recipes} />
+            <ShoppingCart
+              recipes={data.recipes}
+              menuRecipes={data.menuRecipes ?? data.recipes}
+              ingredients={data.ingredients}
+              weeklyPackages={data.weeklyPackages ?? []}
+              catalogDay={data.catalogDay}
+              cartStockMap={data.cartStockMap}
+              slotStates={data.slotStates}
+            />
           ) : route.startsWith("/meal-kits/") ? (
             <Product
               kit={data.kits.find((k) => k.id === route.split("/")[2])!}
@@ -425,7 +455,14 @@ export default function App({
           ) : route === "/planner" ? (
             <Planner
               initial={data.profile}
-              days={data.planningDays ?? data.kits[0]?.data.openDays ?? []}
+              firstDay={data.catalogDay!}
+              packs={(data.weeklyPackages ?? []).map(pack => ({
+                id: pack.id,
+                name: pack.name,
+                description: pack.description,
+                weekStart: pack.week_start,
+                image: pack.images[0],
+              }))}
               user={user}
               balance={data.credits?.balance}
               resume={data.resumePlanner}
@@ -434,12 +471,25 @@ export default function App({
           ) : route.startsWith("/plan/") ? (
             <Plan initial={data.plan!} balance={data.credits?.balance} />
           ) : route.startsWith("/checkout/") ? (
-            <Checkout initial={data.draft!} user={user} />
+            <Checkout
+              initial={data.draft!}
+              user={user}
+              initialAddresses={data.addresses ?? []}
+              initialSlotStates={data.slotStates ?? []}
+            />
+          ) : route === "/account" ? (
+            <Account initial={data.account!} />
+          ) : route.startsWith("/kit/") ? (
+            <KitGuideView guide={data.kitGuide!} />
           ) : route.startsWith("/orders") ? (
             <Orders
               orders={data.orders}
               orderId={route.split("/")[2]}
               codes={data.credits?.codes}
+              addresses={data.addresses ?? []}
+              slotStates={data.slotStates ?? []}
+              supportTickets={data.supportTickets ?? []}
+              user={user}
             />
           ) : route === "/credits" ? (
             <Credits initial={data.credits!} returnTo={data.returnTo} />
@@ -749,7 +799,7 @@ function Home({ data }: { data: ViewData }) {
           <ScrollReveal className="ap-sample-board" delay={0.15}>
             <div className="ap-sample-heading">
               <h3 className="font-slogan">Lịch ăn mẫu</h3>
-              <span>1.850 kcal/ngày · Minh họa</span>
+              <span>1.850 kcal/ngày</span>
             </div>
             <p className="ap-sample-meta">
               Cân bằng dinh dưỡng · Trưa & tối · Nấu 20–25 phút
@@ -1099,7 +1149,13 @@ function Product({ kit, data }: { kit: AvailableKit; data: ViewData }) {
           onClose={() => setChangingSlot(null)}
         >
           {loadingOptions ? (
-            <p>Đang kiểm tra kho và các điều kiện…</p>
+            <div style={{ padding: "24px 0", textAlign: "center" }}>
+              <APointLoader
+                size="md"
+                tone="green"
+                label="Đang kiểm tra kho và các điều kiện…"
+              />
+            </div>
           ) : (
             <>
               {optionError && <Notice error>{optionError}</Notice>}
@@ -1151,12 +1207,7 @@ function Product({ kit, data }: { kit: AvailableKit; data: ViewData }) {
   );
 }
 function Auth({ next }: { next: string }) {
-  const [mode, setMode] = useState("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [mode, setMode] = useState<"login" | "register">("login");
   const safeNext =
     next.startsWith("/") && !next.startsWith("//") && !next.includes("\\")
       ? next
@@ -1172,119 +1223,17 @@ function Auth({ next }: { next: string }) {
         Đăng nhập để lưu đơn và xem hướng dẫn nấu. Lựa chọn gói trước đó vẫn
         được giữ.
       </p>
-      <div
-        className="tabs"
-        role="tablist"
-        onKeyDown={tabKeys}
-        aria-label="Xác thực"
-      >
-        {[
-          ["login", "Đăng nhập"],
-          ["register", "Tạo tài khoản"],
-        ].map(([m, label]) => (
-          <button
-            key={m}
-            role="tab"
-            tabIndex={mode === m ? 0 : -1}
-            aria-selected={mode === m}
-            onClick={() => {
-              setMode(m);
-              setError("");
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError("");
-          try {
-            const r = await api(`auth/${mode}`, {
-              email,
-              password,
-              name: mode === "register" ? name : undefined,
-            });
-            location.href =
-              r.user.role === "KITCHEN" && safeNext === "/orders"
-                ? "/kitchen"
-                : safeNext;
-          } catch (e) {
-            setError(errorText(e));
-            setBusy(false);
-          }
+      <AuthForm
+        mode={mode}
+        onModeChange={setMode}
+        showDemo
+        onAuthenticated={(user) => {
+          location.href =
+            user.role === "KITCHEN" && safeNext === "/orders"
+              ? "/kitchen"
+              : safeNext;
         }}
-      >
-        {mode === "register" && (
-          <Field label="Họ tên">
-            <input
-              required
-              autoComplete="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </Field>
-        )}
-        <Field label="Email">
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </Field>
-        <Field label="Mật khẩu" hint="Ít nhất 10 ký tự.">
-          <input
-            type="password"
-            required
-            minLength={10}
-            autoComplete={
-              mode === "login" ? "current-password" : "new-password"
-            }
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </Field>
-        {error && <Notice error>{error}</Notice>}
-        <button className="full" disabled={busy}>
-          {busy
-            ? "Đang xác thực…"
-            : mode === "login"
-              ? "Đăng nhập"
-              : "Tạo tài khoản"}
-        </button>
-      </form>
-      <div className="demo-accounts">
-        <h2>Dùng thử bản demo</h2>
-        <p className="small">
-          Chọn vai trò để điền tài khoản mẫu. Mật khẩu: Mealprep123!
-        </p>
-        <div className="button-row">
-          <button
-            className="secondary"
-            onClick={() => {
-              setMode("login");
-              setEmail("khach@mealprep.vn");
-              setPassword("Mealprep123!");
-            }}
-          >
-            Khách hàng demo
-          </button>
-          <button
-            className="secondary"
-            onClick={() => {
-              setMode("login");
-              setEmail("bep@mealprep.vn");
-              setPassword("Mealprep123!");
-            }}
-          >
-            Nhân viên bếp
-          </button>
-        </div>
-      </div>
+      />
     </div>
   );
 }

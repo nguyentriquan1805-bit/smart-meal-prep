@@ -5,13 +5,14 @@ import { useEffect, useState } from "react";
 import type { CuratedPackage } from "@/lib/curation-types";
 import { curationPackageGallery } from "@/lib/curation-types";
 import { PACK_DAYS, packDateLabel } from "@/lib/weekly-packs";
-import { currency, addDays, weekStart, calculateMeal } from "@/lib/domain";
+import { DEMO_CONFIG, nextWeekdayOccurrence } from "@/lib/delivery-config";
+import { currency, addDays, weekStart, calculateMeal, today } from "@/lib/domain";
 import { normalizeFood } from "@/lib/ingredient-match";
 import DishImage from "./DishImage";
 import ScrollReveal from "./ScrollReveal";
 import { PackDeckCard } from "./MotionPrimitives";
 import styles from "./CuratedPackDetail.module.css";
-import { DishQuantity } from "./ShoppingCart";
+import { DishQuantity, useShoppingCart } from "./ShoppingCart";
 import ProductReviews from "./ProductReviews";
 import { dishHref } from "@/lib/shopping-cart";
 import type { Ingredient, Recipe, Session } from "@/lib/types";
@@ -246,9 +247,29 @@ export function CuratedWeeklyPackDetail({
   user?: Session["user"];
 }) {
   useCatalogRefresh();
-  const [days, setDays] = useState([0, 1, 2, 3, 4, 5, 6]),
-    [servings, setServings] = useState<1 | 2>(1),
-    [notice, setNotice] = useState("");
+  const { addWeeklyPack, weeklyPacks } = useShoppingCart();
+  const currentDay = today();
+  const defaultDayIndices = [0, 1, 2, 3, 4, 5, 6].filter(
+    (d) => addDays(pack.week_start, d) >= currentDay,
+  );
+  const validDayIndices = DEMO_CONFIG.allowPastMenuItemsInDemo
+    ? [0, 1, 2, 3, 4, 5, 6]
+    : defaultDayIndices;
+  const existingInCart = weeklyPacks.find(
+    (wp) => wp.packId === pack.id && wp.weekStart === pack.week_start,
+  );
+  const [days, setDays] = useState<number[]>(() =>
+    existingInCart?.dayIndices.filter((d) => validDayIndices.includes(d))
+      ?.length
+      ? existingInCart.dayIndices.filter((d) => validDayIndices.includes(d))
+      : defaultDayIndices.length
+        ? defaultDayIndices
+        : validDayIndices,
+  );
+  const [servings, setServings] = useState<1 | 2>(
+    existingInCart?.servings ?? 1,
+  );
+  const [notice, setNotice] = useState("");
   const total = pack.dailyPrices
     .filter((d) => days.includes(d.dayIndex))
     .reduce(
@@ -256,18 +277,23 @@ export function CuratedWeeklyPackDetail({
       0,
     );
   function save() {
+    const activeDays = days.filter((d) => validDayIndices.includes(d));
+    if (!activeDays.length) {
+      setNotice("Chọn ít nhất một ngày ăn từ hôm nay trở đi.");
+      return;
+    }
     try {
-      sessionStorage.setItem(
-        "mealprep:weekly-package-cart:" + pack.id,
-        JSON.stringify({
-          packId: pack.id,
-          weekStart: pack.week_start,
-          days,
-          servings,
-          revision: pack.revision,
-        }),
+      addWeeklyPack({
+        packId: pack.id,
+        packName: pack.name,
+        weekStart: pack.week_start,
+        dayIndices: activeDays,
+        servings,
+        revision: pack.revision,
+      });
+      setNotice(
+        `Đã thêm gói ${pack.name} (${activeDays.length} ngày · ${activeDays.length * 2} bữa · ${servings} người) vào giỏ hàng.`,
       );
-      setNotice("Đã lưu gói trong giỏ tạm. Chưa tạo đơn hàng.");
     } catch {
       setNotice("Không lưu được giỏ. Kiểm tra quyền lưu dữ liệu trình duyệt.");
     }
@@ -292,28 +318,41 @@ export function CuratedWeeklyPackDetail({
           <fieldset className="wp-day-options">
             <legend>Chọn ngày ăn</legend>
             <div className="wp-day-checkboxes">
-              {PACK_DAYS.map((day, d) => (
-                <label key={day} className={days.includes(d) ? "selected" : ""}>
-                  <input
-                    type="checkbox"
-                    aria-label={day}
-                    checked={days.includes(d)}
-                    onChange={() =>
-                      setDays((current) =>
-                        current.includes(d)
-                          ? current.filter((x) => x !== d)
-                          : [...current, d],
-                      )
-                    }
-                  />
-                  <span className="wp-day-date">
-                    {day}
-                    <time dateTime={addDays(pack.week_start, d)}>
-                      {packDateLabel(addDays(pack.week_start, d))}
-                    </time>
-                  </span>
-                </label>
-              ))}
+              {PACK_DAYS.map((day, d) => {
+                const iso = addDays(pack.week_start, d);
+                const expired =
+                  !DEMO_CONFIG.allowPastMenuItemsInDemo && iso < currentDay;
+                const displayIso =
+                  DEMO_CONFIG.allowPastMenuItemsInDemo && iso < currentDay
+                    ? nextWeekdayOccurrence(iso)
+                    : iso;
+                return (
+                  <label
+                    key={day}
+                    className={`${days.includes(d) ? "selected" : ""} ${expired ? "expired" : ""}`}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={day}
+                      disabled={expired}
+                      checked={!expired && days.includes(d)}
+                      onChange={() =>
+                        setDays((current) =>
+                          current.includes(d)
+                            ? current.filter((x) => x !== d)
+                            : [...current, d].sort((a, b) => a - b),
+                        )
+                      }
+                    />
+                    <span className="wp-day-date">
+                      {day}
+                      <time dateTime={displayIso}>
+                        {expired ? "Đã qua" : packDateLabel(displayIso)}
+                      </time>
+                    </span>
+                  </label>
+                );
+              })}
             </div>
           </fieldset>
           <fieldset className="wp-portions">
@@ -339,6 +378,7 @@ export function CuratedWeeklyPackDetail({
           </div>
           <div className="wp-action-buttons">
             <button
+              type="button"
               className="wp-btn-cart"
               disabled={!days.length}
               onClick={save}
@@ -351,7 +391,10 @@ export function CuratedWeeklyPackDetail({
           </div>
           {notice && (
             <p className={styles.notice} role="status">
-              {notice}
+              {notice}{" "}
+              <Link href="/cart" className={commerceStyles.cartLink}>
+                Xem giỏ hàng →
+              </Link>
             </p>
           )}
         </div>
@@ -782,16 +825,20 @@ export function LiveMealCatalog({
                 </span>
                 <strong>{currency(r.data.price)} / phần</strong>
                 <p>
-                  {!r.data.directSale &&
+                  {!DEMO_CONFIG.allowPastMenuItemsInDemo &&
                   catalogDay &&
-                  r.data.openDays.every((day) => day < catalogDay)
+                  ((r.data.menuSlot?.day && r.data.menuSlot.day < catalogDay) ||
+                    (r.data.openDays.length > 0 &&
+                      r.data.openDays.every((day) => day < catalogDay)))
                     ? "Đã qua ngày phục vụ"
                     : r.data.menuState === "OPEN"
                       ? "Đã mở bán"
-                      : "Xem trước · Chưa mở bán"}
+                      : r.data.menuState === "PENDING_STOCK"
+                        ? "Chưa đủ nguyên liệu"
+                        : "Xem trước · Chưa mở bán"}
                 </p>
                 <div className={commerceStyles.cardActions}>
-                  <DishQuantity recipe={r} />
+                  <DishQuantity recipe={r} catalogDay={catalogDay || undefined} />
                 </div>
               </div>
             </article>

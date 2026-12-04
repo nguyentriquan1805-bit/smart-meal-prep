@@ -4,6 +4,7 @@ import { requireKitchenPermission } from "@/lib/kitchen-permissions";
 import { kitchenOperation } from "@/lib/kitchen-operations";
 import { saveRecipeVersion } from "@/lib/recipe-versions";
 import { updateIngredient } from "@/lib/ingredient-service";
+import { ingredientPriceSchema, saveIngredientPrices } from "@/lib/ingredient-prices";
 import { classifyIngredientsWithAI } from "@/lib/ingredient-classifier";
 import { CATEGORY_PRESETS, isMassOrVolumeUnit } from "@/lib/ingredient-meta";
 import { inventoryAction, menuStock } from "@/lib/inventory";
@@ -21,6 +22,7 @@ import {
 import { pool, transaction } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { AppError } from "@/lib/errors";
+import { evaluatePromoCode } from "@/lib/cart-promotions";
 import { profileSchema, standardSchema, addressSchema } from "@/lib/validation";
 import {
   catalog,
@@ -46,7 +48,36 @@ import {
 } from "@/lib/credits";
 import { callAI } from "@/lib/ai";
 import { today, totals, weekStart } from "@/lib/domain";
-import type { DraftData } from "@/lib/types";
+import {
+  DEFAULT_EVENING_WINDOW,
+  DEFAULT_LUNCH_WINDOW,
+  defaultCutoffIso,
+  resolveWindow,
+  type DeliveryWindowId,
+} from "@/lib/delivery-config";
+import {
+  buildReschedulePlan,
+  deleteCustomerAddress,
+  ensureDeliveryTimeSlots,
+  getDeliverySlotStates,
+  listCustomerAddresses,
+  rescheduleOrder,
+  saveCustomerAddress,
+  updateDraftDeliveryPlan,
+} from "@/lib/delivery-service";
+import {
+  buildReorderPreview,
+  cancelCustomerOrder,
+  changeAccountPassword,
+  confirmPasswordReset,
+  createReorderDraft,
+  createSupportTicket,
+  getAccountOverview,
+  requestPasswordReset,
+  updateAccountBasic,
+  updateAccountDietaryProfile,
+} from "@/lib/account-service";
+import type { DraftData, Order } from "@/lib/types";
 import { kitchenAction } from "@/lib/kitchen-service";
 import { sourceIngredientIssues } from "@/lib/ingredient-match";
 import { recipeSourceAction } from "@/lib/recipe-source-service";
@@ -122,6 +153,7 @@ async function handle(
           email: z.email().max(150),
           password: z.string().min(10).max(100),
           name: z.string().min(2).max(100).optional(),
+          customerOnly: z.boolean().optional(),
         })
         .parse(body);
       let user = (
@@ -144,6 +176,11 @@ async function handle(
         );
       } else if (!user || !verifyPassword(input.password, user.password_hash))
         throw new AppError("Email hoặc mật khẩu chưa đúng.", 401);
+      else if (input.customerOnly && user.role !== "CUSTOMER")
+        throw new AppError(
+          "Hãy đăng nhập bằng tài khoản khách hàng để tạo thực đơn.",
+          403,
+        );
       const old = await session();
       const fresh = await createSession(user.id);
       if (old && !old.user)
@@ -172,7 +209,9 @@ async function handle(
     }
     if (path === "drafts/cart") {
       const s = await requireSession();
-      const data = await cartQuote(body.items);
+      const quoteInput =
+        Array.isArray(body?.items) && !body?.weeklyPacks ? body.items : body;
+      const data = await cartQuote(quoteInput);
       return NextResponse.json(await createDraft(s, data));
     }
     if (path === "drafts/standard") {
@@ -267,7 +306,7 @@ async function handle(
         const user = await requireUser("CUSTOMER");
         await getOwned("plans", id, user);
         const balance = await wallet(user.user.id);
-        if (balance.swap_credits < 1)
+        if (!balance.unlimited && balance.swap_credits < 1)
           throw new AppError(
             "Bạn cần 1 lượt đổi món. Nạp mã để tiếp tục.",
             402,
@@ -327,28 +366,237 @@ async function handle(
       }
     }
 
+    if (segments[0] === "addresses") {
+      const user = await requireUser();
+      if (path === "addresses/list") {
+        return NextResponse.json({
+          addresses: await listCustomerAddresses(pool, user.user.id),
+        });
+      }
+      if (path === "addresses/save") {
+        const saved = await transaction((db) =>
+          saveCustomerAddress(db, user.user.id, body),
+        );
+        return NextResponse.json({
+          address: saved,
+          addresses: await listCustomerAddresses(pool, user.user.id),
+        });
+      }
+      if (path === "addresses/delete") {
+        const v = z.object({ id: z.string().min(1) }).parse(body);
+        await transaction((db) =>
+          deleteCustomerAddress(db, user.user.id, v.id),
+        );
+        return NextResponse.json({
+          addresses: await listCustomerAddresses(pool, user.user.id),
+        });
+      }
+    }
+
+    if (segments[0] === "orders" && segments[1]) {
+      const user = await requireUser();
+      const orderId = segments[1];
+      const rescheduleSchema = z.object({
+        legId: z.string().min(1),
+        newWindow: z.enum([
+          "10:00-11:00",
+          "11:00-12:00",
+          "16:00-17:00",
+          "17:00-18:00",
+        ]),
+        newAddress: z.unknown().optional(),
+        applyFollowing: z.boolean().optional(),
+        sharedAddress: z.unknown().optional(),
+      });
+      if (segments[2] === "reschedule-preview") {
+        const parsed = rescheduleSchema.parse(body);
+        const orderRow = (
+          await pool.query(
+            `SELECT o.*,COALESCE((SELECT jsonb_agg(d ORDER BY d.day,COALESCE(d.delivery_window,CASE WHEN d.shift='LUNCH' THEN '11:00-12:00' ELSE '17:00-18:00' END)) FROM deliveries d WHERE d.order_id=o.id),'[]') AS deliveries FROM orders o WHERE o.id=$1 AND o.user_id=$2`,
+            [orderId, user.user.id],
+          )
+        ).rows[0] as Order | undefined;
+        if (!orderRow) throw new AppError("Không tìm thấy đơn hàng.", 404);
+        const plan = await buildReschedulePlan(pool, orderRow, parsed);
+        return NextResponse.json({
+          oldShipping: plan.oldShipping,
+          newShipping: plan.newShipping,
+          shippingDelta: plan.shippingDelta,
+          oldLegs: plan.oldLegs,
+          newLegs: plan.newLegs,
+          skippedLegs: plan.skippedLegs,
+        });
+      }
+      if (segments[2] === "reschedule") {
+        const parsed = rescheduleSchema.parse(body);
+        return NextResponse.json(
+          await rescheduleOrder(user, orderId, { ...parsed, confirm: true }),
+        );
+      }
+      if (segments[2] === "cancel") {
+        return NextResponse.json(await cancelCustomerOrder(user, orderId));
+      }
+      if (segments[2] === "reorder-preview") {
+        return NextResponse.json(await buildReorderPreview(user, orderId));
+      }
+      if (segments[2] === "reorder-checkout") {
+        const parsed = z
+          .object({
+            selections: z
+              .array(
+                z.object({
+                  recipeId: z.string().min(1).max(200),
+                  servings: z.union([z.literal(1), z.literal(2)]),
+                }),
+              )
+              .min(1)
+              .max(42),
+          })
+          .parse(body);
+        return NextResponse.json(
+          await createReorderDraft(user, orderId, parsed.selections),
+        );
+      }
+    }
+
+    if (path === "account/overview") {
+      const user = await requireUser();
+      return NextResponse.json(await getAccountOverview(user));
+    }
+    if (path === "account/update-basic") {
+      const user = await requireUser();
+      const parsed = z
+        .object({
+          name: z.string().trim().min(2, "Nhập họ tên ít nhất 2 ký tự.").max(100),
+          phone: z
+            .string()
+            .trim()
+            .refine((v) => !v || /^0\d{9}$/.test(v), "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.")
+            .optional(),
+          preferredLunchWindow: z.string().trim().max(30).optional(),
+          preferredEveningWindow: z.string().trim().max(30).optional(),
+        })
+        .parse(body);
+      return NextResponse.json({
+        user: await updateAccountBasic(user, parsed),
+      });
+    }
+    if (path === "account/update-dietary") {
+      const user = await requireUser();
+      const parsed = z
+        .object({
+          sex: z.enum(["male", "female", "other"]),
+          age: z.number().int().min(16).max(95),
+          height: z.number().min(120).max(230),
+          weight: z.number().min(30).max(250),
+          activity: z.number().min(1.1).max(2.2),
+          goal: z.enum(["BALANCED", "MAINTAIN", "LOSE", "GAIN", "HEALTH"]),
+          servings: z.union([z.literal(1), z.literal(2)]),
+          avoid: z.array(z.string().max(40)).max(10),
+          dislikes: z.array(z.string().max(40)).max(10),
+          diet: z
+            .enum(["TRADITIONAL", "VEGAN", "VEGETARIAN", "KETO", "PALEO", "MEDITERRANEAN"])
+            .optional(),
+        })
+        .parse(body);
+      return NextResponse.json(await updateAccountDietaryProfile(user, parsed));
+    }
+    if (path === "support/create") {
+      const user = await requireUser();
+      await rateLimit(`support:${user.user.id}`, 10);
+      const parsed = z
+        .object({
+          orderId: z.string().max(100).nullable().optional(),
+          deliveryId: z.string().max(100).nullable().optional(),
+          category: z.enum([
+            "MISSING_SEASONING",
+            "DAMAGED_INGREDIENT",
+            "LATE_DELIVERY",
+            "WRONG_ITEM",
+            "OTHER",
+          ]),
+          subject: z.string().trim().min(3, "Nhập tiêu đề hỗ trợ.").max(120),
+          description: z.string().trim().min(8, "Mô tả ngắn vấn đề gặp phải (tối thiểu 8 ký tự).").max(800),
+        })
+        .parse(body);
+      return NextResponse.json({
+        ticket: await createSupportTicket(user, parsed),
+      });
+    }
+    if (path === "auth/change-password") {
+      const user = await requireUser();
+      await rateLimit(`pw:${user.user.id}`, 10);
+      const parsed = z
+        .object({
+          currentPassword: z.string().min(6).max(100),
+          newPassword: z.string().min(10, "Mật khẩu mới cần ít nhất 10 ký tự.").max(100),
+        })
+        .parse(body);
+      return NextResponse.json(
+        await changeAccountPassword(user, parsed.currentPassword, parsed.newPassword),
+      );
+    }
+    if (path === "auth/forgot-password") {
+      await rateLimit(
+        `forgot:${req.headers.get("x-forwarded-for") || "local"}`,
+        10,
+      );
+      const parsed = z
+        .object({
+          identifier: z.string().trim().min(3, "Nhập email hoặc số điện thoại.").max(150),
+        })
+        .parse(body);
+      return NextResponse.json(await requestPasswordReset(parsed.identifier));
+    }
+    if (path === "auth/reset-password") {
+      await rateLimit(
+        `reset:${req.headers.get("x-forwarded-for") || "local"}`,
+        10,
+      );
+      const parsed = z
+        .object({
+          identifier: z.string().trim().min(3).max(150),
+          code: z.string().trim().min(4).max(20),
+          newPassword: z.string().min(10, "Mật khẩu mới cần ít nhất 10 ký tự.").max(100),
+        })
+        .parse(body);
+      return NextResponse.json(
+        await confirmPasswordReset(parsed.identifier, parsed.code, parsed.newPassword),
+      );
+    }
+
     if (segments[0] === "drafts" && segments[1]) {
       const s = await requireSession();
       const id = segments[1];
       if (segments[2] === "confirm") {
         const user = await requireUser();
         await rateLimit(`order:${user.hash}`, 20);
-        return NextResponse.json(
-          await confirmOrder(user, id, addressSchema.parse(body)),
-        );
+        const hasLegacyAddr =
+          body &&
+          typeof body === "object" &&
+          ("street" in body || "address" in body || "district" in body);
+        const rawAddr =
+          hasLegacyAddr && !("defaultAddress" in body)
+            ? addressSchema.parse(body)
+            : body;
+        return NextResponse.json(await confirmOrder(user, id, rawAddr));
       }
       if (segments[2] === "refresh") {
         return NextResponse.json(
           await transaction(async (db) => {
             const d = await getOwned("checkout_drafts", id, s, db, true);
             const fresh = await refreshQuote(d.data, db);
-            const problems = await availability(db, fresh.meals);
+            const problems = await availability(db, fresh.meals, false, fresh.weeklyPlan);
             if (problems.length) throw new AppError(problems.join(" "), 409);
             await db.query("UPDATE checkout_drafts SET data=$1 WHERE id=$2", [
               fresh,
               id,
             ]);
-            return { data: fresh };
+            const slotStates = await getDeliverySlotStates(
+              db,
+              fresh.meals.map((m) => m.deliveryDay || m.day),
+            );
+            return { data: fresh, slotStates };
           }),
         );
       }
@@ -356,30 +604,199 @@ async function handle(
         return NextResponse.json(
           await transaction(async (db) => {
             const draft = await getOwned("checkout_drafts", id, s, db, true);
+            const data = draft.data as DraftData;
+            if (Array.isArray(body?.deliveries)) {
+              const input = z
+                .object({
+                  deliveries: z
+                    .array(
+                      z.object({
+                        slotId: z.string(),
+                        shift: z.enum(["LUNCH", "EVENING"]).optional(),
+                        deliveryWindow: z
+                          .enum([
+                            "10:00-11:00",
+                            "11:00-12:00",
+                            "16:00-17:00",
+                            "17:00-18:00",
+                          ])
+                          .optional(),
+                      }),
+                    )
+                    .max(28),
+                })
+                .parse(body);
+              for (const m of data.meals) {
+                const d = input.deliveries.find((item) => item.slotId === m.id);
+                if (d) {
+                  const targetWin: DeliveryWindowId =
+                    d.deliveryWindow ??
+                    (d.shift === "LUNCH"
+                      ? DEFAULT_LUNCH_WINDOW
+                      : DEFAULT_EVENING_WINDOW);
+                  if (
+                    m.meal === "LUNCH" &&
+                    resolveWindow(targetWin).shift !== "LUNCH"
+                  )
+                    throw new AppError("Bữa trưa cần nhận trong ca trưa.");
+                  m.deliveryWindow = targetWin;
+                  m.shift = resolveWindow(targetWin).shift;
+                }
+              }
+              totals(data);
+              const problems = await availability(
+                db,
+                data.meals,
+                false,
+                data.weeklyPlan,
+              );
+              if (problems.length) throw new AppError(problems.join(" "), 409);
+              await db.query(
+                "UPDATE checkout_drafts SET data=$1 WHERE id=$2",
+                [data, id],
+              );
+              return { data, flaggedSlots: [] };
+            }
             const input = z
               .object({
-                deliveries: z
-                  .array(
-                    z.object({
-                      slotId: z.string(),
-                      shift: z.enum(["LUNCH", "EVENING"]),
-                    }),
-                  )
-                  .max(14),
+                defaultAddress: z.unknown().optional(),
+                slotId: z.string().optional(),
+                legKey: z.string().optional(),
+                day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+                meal: z.enum(["LUNCH", "DINNER"]).optional(),
+                deliveryWindow: z
+                  .enum([
+                    "10:00-11:00",
+                    "11:00-12:00",
+                    "16:00-17:00",
+                    "17:00-18:00",
+                  ])
+                  .optional(),
+                deliveryAddress: z.unknown().optional(),
+                applyFollowingScope: z
+                  .enum(["NONE", "FOLLOWING_LUNCH", "FOLLOWING_DINNER"])
+                  .optional(),
+                applyAddressFollowing: z.boolean().optional(),
+                sharedAddress: z.unknown().optional(),
+                mergeDinnerToLunch: z.boolean().optional(),
+                splitDinnerToEvening: z.boolean().optional(),
               })
               .parse(body);
-            const data = draft.data as DraftData;
-            for (const m of data.meals) {
-              const d = input.deliveries.find((d) => d.slotId === m.id);
-              if (d) {
-                if (m.meal === "LUNCH" && d.shift !== "LUNCH")
-                  throw new AppError("Bữa trưa cần nhận trong ca trưa.");
-                m.shift = d.shift;
-              }
+            const result = await updateDraftDeliveryPlan(db, data, input);
+            if (!result.needsSharedAddress) {
+              const problems = await availability(
+                db,
+                result.data.meals,
+                false,
+                result.data.weeklyPlan,
+              );
+              if (problems.length) throw new AppError(problems.join(" "), 409);
+              await db.query(
+                "UPDATE checkout_drafts SET data=$1 WHERE id=$2",
+                [result.data, id],
+              );
             }
+            const slotStates = await getDeliverySlotStates(
+              db,
+              result.data.meals.map((m) => m.deliveryDay || m.day),
+            );
+            return { ...result, slotStates };
+          }),
+        );
+      }
+      if (segments[2] === "options") {
+        return NextResponse.json(
+          await transaction(async (db) => {
+            const draft = await getOwned("checkout_drafts", id, s, db, true);
+            const data = draft.data as DraftData;
+            const input = z
+              .object({
+                deliverySpeed: z
+                  .enum(["PRIORITY", "STANDARD", "SAVER"])
+                  .optional(),
+                deliveryNote: z.string().max(200).optional(),
+                promoCode: z.string().max(40).nullable().optional(),
+                itemQuantity: z
+                  .object({
+                    mealId: z.string().min(1),
+                    quantity: z.number().int().min(1).max(20),
+                  })
+                  .optional(),
+                paymentMethod: z
+                  .object({
+                    group: z.string().min(1).max(40),
+                    providerId: z.string().max(40).optional(),
+                    label: z.string().min(1).max(80),
+                    detail: z.string().max(80).optional(),
+                  })
+                  .optional(),
+              })
+              .parse(body);
+
+            if (input.deliverySpeed) {
+              data.deliverySpeed = input.deliverySpeed;
+            }
+            if (input.deliveryNote !== undefined) {
+              data.deliveryNote = input.deliveryNote.trim();
+            }
+            if (input.paymentMethod) {
+              data.paymentMethod = input.paymentMethod;
+            }
+            if (input.itemQuantity) {
+              const targetMeal = data.meals.find(
+                (m) => m.id === input.itemQuantity!.mealId,
+              );
+              if (!targetMeal) {
+                throw new AppError("Không tìm thấy món trong đơn hàng.", 404);
+              }
+              const unit =
+                targetMeal.unitPrice ??
+                Math.round(targetMeal.price / Math.max(1, targetMeal.quantity ?? 1));
+              targetMeal.unitPrice = unit;
+              targetMeal.quantity = input.itemQuantity.quantity;
+              targetMeal.price = unit * input.itemQuantity.quantity;
+            }
+
             totals(data);
-            const problems = await availability(db, data.meals);
-            if (problems.length) throw new AppError(problems.join(" "), 409);
+
+            const activePromoCode =
+              input.promoCode === undefined
+                ? data.promoCode
+                : input.promoCode === null
+                  ? ""
+                  : input.promoCode;
+            if (activePromoCode && activePromoCode.trim()) {
+              const foodAfterBundle = Math.max(
+                0,
+                data.subtotal - (data.bundleDiscount ?? 0),
+              );
+              const promo = evaluatePromoCode(
+                activePromoCode,
+                foodAfterBundle,
+                data.shipping || 15000,
+              );
+              if (!promo.valid) {
+                if (input.promoCode !== undefined) {
+                  throw new AppError(
+                    promo.error ?? "Mã giảm giá không hợp lệ.",
+                    422,
+                  );
+                }
+                delete data.promoCode;
+                delete data.promoDiscount;
+                delete data.promoLabel;
+              } else {
+                data.promoCode = promo.code;
+                data.promoDiscount = promo.discount;
+                data.promoLabel = promo.label;
+              }
+            } else if (input.promoCode !== undefined) {
+              delete data.promoCode;
+              delete data.promoDiscount;
+              delete data.promoLabel;
+            }
+
+            totals(data);
             await db.query("UPDATE checkout_drafts SET data=$1 WHERE id=$2", [
               data,
               id,
@@ -409,6 +826,47 @@ async function handle(
           "Nhập dự kiến bằng Excel hoặc ghi nhận thực nhập theo ngày.",
           410,
         );
+      if (path === "kitchen/delivery-slots") {
+        await requireKitchenPermission(pool, s, "MANAGE");
+        const v = z
+          .object({
+            day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+            deliveryWindow: z.enum([
+              "10:00-11:00",
+              "11:00-12:00",
+              "16:00-17:00",
+              "17:00-18:00",
+            ]),
+            capacity: z.number().int().min(0).max(500),
+            disabled: z.boolean().default(false),
+            cutoffAt: z.string().datetime({ offset: true }).optional(),
+          })
+          .parse(body);
+        const spec = resolveWindow(v.deliveryWindow);
+        await transaction(async (db) => {
+          await ensureDeliveryTimeSlots(db, [
+            { day: v.day, deliveryWindow: spec.id },
+          ]);
+          await db.query(
+            "UPDATE delivery_time_slots SET capacity=$3, disabled=$4, cutoff_at=COALESCE($5, cutoff_at) WHERE day=$1 AND delivery_window=$2",
+            [
+              v.day,
+              spec.id,
+              v.capacity,
+              v.disabled,
+              v.cutoffAt ?? defaultCutoffIso(v.day, spec.id),
+            ],
+          );
+          await db.query(
+            "UPDATE delivery_shifts SET capacity = GREATEST(capacity, COALESCE((SELECT SUM(capacity) FROM delivery_time_slots WHERE day=$1 AND shift=$2 AND NOT disabled), $3)) WHERE day=$1 AND shift=$2",
+            [v.day, spec.shift, v.capacity],
+          );
+        });
+        return NextResponse.json({
+          ok: true,
+          slotStates: await getDeliverySlotStates(pool, [v.day]),
+        });
+      }
       if (
         [
           "kitchen/menu-regenerate",
@@ -593,6 +1051,7 @@ async function handle(
               .default([]),
             packSize: z.number().positive().nullable().optional(),
             packUnit: z.enum(["g", "ml"]).nullable().optional(),
+            prices: ingredientPriceSchema.optional(),
           })
           .parse(body);
         await requireKitchenPermission(
@@ -638,6 +1097,7 @@ async function handle(
             "INSERT INTO ingredient_stock(day,ingredient_id,expected) SELECT DISTINCT day,$1,0 FROM delivery_shifts",
             [v.id],
           );
+          await saveIngredientPrices(db, [{ ingredientId: v.id, prices: v.prices }]);
         });
         return NextResponse.json({ ok: true });
       }

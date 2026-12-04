@@ -10,7 +10,7 @@ export async function session(): Promise<Session | null> {
   if (!token) return null;
   const hash = tokenHash(token);
   const r = await pool.query(
-    "SELECT u.id,u.name,u.email,u.role FROM sessions s LEFT JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()",
+    "SELECT u.id,u.name,u.email,u.role,u.phone,u.preferred_lunch_window,u.preferred_evening_window FROM sessions s LEFT JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()",
     [hash],
   );
   if (!r.rowCount) return null;
@@ -36,9 +36,10 @@ export async function createSession(
   });
   const user = userId
     ? (
-        await pool.query("SELECT id,name,email,role FROM users WHERE id=$1", [
-          userId,
-        ])
+        await pool.query(
+          "SELECT id,name,email,role,phone,preferred_lunch_window,preferred_evening_window FROM users WHERE id=$1",
+          [userId],
+        )
       ).rows[0]
     : null;
   return { hash, user };

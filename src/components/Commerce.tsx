@@ -1,25 +1,75 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type {
+  DeliveryAddress,
   DraftData,
   Meal,
   Order,
   Session,
   Wallet,
   CreditCode,
+  CustomerSupportTicket,
 } from "@/lib/types";
+import {
+  type DeliveryWindowId,
+  type SlotStateView,
+  formatAddressLine,
+  groupDeliveryLegs,
+  isWindowExpired,
+  resolveWindow,
+  sameDeliveryAddress,
+  windowLabel,
+} from "@/lib/delivery-config";
+import type { FlaggedSlot } from "@/lib/delivery-service";
 import {
   totals,
   currency,
   dateLabel,
   mealLabel,
-  shiftLabel,
   statusLabels,
+  today,
 } from "@/lib/domain";
-import { api, errorText, Notice, Drawer, MealDetail, Field } from "./ui";
-import { CreditStrip, CodeCard } from "./Credits";
+import {
+  DEFAULT_PAYMENT_SELECTION,
+  DELIVERY_SPEED_OPTIONS,
+  detectCardBrand,
+  getDeliverySpeedOption,
+  NAPAS_BANKS,
+  paymentCtaLabel,
+  paymentDisplaySummary,
+  validateAtmCard,
+  validateInternationalCard,
+  type DeliverySpeedId,
+  type DemoOutcomeMode,
+  type PaymentSelection,
+} from "@/lib/checkout-payment";
+import { api, APointLoader, errorText, Notice, Drawer, MealDetail } from "./ui";
+import { CodeCard } from "./Credits";
 import { removePurchasedCartItems } from "./ShoppingCart";
+import { ReorderReviewDrawer, SupportTicketDrawer } from "./Account";
+import {
+  AddressPickerDrawer,
+  RescheduleOrderDrawer,
+  SharedAddressDrawer,
+  TimeWindowPickerDrawer,
+} from "./DeliveryPickers";
+import {
+  DemoOutcomePills,
+  EWalletModal,
+  OtpModal,
+  PaymentMethodModal,
+  VietQrModal,
+  VoucherPickerModal,
+} from "./CheckoutPaymentModals";
+
+const planMealStatusLabels: Record<string, string> = {
+  EXPIRED: "Đã qua ngày",
+  PREVIEW: "Chưa mở bán",
+  NEEDS_REVIEW: "Bếp đang kiểm tra",
+  PENDING_STOCK: "Chưa đủ nguyên liệu",
+};
+
 export function Plan({
   initial,
   balance,
@@ -45,15 +95,23 @@ export function Plan({
   const [selected, setSelected] = useState<string[]>(
     initial.data.meals.filter((m) => m.orderable).map((m) => m.id),
   );
+  const selectableIds = new Set(
+    data.meals.filter((meal) => meal.orderable).map((meal) => meal.id),
+  );
+  const allSelected =
+    selectableIds.size > 0 &&
+    [...selectableIds].every((id) => selected.includes(id));
   const selectedData = totals({
     ...data,
-    meals: data.meals.filter((m) => selected.includes(m.id) && m.orderable),
+    meals: data.meals.filter(
+      (meal) => selectableIds.has(meal.id) && selected.includes(meal.id),
+    ),
   });
   async function openReplacement(m: Meal) {
     setReplacing(m);
     setOptions([]);
     setDialogError("");
-    if (!wallet || wallet.swap_credits < 1) {
+    if (!wallet || (!wallet.unlimited && wallet.swap_credits < 1)) {
       setDialogError(
         "Bạn cần 1 lượt đổi món. Mua gói lượt hoặc nạp mã quà từ đơn meal kit để tiếp tục.",
       );
@@ -107,8 +165,6 @@ export function Plan({
           món theo ý bạn.
         </p>
       </div>
-      <p className="ai-status">{data.aiStatus || "Gợi ý theo tiêu chí"}</p>
-      <CreditStrip balance={wallet} />
       {!!data.planNotes?.length && (
         <Notice>
           <strong>Theo thói quen của bạn</strong>
@@ -127,6 +183,16 @@ export function Plan({
       )}
       <div className="commerce-grid">
         <div className="plan-list">
+          <div className="plan-selection">
+            <button
+              className="secondary"
+              type="button"
+              disabled={busy || selectableIds.size === 0}
+              onClick={() => setSelected(allSelected ? [] : [...selectableIds])}
+            >
+              {allSelected ? "Bỏ chọn hết" : "Chọn hết"}
+            </button>
+          </div>
           {[...new Set(data.meals.map((m) => m.day))].sort().map((day) => (
             <section className="day-section" key={day}>
               <h2>{dateLabel(day)}</h2>
@@ -143,32 +209,37 @@ export function Plan({
                         {mealLabel(m.meal)} ·{" "}
                         {m.orderable
                           ? "Đang mở bán"
-                          : m.menuState === "NEEDS_REVIEW"
-                            ? "Bếp đang kiểm tra"
-                            : "Chờ mở bán"}
+                          : (planMealStatusLabels[m.menuState ?? ""] ??
+                            "Chưa mở bán")}
                       </span>
                       <label className="check-line">
                         <input
                           type="checkbox"
-                          disabled={!m.orderable || busy}
-                          checked={!!m.orderable && selected.includes(m.id)}
-                          onChange={(e) =>
-                            setSelected(
-                              e.target.checked
-                                ? [...selected, m.id]
-                                : selected.filter((id) => id !== m.id),
-                            )
+                          disabled={busy || !selectableIds.has(m.id)}
+                          checked={
+                            selectableIds.has(m.id) && selected.includes(m.id)
                           }
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setSelected((current) =>
+                              checked
+                                ? [...current, m.id]
+                                : current.filter((id) => id !== m.id),
+                            );
+                          }}
                         />
                         Chọn mua bữa này
                       </label>
-                      {!m.orderable && (
-                        <p className="small">
-                          {m.availabilityReason ??
-                            "Kế hoạch đã lưu; bữa này chưa nhận đơn."}
-                        </p>
+                      {!m.orderable && m.availabilityReason && (
+                        <p className="small">{m.availabilityReason}</p>
                       )}
                       <h3>{m.name}</h3>
+                      {data.weeklyPlan &&
+                        m.reason &&
+                        m.reason !==
+                          "Món thay từ danh sách tuần, phù hợp các điều kiện đã chọn." && (
+                          <p className="small">{m.reason}</p>
+                        )}
                       <p>
                         {m.servings} phần · {m.kcal} kcal / phần ước tính ·{" "}
                         {m.minutes} phút
@@ -176,6 +247,7 @@ export function Plan({
                       <strong>{currency(m.price)}</strong>
                       <div className="row-actions">
                         <button
+                          type="button"
                           className="text-button"
                           onClick={() => setDetail(m)}
                           aria-label={`Xem chi tiết ${m.name}, ${mealLabel(m.meal)} ${dateLabel(day)}`}
@@ -183,6 +255,7 @@ export function Plan({
                           Xem chi tiết
                         </button>
                         <button
+                          type="button"
                           className="text-button"
                           onClick={() => openReplacement(m)}
                           aria-label={`Đổi món ${mealLabel(m.meal)} ${dateLabel(day)}`}
@@ -212,19 +285,16 @@ export function Plan({
               <dd>{currency(selectedData.subtotal)}</dd>
             </div>
             <div>
-              <dt>Phí giao dự kiến</dt>
-              <dd>{currency(selectedData.shipping)}</dd>
+              <dt>Phí vận chuyển</dt>
+              <dd className="small">Chưa tính</dd>
             </div>
             <div className="total">
-              <dt>Tổng dự kiến</dt>
-              <dd aria-live="polite">{currency(selectedData.total)}</dd>
+              <dt>Tạm tính món</dt>
+              <dd aria-live="polite">{currency(selectedData.subtotal)}</dd>
             </div>
           </dl>
-          <p className="small">
-            Phí giao 15.000 ₫ / lượt. Bạn chọn ca và xem kit của từng lượt ở
-            bước tiếp theo.
-          </p>
           <button
+            type="button"
             className="full"
             disabled={busy || !selectedData.meals.length}
             onClick={async () => {
@@ -244,16 +314,6 @@ export function Plan({
           >
             {busy ? "Đang kiểm tra…" : "Đặt các bữa đã chọn"}
           </button>
-          <p className="small">
-            Kế hoạch chưa giữ hàng. Chỉ các bữa đã chọn được tính tiền và giữ
-            nguyên liệu khi xác nhận đơn. Thanh toán và giao nhận mô phỏng.
-          </p>
-          {data.target && (
-            <p className="small">
-              Mục tiêu mỗi bữa: {data.target} kcal / phần. Định lượng nằm trong
-              giới hạn đã duyệt; kcal thực tế có thể khác mục tiêu.
-            </p>
-          )}
         </aside>
       </div>
       {detail && (
@@ -273,19 +333,29 @@ export function Plan({
             giữ nguyên.
           </p>
           <p className="small">
-            Lưu đổi bữa thành công dùng 1 lượt đổi món. Bạn còn{" "}
-            {wallet?.swap_credits || 0} lượt.
+            {wallet?.unlimited
+              ? "Tài khoản demo được đổi món không giới hạn lượt."
+              : `Lưu đổi bữa thành công dùng 1 lượt đổi món. Bạn còn ${wallet?.swap_credits || 0} lượt.`}
           </p>
           {loading ? (
-            <Notice>Đang tìm món và kiểm tra nguyên liệu của cả plan…</Notice>
+            <div style={{ padding: "24px 0", textAlign: "center" }}>
+              <APointLoader
+                size="md"
+                tone="green"
+                label={
+                  data.weeklyPlan
+                    ? "Đang tìm món phù hợp với nguyên liệu dự kiến…"
+                    : "Đang tìm món và kiểm tra nguyên liệu của cả thực đơn…"
+                }
+              />
+            </div>
           ) : (
             <>
               <p className="small">{ai}</p>
               {!options.length && !dialogError && (
                 <Notice>
-                  Không còn lựa chọn phù hợp lịch, khẩu vị, ngân sách và nguyên
-                  liệu dùng chung. Bạn có thể giữ món hiện tại hoặc tạo lại
-                  lịch.
+                  Không còn lựa chọn phù hợp lịch, khẩu vị, ngân sách và tiêu chí
+                  bữa ăn. Bạn có thể giữ món hiện tại hoặc tạo lại lịch.
                 </Notice>
               )}
               {options.map((o) => (
@@ -317,6 +387,7 @@ export function Plan({
                     </span>
                   </p>
                   <button
+                    type="button"
                     className="full secondary"
                     disabled={busy}
                     onClick={() => replace(o.meal)}
@@ -338,326 +409,1098 @@ export function Plan({
     </div>
   );
 }
+
 export function Checkout({
   initial,
   user,
+  initialAddresses = [],
+  initialSlotStates = [],
 }: {
   initial: { id: string; data: DraftData };
   user: Session["user"];
+  initialAddresses?: DeliveryAddress[];
+  initialSlotStates?: SlotStateView[];
 }) {
-  const [data, setData] = useState(initial.data);
-  const [address, setAddress] = useState({
-    name: user?.name || "",
-    phone: "",
-    address: "",
-    district: "Quận 1",
-    note: "",
-  });
+  const [data, setData] = useState<DraftData>(initial.data);
+  const [savedAddresses, setSavedAddresses] =
+    useState<DeliveryAddress[]>(initialAddresses);
+  const [slotStates, setSlotStates] =
+    useState<SlotStateView[]>(initialSlotStates);
   const [busy, setBusy] = useState(false);
+  const [processingPayment, setProcessingPayment] = useState(false);
+  const confirmingRef = useRef(false);
   const [error, setError] = useState("");
-  const [fields, setFields] = useState<Record<string, string>>({});
   const [changed, setChanged] = useState(false);
   const [message, setMessage] = useState("");
+  const [flaggedSlots, setFlaggedSlots] = useState<FlaggedSlot[]>([]);
+
+  const [driverNote, setDriverNote] = useState(
+    initial.data.deliveryNote ?? initial.data.defaultAddress?.note ?? "",
+  );
+  const [payment, setPayment] = useState<PaymentSelection>(
+    DEFAULT_PAYMENT_SELECTION,
+  );
+  const [demoOutcome, setDemoOutcome] = useState<DemoOutcomeMode>("SUCCESS");
+  const [resultView, setResultView] = useState<
+    | { kind: "SUCCESS"; orderId: string; etaLabel: string; paymentLabel: string }
+    | { kind: "FAIL"; reason: string }
+    | { kind: "TIMEOUT"; reason: string }
+    | null
+  >(null);
+
+  const [voucherModalOpen, setVoucherModalOpen] = useState(false);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [activePayFlow, setActivePayFlow] = useState<
+    "VIETQR" | "EWALLET" | "OTP" | null
+  >(null);
+  const [qrSeed, setQrSeed] = useState(() => initial.id);
+
+  const [addressDrawer, setAddressDrawer] = useState<{
+    mode: "DEFAULT" | "LEG";
+    legKey?: string;
+    day?: string;
+    currentAddress?: DeliveryAddress | null;
+  } | null>(null);
+  const [slotDrawer, setSlotDrawer] = useState<{
+    legKey: string;
+    day: string;
+    mealTypes: ("LUNCH" | "DINNER")[];
+    currentWindow: DeliveryWindowId;
+  } | null>(null);
+  const [sharedPrompt, setSharedPrompt] = useState<{
+    day: string;
+    targetWindow: DeliveryWindowId;
+    candidates: DeliveryAddress[];
+    pendingInput: Record<string, unknown>;
+  } | null>(null);
+
+  const defaultAddr = data.defaultAddress ?? null;
+  const legs = groupDeliveryLegs(data.meals, defaultAddr);
+  const hasAddress = Boolean(
+    defaultAddr || legs.some((l) => Boolean(l.address)),
+  );
+  const foodSubtotalAfterDiscount = Math.max(
+    0,
+    data.subtotal - (data.discount ?? 0),
+  );
+  const displayTotal = hasAddress ? data.total : foodSubtotalAfterDiscount;
+  const speedId: DeliverySpeedId = data.deliverySpeed ?? "STANDARD";
+  const speedSpec = getDeliverySpeedOption(speedId);
+  const daysOrdered = [...new Set(legs.map((l) => l.day))].sort();
+  const paymentSummary = paymentDisplaySummary(payment);
+  const ctaLabel = paymentCtaLabel(payment);
+  const refCode = `AP${initial.id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+
   async function refresh() {
     setBusy(true);
     setError("");
     try {
       const r = await api(`drafts/${initial.id}/refresh`);
       setData(r.data);
+      if (r.slotStates) setSlotStates(r.slotStates);
       setChanged(false);
-      setMessage(
-        "Báo giá đã được cập nhật. Hãy xem tổng tiền mới trước khi xác nhận.",
-      );
+      setMessage("Đã cập nhật lại đơn hàng.");
     } catch (e) {
       setError(errorText(e));
     } finally {
       setBusy(false);
     }
   }
-  async function changeShift(slotId: string, shift: string) {
-    setBusy(true);
+
+  async function updateOptions(
+    payload: Record<string, unknown>,
+    options?: { silent?: boolean },
+  ) {
+    if (!options?.silent) setBusy(true);
     setError("");
     try {
-      const r = await api(`drafts/${initial.id}/deliveries`, {
-        deliveries: [{ slotId, shift }],
-      });
+      const r = await api(`drafts/${initial.id}/options`, payload);
       setData(r.data);
-      setMessage("Lượt giao và tổng phí đã được cập nhật.");
+      return r.data as DraftData;
+    } catch (e) {
+      if (!options?.silent) setError(errorText(e));
+      throw e;
+    } finally {
+      if (!options?.silent) setBusy(false);
+    }
+  }
+
+  async function mutateDeliveries(payload: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const r = await api(`drafts/${initial.id}/deliveries`, payload);
+      if (r.needsSharedAddress) {
+        setSharedPrompt({
+          day: r.needsSharedAddress.day,
+          targetWindow: r.needsSharedAddress.targetWindow,
+          candidates: r.needsSharedAddress.candidates,
+          pendingInput: payload,
+        });
+        return false;
+      }
+      setData(r.data);
+      if (r.slotStates) setSlotStates(r.slotStates);
+      setFlaggedSlots(r.flaggedSlots ?? []);
+      if (r.flaggedSlots?.length) {
+        setMessage(
+          `${r.flaggedSlots.length} ngày chưa đổi được được đánh dấu bên dưới.`,
+        );
+      }
+      return true;
     } catch (e) {
       setError(errorText(e));
+      return false;
     } finally {
       setBusy(false);
     }
   }
+
+  async function handleAddressApply(
+    chosen: DeliveryAddress,
+    options: { saveToBook: boolean; applyFollowing: boolean },
+  ) {
+    let addressToUse = chosen;
+    if (options.saveToBook && user) {
+      const savedRes = await api("addresses/save", {
+        ...chosen,
+        is_default: savedAddresses.length === 0 || chosen.is_default,
+      });
+      setSavedAddresses(savedRes.addresses);
+      addressToUse = savedRes.address;
+    }
+    if (addressDrawer?.mode === "DEFAULT") {
+      await mutateDeliveries({ defaultAddress: addressToUse });
+    } else if (addressDrawer?.mode === "LEG") {
+      await mutateDeliveries({
+        legKey: addressDrawer.legKey,
+        day: addressDrawer.day,
+        deliveryAddress: addressToUse,
+        applyAddressFollowing: options.applyFollowing,
+      });
+    }
+  }
+
+  async function finalizeSimulatedPayment() {
+    if (!user || !defaultAddr || confirmingRef.current) return;
+    confirmingRef.current = true;
+    setProcessingPayment(true);
+    setBusy(true);
+    setError("");
+
+    await new Promise((resolve) => window.setTimeout(resolve, 1500));
+
+    if (demoOutcome === "FAIL") {
+      setActivePayFlow(null);
+      setProcessingPayment(false);
+      setBusy(false);
+      confirmingRef.current = false;
+      setResultView({
+        kind: "FAIL",
+        reason: "Giao dịch không thành công. Số dư không đủ hoặc bị từ chối.",
+      });
+      return;
+    }
+
+    if (demoOutcome === "TIMEOUT") {
+      setActivePayFlow(null);
+      setProcessingPayment(false);
+      setBusy(false);
+      confirmingRef.current = false;
+      setResultView({
+        kind: "TIMEOUT",
+        reason: "Hết thời gian thanh toán. Vui lòng tạo lại mã hoặc thử lại.",
+      });
+      return;
+    }
+
+    try {
+      const r = await api(`drafts/${initial.id}/confirm`, {
+        defaultAddress: defaultAddr,
+        deliveryNote: driverNote.trim(),
+        paymentMethod: {
+          group: payment.group,
+          providerId:
+            payment.group === "ewallet"
+              ? payment.ewalletId
+              : payment.group === "atm"
+                ? payment.atmBankId
+                : undefined,
+          label: paymentSummary.label,
+          detail: paymentSummary.detail,
+        },
+      });
+      if (data.cartItems || data.weeklyPackItems) {
+        removePurchasedCartItems(
+          data.cartItems ?? [],
+          data.weeklyPackItems ?? [],
+        );
+      }
+      setActivePayFlow(null);
+      setResultView({
+        kind: "SUCCESS",
+        orderId: r.id,
+        etaLabel: speedSpec.eta,
+        paymentLabel: paymentSummary.label,
+      });
+    } catch (e) {
+      setActivePayFlow(null);
+      setError(errorText(e));
+      const err = e as Error & { details?: { changed?: boolean } };
+      if (err.details?.changed) setChanged(true);
+    } finally {
+      setProcessingPayment(false);
+      setBusy(false);
+      confirmingRef.current = false;
+    }
+  }
+
+  function handlePrimaryCheckoutClick() {
+    if (!user || busy || confirmingRef.current) return;
+    if (!defaultAddr) {
+      setError("Chọn hoặc thêm địa chỉ giao hàng ở mục Giao đến trước khi đặt.");
+      setAddressDrawer({ mode: "DEFAULT", currentAddress: null });
+      return;
+    }
+    if (payment.group === "card" && payment.card.mode === "new") {
+      const errs = validateInternationalCard(payment.card);
+      if (errs.number || errs.expiry || errs.cvv) {
+        setError("Kiểm tra lại thông tin thẻ quốc tế.");
+        setPaymentModalOpen(true);
+        return;
+      }
+    }
+    if (payment.group === "atm" && validateAtmCard(payment.atmCardNumber)) {
+      setError("Nhập số thẻ ATM nội địa hợp lệ.");
+      setPaymentModalOpen(true);
+      return;
+    }
+
+    setError("");
+    if (payment.group === "vietqr") {
+      setActivePayFlow("VIETQR");
+      return;
+    }
+    if (payment.group === "ewallet") {
+      setActivePayFlow("EWALLET");
+      return;
+    }
+    if (payment.group === "card" || payment.group === "atm") {
+      setActivePayFlow("OTP");
+      return;
+    }
+    void finalizeSimulatedPayment();
+  }
+
+  const backHref =
+    data.cartItems || data.weeklyPackItems
+      ? "/cart"
+      : data.planId
+        ? `/plan/${data.planId}`
+        : `/meal-kits/${data.kitId}`;
+
+  // Màn hình kết quả sau khi thanh toán
+  if (resultView) {
+    return (
+      <div className="container page ap-checkout-page">
+        <div className="ap-result-card" role="status" aria-live="polite">
+          {resultView.kind === "SUCCESS" ? (
+            <>
+              <div className="ap-result-icon success" aria-hidden="true">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="m5 12 5 5L19 7"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+              <h1>Đặt hàng thành công</h1>
+              <div className="ap-result-meta">
+                <div>
+                  <span>Mã đơn hàng</span>
+                  <strong className="num">{resultView.orderId}</strong>
+                </div>
+                <div>
+                  <span>Giao dự kiến</span>
+                  <strong>{resultView.etaLabel}</strong>
+                </div>
+                <div>
+                  <span>Thanh toán</span>
+                  <strong>{resultView.paymentLabel}</strong>
+                </div>
+              </div>
+              <div className="ap-result-actions">
+                <Link className="btn" href={`/orders/${resultView.orderId}`}>
+                  Theo dõi đơn hàng
+                </Link>
+                <Link className="btn secondary" href="/">
+                  Về trang chủ
+                </Link>
+              </div>
+            </>
+          ) : resultView.kind === "FAIL" ? (
+            <>
+              <div className="ap-result-icon error" aria-hidden="true">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="m6 6 12 12M18 6 6 18"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+              <h1>Thanh toán thất bại</h1>
+              <p className="ap-result-reason">{resultView.reason}</p>
+              <div className="ap-result-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDemoOutcome("SUCCESS");
+                    setResultView(null);
+                  }}
+                >
+                  Thử lại
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setResultView(null);
+                    setPaymentModalOpen(true);
+                  }}
+                >
+                  Đổi phương thức khác
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="ap-result-icon warn" aria-hidden="true">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.2" />
+                  <path d="M12 7v5l3 2" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                </svg>
+              </div>
+              <h1>Hết thời gian thanh toán</h1>
+              <p className="ap-result-reason">{resultView.reason}</p>
+              <div className="ap-result-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDemoOutcome("SUCCESS");
+                    setResultView(null);
+                    if (payment.group === "vietqr" || payment.group === "ewallet") {
+                      setQrSeed(`${initial.id}-${Date.now()}`);
+                      setActivePayFlow(
+                        payment.group === "vietqr" ? "VIETQR" : "EWALLET",
+                      );
+                    }
+                  }}
+                >
+                  Tạo lại mã QR
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setResultView(null);
+                    setPaymentModalOpen(true);
+                  }}
+                >
+                  Đổi phương thức khác
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const otpCardLabel =
+    payment.group === "atm"
+      ? `${
+          NAPAS_BANKS.find((b) => b.id === payment.atmBankId)?.name ?? "ATM Napas"
+        } •••• ${payment.atmCardNumber.replace(/\D/g, "").slice(-4) || "0000"}`
+      : payment.card.mode === "saved"
+        ? `${payment.card.savedBrand} •••• ${payment.card.savedLast4}`
+        : `${detectCardBrand(payment.card.number)} •••• ${payment.card.number.replace(/\D/g, "").slice(-4) || "0000"}`;
+
   return (
-    <div className="container page">
-      <Link
-        href={
-          data.cartItems
-            ? "/cart"
-            : data.planId
-              ? `/plan/${data.planId}`
-              : `/meal-kits/${data.kitId}`
-        }
-        className="back-link"
-      >
+    <div className="container page ap-checkout-page">
+      <Link href={backHref} className="back-link">
         Quay lại{" "}
-        {data.cartItems ? "giỏ hàng" : data.planId ? "thực đơn" : "gói đã chọn"}
+        {data.cartItems || data.weeklyPackItems
+          ? "giỏ hàng"
+          : data.planId
+            ? "thực đơn"
+            : "gói đã chọn"}
       </Link>
       <div className="page-intro">
-        <h1>Chuẩn bị cho bữa nhà.</h1>
-        <p>Kiểm tra thông tin, lịch nhận kit và tổng tiền trước khi đặt.</p>
+        <h1>Thanh toán</h1>
       </div>
-      <Notice>
-        Thanh toán và giao nhận mô phỏng. Không phát sinh khoản thu hoặc giao
-        hàng thật.
-      </Notice>
+
       {error && <Notice error>{error}</Notice>}
       {message && <Notice>{message}</Notice>}
-      <form
-        className="commerce-grid"
-        noValidate
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!user) return;
-          setBusy(true);
-          setError("");
-          setFields({});
-          try {
-            const r = await api(`drafts/${initial.id}/confirm`, address);
-            if (data.cartItems) removePurchasedCartItems(data.cartItems);
-            location.href = `/orders/${r.id}`;
-          } catch (e) {
-            setError(errorText(e));
-            const err = e as Error & {
-              fields?: { path: string; message: string }[];
-              details?: { changed?: boolean };
-            };
-            setFields(
-              Object.fromEntries(
-                (err.fields || []).map((f) => [f.path, f.message]),
-              ),
-            );
-            if (err.details?.changed) setChanged(true);
-            setBusy(false);
-          }
-        }}
-      >
-        <div>
-          <section className="checkout-section">
-            <h2>Thông tin giao</h2>
+
+      <div className="commerce-grid ap-grab-checkout-grid">
+        <div className="ap-checkout-stack">
+          {/* KHỐI 1: GIAO ĐẾN */}
+          <section
+            className="checkout-section ap-grab-card ap-checkout-address"
+            aria-labelledby="checkout-address-heading"
+          >
+            <div className="ap-section-bar">
+              <h2 id="checkout-address-heading">Giao đến</h2>
+              {user && (
+                <button
+                  type="button"
+                  className="secondary ap-compact-btn"
+                  disabled={busy}
+                  onClick={() =>
+                    setAddressDrawer({
+                      mode: "DEFAULT",
+                      currentAddress: defaultAddr,
+                    })
+                  }
+                >
+                  {defaultAddr ? "Thay đổi" : "Thêm địa chỉ"}
+                </button>
+              )}
+            </div>
+
             {!user ? (
               <div className="login-gate">
-                <p>
-                  Đăng nhập để lưu đơn. Gói, cỡ phần và lịch giao của bạn đã
-                  được giữ trong bản nháp 2 giờ.
-                </p>
                 <Link
                   className="btn"
                   href={`/auth?next=${encodeURIComponent(`/checkout/${initial.id}`)}`}
                 >
-                  Đăng nhập để đặt gói
+                  Đăng nhập để tiếp tục đặt
                 </Link>
               </div>
-            ) : (
+            ) : defaultAddr ? (
               <>
-                <div className="form-grid">
-                  <Field label="Họ tên người nhận" error={fields.name}>
-                    <input
-                      required
-                      autoComplete="name"
-                      value={address.name}
-                      onChange={(e) =>
-                        setAddress({ ...address, name: e.target.value })
-                      }
-                      aria-invalid={!!fields.name}
-                    />
-                  </Field>
-                  <Field label="Số điện thoại" error={fields.phone}>
-                    <input
-                      required
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      value={address.phone}
-                      onChange={(e) =>
-                        setAddress({ ...address, phone: e.target.value })
-                      }
-                      aria-invalid={!!fields.phone}
-                    />
-                  </Field>
+                <div className="ap-selected-address-box ap-grab-addr-box">
+                  <span className="ap-pin-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21Z"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                      />
+                      <circle cx="12" cy="9.5" r="2.5" fill="currentColor" />
+                    </svg>
+                  </span>
+                  <div className="ap-grab-addr-info">
+                    <p className="ap-addr-street">{formatAddressLine(defaultAddr)}</p>
+                    <p className="ap-addr-title-line">
+                      <span className="ap-addr-badge">
+                        {defaultAddr.label || "Nhà"}
+                      </span>
+                      <strong>{defaultAddr.name}</strong> ·{" "}
+                      <span className="num">{defaultAddr.phone}</span>
+                    </p>
+                  </div>
                 </div>
-                <Field label="Số nhà và tên đường" error={fields.address}>
+                <div className="ap-driver-note-wrap">
                   <input
-                    required
-                    autoComplete="street-address"
-                    value={address.address}
-                    onChange={(e) =>
-                      setAddress({ ...address, address: e.target.value })
-                    }
-                    aria-invalid={!!fields.address}
+                    type="text"
+                    value={driverNote}
+                    maxLength={200}
+                    onChange={(e) => setDriverNote(e.target.value)}
+                    onBlur={() => {
+                      if (driverNote !== (data.deliveryNote ?? "")) {
+                        void updateOptions(
+                          { deliveryNote: driverNote },
+                          { silent: true },
+                        ).catch(() => {});
+                      }
+                    }}
+                    placeholder="Ghi chú cho tài xế"
+                    aria-label="Ghi chú cho tài xế"
                   />
-                </Field>
-                <Field label="Khu vực giao tại TP.HCM" error={fields.district}>
-                  <select
-                    value={address.district}
-                    onChange={(e) =>
-                      setAddress({ ...address, district: e.target.value })
-                    }
-                  >
-                    {["Quận 1", "Quận 3", "Bình Thạnh", "Phú Nhuận"].map(
-                      (d) => (
-                        <option key={d}>{d}</option>
-                      ),
-                    )}
-                  </select>
-                </Field>
-                <Field
-                  label="Ghi chú giao hàng (không bắt buộc)"
-                  error={fields.note}
-                >
-                  <textarea
-                    maxLength={300}
-                    value={address.note}
-                    onChange={(e) =>
-                      setAddress({ ...address, note: e.target.value })
-                    }
-                  />
-                </Field>
+                </div>
               </>
+            ) : (
+              <div className="ap-empty-address-box">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAddressDrawer({ mode: "DEFAULT", currentAddress: null })
+                  }
+                >
+                  Chọn hoặc thêm địa chỉ giao
+                </button>
+              </div>
             )}
           </section>
-          <section className="checkout-section">
-            <h2>Các lượt giao</h2>
-            <p className="small">
-              Ngày nhận trùng ngày dự kiến nấu. Mỗi lượt 15.000 ₫; hai bữa cùng
-              ca được giao chung.
-            </p>
-            {[...new Set(data.meals.map((m) => `${m.deliveryDay}|${m.shift}`))]
-              .sort(
-                (a, b) =>
-                  a.slice(0, 10).localeCompare(b.slice(0, 10)) ||
-                  (a.endsWith("LUNCH") ? -1 : 1),
-              )
-              .map((key) => {
-                const [day, shift] = key.split("|");
+
+          {/* KHỐI 2: TÙY CHỌN GIAO HÀNG */}
+          <section
+            className="checkout-section ap-grab-card"
+            aria-labelledby="checkout-schedule-heading"
+          >
+            <h2 id="checkout-schedule-heading">Tùy chọn giao hàng</h2>
+
+            <div className="ap-speed-grid" role="radiogroup" aria-label="Tốc độ giao hàng">
+              {DELIVERY_SPEED_OPTIONS.map((opt) => {
+                const selected = speedId === opt.id;
                 return (
-                  <div className="delivery-group" key={key}>
-                    <h3>
-                      {dateLabel(day)} · {shiftLabel(shift)}
-                    </h3>
-                    <p className="small">Giao nhận mô phỏng</p>
-                    {data.meals
-                      .filter((m) => m.deliveryDay === day && m.shift === shift)
-                      .map((m) => (
-                        <div className="delivery-line" key={m.id}>
-                          <div>
-                            <strong>{m.name}</strong>
-                            <span className="small">
-                              Nấu {mealLabel(m.meal).toLowerCase()} ·{" "}
-                              {m.servings} phần
-                            </span>
-                          </div>
-                          {m.meal === "DINNER" ? (
-                            <Field
-                              label={`Ca nhận · ${mealLabel(m.meal)} ${dateLabel(day)}`}
-                            >
-                              <select
-                                value={m.shift}
-                                disabled={busy}
-                                onChange={(e) =>
-                                  changeShift(m.id, e.target.value)
-                                }
-                              >
-                                <option value="LUNCH">trưa</option>
-                                <option value="EVENING">tối</option>
-                              </select>
-                            </Field>
-                          ) : (
-                            <span className="small">Ca trưa</span>
-                          )}
-                        </div>
-                      ))}
-                  </div>
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={busy}
+                    className={`ap-speed-card ${selected ? "selected" : ""}`}
+                    onClick={() => {
+                      if (selected) return;
+                      void updateOptions({ deliverySpeed: opt.id }).catch(
+                        () => {},
+                      );
+                    }}
+                  >
+                    <strong>{opt.name}</strong>
+                    <span>{opt.eta}</span>
+                    <span className="ap-speed-fee num">{currency(opt.fee)}</span>
+                  </button>
                 );
               })}
+            </div>
+
+            <div className="ap-schedule-days">
+              {daysOrdered.map((day) => {
+                const dayLegs = legs.filter((l) => l.day === day);
+                const dayFlags = flaggedSlots.filter((f) => f.day === day);
+                const dayHasSeparateLunchAndDinner =
+                  dayLegs.length > 1 &&
+                  dayLegs.some((l) => l.meals.some((m) => m.meal === "LUNCH")) &&
+                  dayLegs.some((l) => l.meals.every((m) => m.meal === "DINNER"));
+                return (
+                  <section className="ap-schedule-day" key={day}>
+                    <div className="ap-schedule-day-head">
+                      <h3>{dateLabel(day)}</h3>
+                      <span className="small">
+                        {dayLegs.length} lượt giao
+                        {hasAddress
+                          ? ` · ${currency(dayLegs.length * speedSpec.fee)}`
+                          : ""}
+                      </span>
+                    </div>
+
+                    {dayFlags.map((flag, idx) => (
+                      <div className="ap-day-flag" role="alert" key={idx}>
+                        {mealLabel(flag.meal)}: {flag.reason}
+                      </div>
+                    ))}
+
+                    {dayLegs.map((leg) => {
+                      const mealTypes = [
+                        ...new Set(leg.meals.map((m) => m.meal)),
+                      ];
+                      const legAddr = leg.address ?? defaultAddr;
+                      const onlyDinner = leg.meals.every(
+                        (m) => m.meal === "DINNER",
+                      );
+                      const isDiffFromDefault =
+                        legAddr &&
+                        defaultAddr &&
+                        !sameDeliveryAddress(legAddr, defaultAddr);
+
+                      return (
+                        <div className="ap-delivery-leg" key={leg.key}>
+                          <div className="ap-leg-header">
+                            <div className="ap-leg-primary">
+                              <strong className="ap-leg-window">
+                                {windowLabel(leg.deliveryWindow, leg.shift)}
+                              </strong>
+                              <span className="ap-leg-fee num">
+                                {hasAddress
+                                  ? currency(speedSpec.fee)
+                                  : "Chờ địa chỉ"}
+                              </span>
+                            </div>
+                            <div className="ap-leg-controls">
+                              <button
+                                type="button"
+                                className="text-button"
+                                disabled={busy}
+                                onClick={() =>
+                                  setSlotDrawer({
+                                    legKey: leg.key,
+                                    day: leg.day,
+                                    mealTypes,
+                                    currentWindow: leg.deliveryWindow,
+                                  })
+                                }
+                              >
+                                Đổi giờ
+                              </button>
+                              <button
+                                type="button"
+                                className="text-button"
+                                disabled={busy}
+                                onClick={() =>
+                                  setAddressDrawer({
+                                    mode: "LEG",
+                                    legKey: leg.key,
+                                    day: leg.day,
+                                    currentAddress: legAddr,
+                                  })
+                                }
+                              >
+                                Đổi địa chỉ lượt này
+                              </button>
+                              {onlyDinner && dayHasSeparateLunchAndDinner && (
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void mutateDeliveries({
+                                      day: leg.day,
+                                      mergeDinnerToLunch: true,
+                                    })
+                                  }
+                                >
+                                  Nhận chung bữa trưa
+                                </button>
+                              )}
+                              {leg.isMergedLunchDinner && (
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void mutateDeliveries({
+                                      day: leg.day,
+                                      splitDinnerToEvening: true,
+                                    })
+                                  }
+                                >
+                                  Tách nhận riêng ca tối
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {legAddr && (
+                            <p className="ap-leg-address">
+                              <span className="ap-addr-badge subtle">
+                                {legAddr.label || "Địa chỉ"}
+                              </span>{" "}
+                              {legAddr.name} · {formatAddressLine(legAddr)}
+                              {isDiffFromDefault && " (riêng lượt này)"}
+                            </p>
+                          )}
+
+                          {leg.isMergedLunchDinner && (
+                            <p className="ap-merged-note">
+                              Hai bữa trưa và tối được giao chung trong một lượt
+                              này.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </section>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* KHỐI 3: TÓM TẮT ĐƠN HÀNG */}
+          <section
+            className="checkout-section ap-grab-card"
+            aria-labelledby="checkout-items-heading"
+          >
+            <h2 id="checkout-items-heading">Tóm tắt đơn hàng</h2>
+
+            <ul className="ap-checkout-item-list">
+              {data.meals.map((m) => {
+                const qty = m.quantity ?? 1;
+                return (
+                  <li key={m.id} className="ap-checkout-item-row">
+                    <img src={m.image} alt={m.name} />
+                    <div className="ap-checkout-item-info">
+                      <strong>{m.name}</strong>
+                      <span>
+                        {dateLabel(m.day)} · {mealLabel(m.meal)} · {m.servings} phần
+                      </span>
+                    </div>
+                    <div className="ap-checkout-qty" role="group" aria-label={`Số lượng ${m.name}`}>
+                      <button
+                        type="button"
+                        disabled={busy || qty <= 1}
+                        aria-label={`Giảm số lượng ${m.name}`}
+                        onClick={() =>
+                          void updateOptions({
+                            itemQuantity: { mealId: m.id, quantity: qty - 1 },
+                          }).catch(() => {})
+                        }
+                      >
+                        −
+                      </button>
+                      <span className="num">{qty}</span>
+                      <button
+                        type="button"
+                        disabled={busy || qty >= 20}
+                        aria-label={`Tăng số lượng ${m.name}`}
+                        onClick={() =>
+                          void updateOptions({
+                            itemQuantity: { mealId: m.id, quantity: qty + 1 },
+                          }).catch(() => {})
+                        }
+                      >
+                        +
+                      </button>
+                    </div>
+                    <strong className="ap-checkout-item-price num">
+                      {currency(m.price)}
+                    </strong>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <button
+              type="button"
+              className="ap-voucher-trigger"
+              disabled={busy}
+              onClick={() => setVoucherModalOpen(true)}
+            >
+              <span className="ap-voucher-trigger-left">
+                <span className="ap-pay-badge" style={{ background: "#f5561c" }}>
+                  %
+                </span>
+                <strong>Mã giảm giá / Voucher</strong>
+              </span>
+              <span className="ap-voucher-trigger-right">
+                {data.promoCode ? (
+                  <span className="ap-voucher-pill">{data.promoCode}</span>
+                ) : (
+                  "Chọn mã"
+                )}
+              </span>
+            </button>
+          </section>
+
+          {/* KHỐI 4: PHƯƠNG THỨC THANH TOÁN */}
+          <section
+            className="checkout-section ap-grab-card ap-grab-card-last"
+            aria-labelledby="checkout-payment-heading"
+          >
+            <div className="ap-section-bar">
+              <h2 id="checkout-payment-heading">Phương thức thanh toán</h2>
+              <button
+                type="button"
+                className="secondary ap-compact-btn"
+                disabled={busy}
+                onClick={() => setPaymentModalOpen(true)}
+              >
+                Thay đổi
+              </button>
+            </div>
+            <button
+              type="button"
+              className="ap-payment-summary-card"
+              onClick={() => setPaymentModalOpen(true)}
+            >
+              <span className="ap-pay-badge" style={{ background: "#0e8223" }}>
+                {paymentSummary.badge}
+              </span>
+              <div>
+                <strong>{paymentSummary.label}</strong>
+                {paymentSummary.detail && <span>{paymentSummary.detail}</span>}
+              </div>
+              <span aria-hidden="true">›</span>
+            </button>
           </section>
         </div>
-        <aside className="summary">
-          <h2>Tổng tiền</h2>
-          <p>
-            <strong>{data.title}</strong>
-            <br />
-            <span className="small">
-              {data.cartItems ? (
-                `${data.cartItems.reduce((sum, item) => sum + item.quantity, 0)} phần đã chọn`
-              ) : (
-                <>
-                  {data.source === "STANDARD" ? "Gói có sẵn" : "Cá nhân hóa"} ·{" "}
-                  {data.servings} phần / kit
-                </>
-              )}
-            </span>
-          </p>
-          <ul className="summary-meals">
-            {data.meals.map((m) => (
-              <li key={m.id}>
-                <span>
-                  {m.name}
-                  {data.cartItems && ` · ${m.servings} phần`}
-                </span>
-                <strong>{currency(m.price)}</strong>
-              </li>
-            ))}
-          </ul>
+
+        {/* KHỐI 5: CHI TIẾT THANH TOÁN & CTA */}
+        <aside className="summary ap-grab-summary">
+          <h2>Chi tiết thanh toán</h2>
           <dl>
             <div>
-              <dt>Tiền kit</dt>
+              <dt>Tạm tính</dt>
               <dd>{currency(data.subtotal)}</dd>
             </div>
-            <div>
-              <dt>Phí giao · {data.shipping / 15000} lượt</dt>
-              <dd>{currency(data.shipping)}</dd>
-            </div>
+            {hasAddress ? (
+              <div>
+                <dt>
+                  Phí giao ({legs.length} lượt)
+                </dt>
+                <dd>{currency(data.shipping)}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Phí vận chuyển</dt>
+                <dd className="small">Chưa tính (chọn địa chỉ giao)</dd>
+              </div>
+            )}
+            {(data.bundleDiscount ?? 0) > 0 && (
+              <div>
+                <dt>{data.bundleLabel || "Giảm giá"}</dt>
+                <dd>-{currency(data.bundleDiscount ?? 0)}</dd>
+              </div>
+            )}
+            {(data.promoDiscount ?? 0) > 0 && (
+              <div>
+                <dt>{data.promoLabel || `Giảm giá (${data.promoCode})`}</dt>
+                <dd>-{currency(data.promoDiscount ?? 0)}</dd>
+              </div>
+            )}
             <div className="total">
               <dt>Tổng cộng</dt>
-              <dd aria-live="polite">{currency(data.total)}</dd>
+              <dd aria-live="polite">{currency(displayTotal)}</dd>
             </div>
           </dl>
           {changed && (
             <button
               type="button"
               className="secondary full"
-              onClick={refresh}
+              onClick={() => void refresh()}
               disabled={busy}
             >
-              Kiểm tra & chấp nhận báo giá mới
+              Kiểm tra &amp; chấp nhận báo giá mới
             </button>
           )}
-          <button className="full" disabled={!user || busy || changed}>
-            {busy ? "Đang kiểm tra đơn…" : "Xác nhận đơn mô phỏng"}
+          <button
+            type="button"
+            className="full ap-confirm-cta"
+            disabled={!user || busy || changed}
+            onClick={handlePrimaryCheckoutClick}
+          >
+            {processingPayment || busy ? "Đang xử lý…" : ctaLabel}
           </button>
-          <p className="small">
-            Đặt một lần. Không thu tiền thật, không tự động gia hạn. Kho và giá
-            được kiểm tra lại khi xác nhận.
-          </p>
         </aside>
-      </form>
+      </div>
+
+      {/* Thanh cố định đáy màn hình (Mobile) */}
+      <div className="ap-mobile-checkout-bar">
+        <div>
+          <span className="small">Tổng cộng</span>
+          <strong className="num">{currency(displayTotal)}</strong>
+        </div>
+        {changed ? (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => void refresh()}
+          >
+            Cập nhật giá
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="ap-confirm-cta"
+            disabled={!user || busy || changed}
+            onClick={handlePrimaryCheckoutClick}
+          >
+            {processingPayment || busy ? "Đang xử lý…" : ctaLabel}
+          </button>
+        )}
+      </div>
+
+      {/* Công tắc giả lập kết quả ở góc màn hình */}
+      <div className="ap-demo-float" aria-label="Công tắc giả lập kết quả">
+        <span>Demo</span>
+        <DemoOutcomePills value={demoOutcome} onChange={setDemoOutcome} />
+      </div>
+
+      {addressDrawer && (
+        <AddressPickerDrawer
+          title={
+            addressDrawer.mode === "DEFAULT"
+              ? "Chọn địa chỉ giao đến"
+              : `Đổi địa chỉ · ${dateLabel(addressDrawer.day!)}`
+          }
+          savedAddresses={savedAddresses}
+          currentAddress={addressDrawer.currentAddress}
+          user={user}
+          allowApplyFollowing={addressDrawer.mode === "LEG"}
+          onApply={handleAddressApply}
+          onDeleteSaved={async (id) => {
+            const res = await api("addresses/delete", { id });
+            setSavedAddresses(res.addresses);
+          }}
+          onClose={() => setAddressDrawer(null)}
+        />
+      )}
+
+      {slotDrawer && (
+        <TimeWindowPickerDrawer
+          title={`Chọn khung giờ · ${dateLabel(slotDrawer.day)}`}
+          day={slotDrawer.day}
+          mealTypes={slotDrawer.mealTypes}
+          currentWindow={slotDrawer.currentWindow}
+          slotStates={slotStates}
+          canBatchApply={daysOrdered.some((d) => d > slotDrawer.day)}
+          batchApplyLabel={
+            slotDrawer.mealTypes.includes("LUNCH")
+              ? "Áp dụng giờ này cho các bữa trưa tiếp theo"
+              : "Áp dụng giờ này cho các bữa tối tiếp theo"
+          }
+          onApply={async (windowId, applyFollowing) => {
+            const scope = applyFollowing
+              ? slotDrawer.mealTypes.includes("LUNCH")
+                ? "FOLLOWING_LUNCH"
+                : "FOLLOWING_DINNER"
+              : "NONE";
+            await mutateDeliveries({
+              legKey: slotDrawer.legKey,
+              day: slotDrawer.day,
+              deliveryWindow: windowId,
+              applyFollowingScope: scope,
+            });
+          }}
+          onClose={() => setSlotDrawer(null)}
+        />
+      )}
+
+      {sharedPrompt && (
+        <SharedAddressDrawer
+          day={sharedPrompt.day}
+          targetWindow={sharedPrompt.targetWindow}
+          candidates={sharedPrompt.candidates}
+          onConfirm={async (chosen) => {
+            await mutateDeliveries({
+              ...sharedPrompt.pendingInput,
+              sharedAddress: chosen,
+            });
+          }}
+          onClose={() => setSharedPrompt(null)}
+        />
+      )}
+
+      <VoucherPickerModal
+        open={voucherModalOpen}
+        activeCode={data.promoCode}
+        foodSubtotalAfterBundle={Math.max(
+          0,
+          data.subtotal - (data.bundleDiscount ?? 0),
+        )}
+        shippingFee={hasAddress ? data.shipping : speedSpec.fee}
+        busy={busy}
+        onApply={async (code) => {
+          await updateOptions({ promoCode: code });
+        }}
+        onClear={async () => {
+          await updateOptions({ promoCode: null });
+        }}
+        onClose={() => setVoucherModalOpen(false)}
+      />
+
+      <PaymentMethodModal
+        open={paymentModalOpen}
+        value={payment}
+        totalAmount={displayTotal}
+        onConfirm={(next) => {
+          setPayment(next);
+          setError("");
+        }}
+        onClose={() => setPaymentModalOpen(false)}
+      />
+
+      <VietQrModal
+        open={activePayFlow === "VIETQR"}
+        qrSeed={qrSeed}
+        amount={displayTotal}
+        referenceCode={refCode}
+        demoMode={demoOutcome}
+        busy={processingPayment || busy}
+        onDemoModeChange={setDemoOutcome}
+        onConfirmPaid={() => void finalizeSimulatedPayment()}
+        onClose={() => !processingPayment && setActivePayFlow(null)}
+      />
+
+      <EWalletModal
+        open={activePayFlow === "EWALLET"}
+        walletId={payment.ewalletId}
+        amount={displayTotal}
+        referenceCode={refCode}
+        demoMode={demoOutcome}
+        busy={processingPayment || busy}
+        onDemoModeChange={setDemoOutcome}
+        onConfirm={() => void finalizeSimulatedPayment()}
+        onClose={() => !processingPayment && setActivePayFlow(null)}
+      />
+
+      <OtpModal
+        open={activePayFlow === "OTP"}
+        title={payment.group === "atm" ? "Xác thực OTP thẻ ATM" : "Xác thực OTP thẻ quốc tế"}
+        cardLabel={otpCardLabel}
+        amount={displayTotal}
+        demoMode={demoOutcome}
+        busy={processingPayment || busy}
+        onDemoModeChange={setDemoOutcome}
+        onConfirm={() => void finalizeSimulatedPayment()}
+        onClose={() => !processingPayment && setActivePayFlow(null)}
+      />
+
+      {processingPayment && (
+        <APointLoader
+          size="lg"
+          tone="green"
+          overlay
+          label="Đang xử lý thanh toán…"
+        />
+      )}
     </div>
   );
 }
+
 export function Orders({
   orders,
   orderId,
   codes = [],
+  addresses = [],
+  slotStates = [],
+  supportTickets = [],
+  user = null,
 }: {
   orders: Order[];
   orderId?: string;
   codes?: CreditCode[];
+  addresses?: DeliveryAddress[];
+  slotStates?: SlotStateView[];
+  supportTickets?: CustomerSupportTicket[];
+  user?: Session["user"];
 }) {
   const [detail, setDetail] = useState<Meal | null>(null);
+  const [reschedulingLeg, setReschedulingLeg] = useState<
+    Order["deliveries"][number] | null
+  >(null);
+  const [reorderOrderId, setReorderOrderId] = useState<string | null>(null);
+  const [supportOrderId, setSupportOrderId] = useState<string | null>(null);
+  const [ticketsState, setTicketsState] = useState(supportTickets);
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderError, setOrderError] = useState("");
+  const [orderMessage, setOrderMessage] = useState("");
   const order = orderId ? orders.find((o) => o.id === orderId) : null;
-  if (order)
+  if (order) {
+    const activeLegs = order.deliveries.filter((d) => d.status !== "CANCELLED");
+    const canCancelOrder =
+      order.status !== "CANCELLED" &&
+      activeLegs.length > 0 &&
+      activeLegs.every((d) => {
+        const win = resolveWindow(d.delivery_window, d.shift);
+        return (
+          d.status === "CONFIRMED" &&
+          !d.issued_at &&
+          d.day >= today() &&
+          !isWindowExpired(d.day, win.id)
+        );
+      });
+    const orderTickets = ticketsState.filter((t) => t.order_id === order.id);
+
     return (
       <div className="container page">
         <Link className="back-link" href="/orders">
@@ -666,14 +1509,17 @@ export function Orders({
         <div className="page-intro">
           <h1>Đơn {order.id}</h1>
           <p>
-            {order.source === "STANDARD" ? "Gói có sẵn" : "Cá nhân hóa"} ·{" "}
-            {order.snapshot.meals.length} kit ·{" "}
-            <strong>{currency(order.total)}</strong>
+            {order.source === "STANDARD" ? "Gói & thực đơn" : "Cá nhân hóa"} ·{" "}
+            {order.snapshot.meals.length} kit · {order.deliveries.length} đợt
+            giao · <strong>{currency(order.total)}</strong>
           </p>
         </div>
+        {orderError && <Notice error>{orderError}</Notice>}
+        {orderMessage && <Notice>{orderMessage}</Notice>}
         <Notice>
-          Đã xác nhận thanh toán mô phỏng. Giao nhận mô phỏng; trạng thái do bếp
-          cập nhật trong bản demo.
+          {order.status === "CANCELLED"
+            ? "Đơn hàng đã được hủy theo yêu cầu trước giờ chốt đơn."
+            : `Đã xác nhận đơn mô phỏng (${statusLabels[order.status] ?? order.status}). Đối chiếu mã đơn, ngày giao và ngày dự kiến nấu theo từng đợt bên dưới.`}
         </Notice>
         {codes
           .filter((c) => c.source === "MEAL_KIT" && c.source_id === order.id)
@@ -688,28 +1534,73 @@ export function Orders({
           ))}
         <div className="commerce-grid">
           <div>
-            {order.deliveries.map((d) => (
-              <section className="order-delivery" key={d.id}>
-                <div className="section-head compact">
-                  <h2>{dateLabel(d.day)}</h2>
-                  <span className="status">{statusLabels[d.status]}</span>
-                </div>
-                <p>Nhận kit {shiftLabel(d.shift)} · TP.HCM</p>
-                {order.snapshot.meals
-                  .filter((m) => m.deliveryDay === d.day && m.shift === d.shift)
-                  .map((m) => (
+            {order.deliveries.map((d) => {
+              const win = resolveWindow(d.delivery_window, d.shift);
+              const legAddress = d.address ?? order.address;
+              const legMeals = order.snapshot.meals.filter((m) =>
+                m.deliveryId
+                  ? m.deliveryId === d.id
+                  : m.deliveryDay === d.day && m.shift === d.shift,
+              );
+              const canEdit =
+                d.status === "CONFIRMED" &&
+                !d.issued_at &&
+                d.day >= today() &&
+                !isWindowExpired(d.day, win.id);
+
+              return (
+                <section className="order-delivery" key={d.id}>
+                  <div className="section-head compact">
+                    <div>
+                      <h2>{dateLabel(d.day)}</h2>
+                      <p className="ap-order-leg-window">
+                        <strong>Ngày giao hàng: {dateLabel(d.day)}</strong> ({win.label} ·{" "}
+                        {win.shift === "LUNCH" ? "Ca trưa" : "Ca tối"})
+                        <br />
+                        <span className="small">
+                          Ngày dự kiến nấu:{" "}
+                          <strong>{dateLabel(d.day)}</strong>
+                          {d.issued_at ? " · Bếp đã xuất nguyên liệu" : ""}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="ap-order-leg-actions">
+                      <span className="status">{statusLabels[d.status]}</span>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setReschedulingLeg(d)}
+                        >
+                          Đổi giờ / địa chỉ
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="small">
+                    Giao đến:{" "}
+                    <strong>{legAddress.label || "Địa chỉ"}</strong> ·{" "}
+                    {legAddress.name} ({legAddress.phone}) —{" "}
+                    {formatAddressLine(legAddress)}
+                  </p>
+                  {legMeals.map((m) => (
                     <article className="meal-row" key={m.id}>
                       <img
                         src={m.image}
                         alt={`Thành phẩm ${m.name.toLowerCase()}`}
                       />
                       <div>
+                        {m.originLabel &&
+                          m.originLabel !== "Thực đơn cá nhân hóa" && (
+                            <span className="small">{m.originLabel}</span>
+                          )}
                         <h3>{m.name}</h3>
                         <p>
                           {m.servings} phần · {m.totalWeight} g / kit · {m.kcal}{" "}
                           kcal / phần ước tính
                         </p>
                         <button
+                          type="button"
                           className="text-button"
                           onClick={() => setDetail(m)}
                           aria-label={`Xem hướng dẫn nấu ${m.name} ${dateLabel(m.day)}`}
@@ -719,49 +1610,115 @@ export function Orders({
                       </div>
                     </article>
                   ))}
-              </section>
-            ))}
+                </section>
+              );
+            })}
           </div>
           <aside className="summary">
             <h2>Thông tin đơn</h2>
             <dl>
               <div>
+                <dt>Mã đơn</dt>
+                <dd className="num">{order.id}</dd>
+              </div>
+              <div>
                 <dt>Trạng thái</dt>
                 <dd>{statusLabels[order.status]}</dd>
               </div>
               <div>
-                <dt>Tiền kit</dt>
+                <dt>Tiền món</dt>
                 <dd>{currency(order.total - order.shipping)}</dd>
               </div>
               <div>
-                <dt>Phí giao</dt>
+                <dt>Phí giao · {order.deliveries.length} lượt</dt>
                 <dd>{currency(order.shipping)}</dd>
               </div>
               <div className="total">
-                <dt>Đã đặt</dt>
+                <dt>Tổng cộng</dt>
                 <dd>{currency(order.total)}</dd>
               </div>
             </dl>
-            <h3>Người nhận</h3>
+            <h3>Địa chỉ chính</h3>
             <p>
+              <strong>{order.address.label || "Nhà"}</strong> ·{" "}
               {order.address.name}
               <br />
               {order.address.phone}
               <br />
-              {order.address.address}, {order.address.district}, TP.HCM
+              {formatAddressLine(order.address)}
             </p>
             {order.address.note && (
               <p className="small">Ghi chú: {order.address.note}</p>
             )}
             <button
+              type="button"
               className="secondary full"
+              onClick={() => setReorderOrderId(order.id)}
+            >
+              Đặt lại đơn này
+            </button>
+            <button
+              type="button"
+              className="secondary full"
+              onClick={() => setSupportOrderId(order.id)}
+            >
+              Báo cáo sự cố / Hỗ trợ đơn
+            </button>
+            {canCancelOrder ? (
+              <button
+                type="button"
+                className="secondary full"
+                disabled={orderBusy}
+                onClick={async () => {
+                  setOrderBusy(true);
+                  setOrderError("");
+                  try {
+                    await api(`orders/${order.id}/cancel`);
+                    location.reload();
+                  } catch (err) {
+                    setOrderError(errorText(err));
+                    setOrderBusy(false);
+                  }
+                }}
+              >
+                {orderBusy ? "Đang hủy đơn…" : "Hủy đơn trước giờ chốt"}
+              </button>
+            ) : (
+              order.status !== "CANCELLED" && (
+                <p className="small">
+                  <strong>Khóa thao tác hủy:</strong> Đã qua giờ chốt đơn hoặc bếp
+                  đã xuất nguyên liệu / đang xử lý.
+                </p>
+              )
+            )}
+            <button
+              type="button"
+              className="text-button"
               onClick={() => location.reload()}
             >
               Tải lại trạng thái
             </button>
             <p className="small">
-              Nội dung công thức và giá được lưu theo lúc đặt.
+              Bản sao địa chỉ, công thức và giá được lưu cố định theo từng lượt
+              của đơn.
             </p>
+            {orderTickets.length > 0 && (
+              <div className="ap-order-tickets">
+                <h3>Yêu cầu hỗ trợ của đơn ({orderTickets.length})</h3>
+                <ul>
+                  {orderTickets.map((t) => (
+                    <li key={t.id} className="small">
+                      <strong>{t.subject}</strong> ·{" "}
+                      {t.status === "RESOLVED"
+                        ? "Đã xử lý"
+                        : t.status === "IN_REVIEW"
+                          ? "Đang kiểm tra"
+                          : "Đã tiếp nhận"}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </aside>
         </div>
         {detail && (
@@ -769,26 +1726,57 @@ export function Orders({
             <MealDetail meal={detail} />
           </Drawer>
         )}
+        {reschedulingLeg && (
+          <RescheduleOrderDrawer
+            order={order}
+            leg={reschedulingLeg}
+            savedAddresses={addresses}
+            slotStates={slotStates}
+            user={user}
+            onSaved={() => location.reload()}
+            onClose={() => setReschedulingLeg(null)}
+          />
+        )}
+        {reorderOrderId && (
+          <ReorderReviewDrawer
+            orderId={reorderOrderId}
+            onClose={() => setReorderOrderId(null)}
+          />
+        )}
+        {supportOrderId && (
+          <SupportTicketDrawer
+            orders={[order]}
+            defaultOrderId={supportOrderId}
+            onCreated={(t) => {
+              setTicketsState([t, ...ticketsState]);
+              setOrderMessage(`Đã gửi yêu cầu hỗ trợ ${t.id} cho đơn ${order.id}.`);
+            }}
+            onClose={() => setSupportOrderId(null)}
+          />
+        )}
       </div>
     );
+  }
   return (
     <div className="container page">
       <div className="page-intro">
         <h1>Những bữa đã hẹn.</h1>
-        <p>Đơn hàng, lịch nhận kit và hướng dẫn nấu của bạn ở đây.</p>
+        <p>Đơn hàng, lịch nhận kit theo từng lượt và hướng dẫn nấu của bạn.</p>
       </div>
       {!orders.length ? (
         <div className="empty">
           <h2>Bữa nhà đầu tiên đang chờ bạn.</h2>
-          <p>Chọn gói có sẵn để bắt đầu, hoặc tạo thực đơn theo khẩu vị.</p>
-          <Link className="btn" href="/meal-kits">
-            Xem gói có sẵn
+          <p>Chọn gói ăn theo tuần để bắt đầu, hoặc chọn từng món theo ý.</p>
+          <Link className="btn" href="/weekly-packs">
+            Xem gói ăn theo tuần
           </Link>
         </div>
       ) : (
         <div className="order-list">
           {orders.map((o) => {
-            const next = o.deliveries.find((d) => d.status !== "DELIVERED");
+            const next = o.deliveries.find(
+              (d) => d.status !== "DELIVERED" && d.status !== "CANCELLED",
+            );
             return (
               <article className="order-list-row" key={o.id}>
                 <div>
@@ -796,27 +1784,42 @@ export function Orders({
                     <h2>{o.id}</h2>
                   </Link>
                   <p>
-                    {o.source === "STANDARD" ? "Gói có sẵn" : "Cá nhân hóa"} ·{" "}
-                    {o.snapshot.meals.length} kit · {o.snapshot.servings} phần /
-                    kit
+                    {o.source === "STANDARD" ? "Gói & thực đơn" : "Cá nhân hóa"}{" "}
+                    · {o.snapshot.meals.length} kit · {o.deliveries.length} lượt
+                    giao
                   </p>
                   <small>
-                    {next
-                      ? `Lượt tiếp: ${dateLabel(next.day)} · ${shiftLabel(next.shift)}`
-                      : "Tất cả lượt giao đã hoàn tất (mô phỏng)"}
+                    {o.status === "CANCELLED"
+                      ? "Đơn đã hủy trước giờ chốt"
+                      : next
+                        ? `Lượt tiếp: ${dateLabel(next.day)} · ${windowLabel(next.delivery_window, next.shift)}`
+                        : "Tất cả lượt giao đã hoàn tất (mô phỏng)"}
                   </small>
                 </div>
                 <div>
                   <span className="status">{statusLabels[o.status]}</span>
                   <strong>{currency(o.total)}</strong>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setReorderOrderId(o.id)}
+                  >
+                    Đặt lại nhanh
+                  </button>
                   <Link className="text-link" href={`/orders/${o.id}`}>
-                    Xem đơn và hướng dẫn
+                    Xem đơn và đổi lịch
                   </Link>
                 </div>
               </article>
             );
           })}
         </div>
+      )}
+      {reorderOrderId && (
+        <ReorderReviewDrawer
+          orderId={reorderOrderId}
+          onClose={() => setReorderOrderId(null)}
+        />
       )}
     </div>
   );

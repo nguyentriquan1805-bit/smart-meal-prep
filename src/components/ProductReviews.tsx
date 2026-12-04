@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { Session } from "@/lib/types";
 import type { ReviewPage, ReviewTarget } from "@/lib/product-reviews";
 import { prepareImage } from "./PackageImageEditor";
-import { errorText, Notice } from "./ui";
+import { APointLoader, errorText, Notice } from "./ui";
 import styles from "./DishCommerce.module.css";
 const initial: ReviewPage = {
   reviews: [],
@@ -178,7 +178,9 @@ export default function ProductReviews({
       <div className={styles.reviewColumns}>
         <div>
           {loading && page.reviews.length === 0 ? (
-            <p role="status">Đang tải đánh giá…</p>
+            <div style={{ padding: "16px 0" }}>
+              <APointLoader size="sm" tone="green" label="Đang tải đánh giá…" />
+            </div>
           ) : page.reviews.length === 0 && !loadError ? (
             <p>Chia sẻ bữa ăn của bạn bằng nhận xét và hình ảnh đầu tiên.</p>
           ) : (

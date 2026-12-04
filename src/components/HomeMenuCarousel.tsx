@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Ingredient, Meal, Recipe } from "@/lib/types";
+import { DEMO_CONFIG } from "@/lib/delivery-config";
 import {
   addDays,
   calculateMeal,
   currency,
-  dateLabel,
   weekStart,
 } from "@/lib/domain";
 import DishImage from "./DishImage";
@@ -160,7 +160,6 @@ export default function HomeMenuCarousel({
               </Link>
               <div className="ap-home-dish-copy">
                 <span className="ap-home-dish-slot">
-                  {dateLabel(recipe.data.menuSlot!.day)} ·{" "}
                   {recipe.data.menuSlot!.meal === "LUNCH"
                     ? "Bữa trưa"
                     : "Bữa tối"}
@@ -176,13 +175,16 @@ export default function HomeMenuCarousel({
                   {currency(recipe.data.price)} / phần
                 </strong>
                 <p className="ap-home-dish-availability">
-                  {!recipe.data.directSale &&
+                  {!DEMO_CONFIG.allowPastMenuItemsInDemo &&
+                  !recipe.data.directSale &&
                   catalogDay &&
                   recipe.data.menuSlot!.day < catalogDay
                     ? "Đã qua ngày phục vụ"
                     : recipe.data.menuState === "OPEN"
                       ? "Đã mở bán"
-                      : "Chưa mở bán"}
+                      : recipe.data.menuState === "PENDING_STOCK"
+                        ? "Chưa đủ nguyên liệu"
+                        : "Chưa mở bán"}
                 </p>
               </div>
               <div className={commerceStyles.homeCardActions}>

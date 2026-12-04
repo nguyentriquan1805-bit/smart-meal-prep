@@ -1,4 +1,6 @@
 import { adjustServiceCapacity } from "./service-capacity";
+import { DEMO_CONFIG, resolveWindow } from "./delivery-config";
+import { releaseDeliveryTimeSlots } from "./delivery-service";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { transaction, type DB } from "./db";
@@ -8,7 +10,7 @@ import { lockInventory, consumeDelivery, reserveInventory } from "./inventory";
 import type { KitchenKit } from "./kitchen-kits";
 import { kitChecks } from "./kitchen-checks";
 import { canonical, refreshShortageIssues } from "./stock-workflow";
-import { today, calculateMeal, totals } from "./domain";
+import { calculateMeal, totals } from "./domain";
 import { catalog, availability } from "./service";
 import type { Session, DraftData } from "./types";
 const progress = [
@@ -191,11 +193,15 @@ export async function kitchenOperation(
         if (v.note.length < 5 || !v.confirmed)
           throw new AppError("Ghi lý do và xác nhận đã thống nhất với khách.");
         const snapshot = d.snapshot as DraftData,
-          old = snapshot.meals.find(
-            (m) =>
-              m.id === v.mealId &&
-              m.deliveryDay === d.day &&
-              m.shift === d.shift,
+          isDemoOrder = Boolean(
+            snapshot?.demoMode && DEMO_CONFIG.demoOrdersWithoutStockHold,
+          ),
+          old = snapshot.meals.find((m) =>
+            m.deliveryId
+              ? m.deliveryId === d.id && m.id === v.mealId
+              : m.id === v.mealId &&
+                m.deliveryDay === d.day &&
+                m.shift === d.shift,
           );
         if (!old) throw new AppError("Món không thuộc lượt giao.");
         const c = await catalog(db);
@@ -213,7 +219,12 @@ export async function kitchenOperation(
             meal: old.meal,
           }),
           id: old.id,
+          deliveryId: old.deliveryId,
           deliveryDay: old.deliveryDay,
+          deliveryWindow: old.deliveryWindow,
+          deliveryAddress: old.deliveryAddress,
+          originKind: old.originKind,
+          originLabel: old.originLabel,
           shift: old.shift,
         };
         const delta = replacement.price - old.price;
@@ -221,18 +232,24 @@ export async function kitchenOperation(
           throw new AppError("Khách cần chấp nhận chênh lệch giá mới.", 409, {
             delta,
           });
-        const oldLeg = snapshot.meals.filter(
-            (m) => m.deliveryDay === d.day && m.shift === d.shift,
+        const oldLeg = snapshot.meals.filter((m) =>
+            m.deliveryId
+              ? m.deliveryId === d.id
+              : m.deliveryDay === d.day && m.shift === d.shift,
           ),
           newLeg = oldLeg.map((m) => (m.id === old.id ? replacement : m));
-        await db.query(
-          "UPDATE inventory_allocations SET status='RELEASED' WHERE order_id=$1 AND day=$2 AND shift=$3 AND status='RESERVED'",
-          [d.order_id, d.day, d.shift],
-        );
+        if (!isDemoOrder) {
+          await db.query(
+            "UPDATE inventory_allocations SET status='RELEASED' WHERE order_id=$1 AND day=$2 AND shift=$3 AND status='RESERVED'",
+            [d.order_id, d.day, d.shift],
+          );
+        }
         await adjustServiceCapacity(db, oldLeg, -1);
         const failures = await availability(db, newLeg, true);
         if (failures.length) throw new AppError(failures.join(" "), 409);
-        await reserveInventory(db, d.order_id, newLeg);
+        if (!isDemoOrder) {
+          await reserveInventory(db, d.order_id, newLeg);
+        }
         await adjustServiceCapacity(db, newLeg, 1);
         await db.query(
           "INSERT INTO order_revisions(id,order_id,actor,reason,snapshot) VALUES($1,$2,$3,$4,$5)",
@@ -255,6 +272,10 @@ export async function kitchenOperation(
         ]);
         await refreshShortageIssues(db, s.user!.id);
       } else {
+        const snapshot = d.snapshot as DraftData;
+        const isDemoOrder = Boolean(
+          snapshot?.demoMode && DEMO_CONFIG.allowDemoKitchenProgressWithoutStock,
+        );
         if (!v.status) throw new AppError("Chọn bước tiếp theo.");
         if (v.status === "CANCELLED") {
           await requireKitchenPermission(db, s, "MANAGE");
@@ -267,7 +288,7 @@ export async function kitchenOperation(
               "Cần lý do và xác nhận hủy trước khi bàn giao.",
               409,
             );
-          if (d.issued_at)
+          if (d.issued_at && !isDemoOrder)
             await db.query(
               "INSERT INTO kitchen_order_issues(id,order_id,day,kind,details,actor) VALUES($1,$2,$3,'ISSUED_CANCEL',$4,$5)",
               [
@@ -278,19 +299,29 @@ export async function kitchenOperation(
                 s.user!.id,
               ],
             );
-          if (!d.issued_at)
+          if (!d.issued_at && !isDemoOrder)
             await db.query(
               "UPDATE inventory_allocations SET status='RELEASED' WHERE order_id=$1 AND day=$2 AND shift=$3 AND status='RESERVED'",
               [d.order_id, d.day, d.shift],
             );
           await adjustServiceCapacity(
             db,
-            (d.snapshot as DraftData).meals.filter(
-              (m) => m.deliveryDay === d.day && m.shift === d.shift,
+            snapshot.meals.filter((m) =>
+              m.deliveryId
+                ? m.deliveryId === d.id
+                : m.deliveryDay === d.day && m.shift === d.shift,
             ),
             -1,
             !d.issued_at,
           );
+          if (d.delivery_window) {
+            await releaseDeliveryTimeSlots(db, [
+              {
+                day: d.day,
+                deliveryWindow: resolveWindow(d.delivery_window, d.shift).id,
+              },
+            ]);
+          }
           await db.query(
             "UPDATE deliveries SET status='CANCELLED',cancellation_reason=$2,version=version+1 WHERE id=$1",
             [d.id, v.note],
@@ -299,7 +330,7 @@ export async function kitchenOperation(
             "UPDATE kitchen_kits SET status='CANCELLED',version=version+1 WHERE delivery_id=$1",
             [d.id],
           );
-          await refreshShortageIssues(db, s.user!.id);
+          if (!isDemoOrder) await refreshShortageIssues(db, s.user!.id);
         } else {
           if (progress.indexOf(v.status) !== progress.indexOf(d.status) + 1)
             throw new AppError(
@@ -314,60 +345,56 @@ export async function kitchenOperation(
               [d.order_id, d.day],
             )
           ).rows;
-          if (issues.length)
+          if (issues.length && !isDemoOrder)
             throw new AppError("Còn vấn đề nguyên liệu/đơn chưa xử lý.", 409, {
               issues,
             });
           if (v.status === "PREPARING") {
             if (!v.confirmed)
               throw new AppError(
-                "Xác nhận đã lấy nguyên liệu khỏi kho để sơ chế.",
+                isDemoOrder
+                  ? "Xác nhận bắt đầu sơ chế lượt giao demo."
+                  : "Xác nhận đã lấy nguyên liệu khỏi kho để sơ chế.",
               );
-            if (d.day > today())
-              throw new AppError("Không xuất nguyên liệu ngày tương lai.");
-            const service = (
-              await db.query(
-                "SELECT * FROM delivery_shifts WHERE day=$1 AND shift=$2",
-                [d.day, d.shift],
-              )
-            ).rows[0];
-            if (
-              !service?.prep_at ||
-              Date.now() < new Date(service.prep_at).getTime()
-            )
-              throw new AppError(
-                "Chưa đến giờ chuẩn bị hoặc ca chưa cấu hình.",
-                409,
-              );
-            for (const kit of kits)
-              if (
-                kit.meal_data.parts.some(
-                  (p) => !p.weight_basis || p.weight_basis === "UNCONFIRMED",
+            if (!isDemoOrder) {
+              for (const kit of kits)
+                if (
+                  kit.meal_data.parts.some(
+                    (p) => !p.weight_basis || p.weight_basis === "UNCONFIRMED",
+                  )
                 )
-              )
-                throw new AppError(
-                  "Đơn có nguyên liệu chưa xác nhận cân trước hay sau sơ chế. Quản lý cần kiểm tra hướng dẫn và xử lý vấn đề đơn.",
-                  409,
+                  throw new AppError(
+                    "Đơn có nguyên liệu chưa xác nhận cân trước hay sau sơ chế. Quản lý cần kiểm tra hướng dẫn và xử lý vấn đề đơn.",
+                    409,
+                  );
+              await consumeDelivery(db, d.order_id, d.day, d.shift);
+              const consumedAllocs = (
+                await db.query(
+                  "SELECT ingredient_id, quantity FROM inventory_allocations WHERE order_id=$1 AND day=$2 AND shift=$3 AND status='CONSUMED'",
+                  [d.order_id, d.day, d.shift],
+                )
+              ).rows;
+              if (consumedAllocs.length) {
+                await db.query(
+                  `INSERT INTO inventory_movements(id,day,ingredient_id,kind,quantity,reason,actor,order_id,request_id)
+                   SELECT m->>'id', $1, m->>'ingredient_id', 'ISSUE_PREP', (m->>'quantity')::numeric, 'Xuất để sơ chế theo snapshot đơn', $2, $3, $4
+                   FROM jsonb_array_elements($5::jsonb) m`,
+                  [
+                    d.day,
+                    s.user!.id,
+                    d.order_id,
+                    v.requestId,
+                    JSON.stringify(
+                      consumedAllocs.map((a) => ({
+                        id: randomUUID(),
+                        ingredient_id: a.ingredient_id,
+                        quantity: a.quantity,
+                      })),
+                    ),
+                  ],
                 );
-            await consumeDelivery(db, d.order_id, d.day, d.shift);
-            for (const a of (
-              await db.query(
-                "SELECT * FROM inventory_allocations WHERE order_id=$1 AND day=$2 AND shift=$3 AND status='CONSUMED'",
-                [d.order_id, d.day, d.shift],
-              )
-            ).rows)
-              await db.query(
-                "INSERT INTO inventory_movements(id,day,ingredient_id,kind,quantity,reason,actor,order_id,request_id) VALUES($1,$2,$3,'ISSUE_PREP',$4,'Xuất để sơ chế theo snapshot đơn',$5,$6,$7)",
-                [
-                  randomUUID(),
-                  d.day,
-                  a.ingredient_id,
-                  a.quantity,
-                  s.user!.id,
-                  d.order_id,
-                  v.requestId,
-                ],
-              );
+              }
+            }
             await db.query(
               "UPDATE deliveries SET issued_by=$2,issued_at=now() WHERE id=$1",
               [d.id, s.user!.id],

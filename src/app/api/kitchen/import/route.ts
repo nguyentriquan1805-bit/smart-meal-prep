@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
             );
             const category = ov?.category ?? item.category;
             const dietaryClass = ov?.dietaryClass ?? item.dietaryClass;
-            const inventoryMode = ov?.inventoryMode ?? "DAILY";
+            const inventoryMode = ov?.inventoryMode ?? item.inventoryMode;
             const id = slugifyIngredientId(item.name, allIds);
             const discrete = !isMassOrVolumeUnit(item.unit);
             const hasFileKcal =
@@ -162,6 +162,7 @@ export async function POST(req: NextRequest) {
           week,
           undefined,
           snapshot.revision,
+          parsed.priceRows,
         );
         return NextResponse.json({
           ...saved,
@@ -187,10 +188,11 @@ export async function POST(req: NextRequest) {
           week,
           undefined,
           revision,
+          parsed.priceRows,
         ),
       );
     }
-    const previous = (
+    const previous = parsed.rows.length > 0 && (
       await pool.query(
         "SELECT 1 FROM inventory_plan_weeks WHERE file_hash=$1 AND week_start=$2",
         [parsed.fileHash, week],
@@ -207,10 +209,10 @@ export async function POST(req: NextRequest) {
       ...parsed,
       createdIngredients,
       revision: snapshot.revision,
-      changes: stockPlanChanges(
+      changes: parsed.rows.length ? stockPlanChanges(
         parsed.rows,
         snapshot.rows.filter((r) => r.day >= week && r.day <= addDays(week, 6)),
-      ),
+      ) : [],
       weekStart: week,
       alreadyImported: !!previous,
     });

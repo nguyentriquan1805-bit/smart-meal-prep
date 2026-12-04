@@ -1,20 +1,61 @@
 import { z } from "zod";
 import type { Recipe } from "./types";
+
 export const cartItemsSchema = z
   .array(
     z.object({
+      id: z.string().min(1).max(200).optional(),
       recipeId: z.string().min(1).max(200),
       quantity: z.number().int().min(1).max(20),
+      servings: z.union([z.literal(1), z.literal(2)]).optional(),
+      cookDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      cookMeal: z.enum(["LUNCH", "DINNER"]).optional(),
+      deliveryWindow: z
+        .enum(["10:00-11:00", "11:00-12:00", "16:00-17:00", "17:00-18:00"])
+        .optional(),
     }),
   )
-  .min(1)
   .max(42)
   .refine(
-    (items) =>
-      new Set(items.map((item) => item.recipeId)).size === items.length,
-    "Mỗi món chỉ có một dòng trong giỏ.",
+    (items) => {
+      const keys = items.map((item) => item.id ?? item.recipeId);
+      return new Set(keys).size === keys.length;
+    },
+    "Mỗi mục trong giỏ phải có mã định danh riêng.",
   );
+
+export const weeklyPackCartItemSchema = z.object({
+  id: z.string().min(1).max(120),
+  packId: z.string().min(1).max(200),
+  packName: z.string().max(200).optional(),
+  weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dayIndices: z
+    .array(z.number().int().min(0).max(6))
+    .min(1)
+    .max(7)
+    .transform((arr) => [...new Set(arr)].sort((a, b) => a - b)),
+  servings: z.union([z.literal(1), z.literal(2)]),
+  revision: z.number().int().min(0),
+});
+
+export const weeklyPackCartListSchema = z
+  .array(weeklyPackCartItemSchema)
+  .max(20);
+
+export const unifiedCartRequestSchema = z
+  .object({
+    items: cartItemsSchema.default([]),
+    weeklyPacks: weeklyPackCartListSchema.default([]),
+    promoCode: z.string().trim().max(40).optional(),
+  })
+  .refine(
+    (data) => data.items.length > 0 || data.weeklyPacks.length > 0,
+    "Giỏ hàng đang trống. Chọn ít nhất một món hoặc một gói ăn.",
+  );
+
 export type CartItem = z.infer<typeof cartItemsSchema>[number];
+export type WeeklyPackCartItem = z.infer<typeof weeklyPackCartItemSchema>;
+
 export const dishProductId = (recipe: Recipe) =>
   recipe.data.sourceRecipeId ?? recipe.id;
 export const dishHref = (recipe: Recipe) =>

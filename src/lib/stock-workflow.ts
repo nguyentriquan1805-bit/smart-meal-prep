@@ -130,21 +130,26 @@ export async function recordReceipt(
   reason: string,
   before: { ingredientId: string; quantity: number }[],
   after: { ingredientId: string; quantity: number }[],
+  repricedIds: string[] = [],
 ) {
   await db.query(
     "INSERT INTO inventory_receipts(id,day,kind,actor,reason) VALUES($1,$2,$3,$4,$5)",
     [id, day, kind, actor, reason],
   );
-  for (const ingredientId of new Set(
-    [...before, ...after].map((r) => r.ingredientId),
-  )) {
+  const ingredientIds = [...new Set([...before, ...after].map((r) => r.ingredientId))];
+  const prices = (await db.query(
+    "SELECT ingredient_id,cost_per_unit,sale_price_per_unit FROM ingredient_prices WHERE ingredient_id=ANY($1::text[])",
+    [ingredientIds],
+  )).rows;
+  for (const ingredientId of ingredientIds) {
     const old =
         before.find((r) => r.ingredientId === ingredientId)?.quantity ?? 0,
       next = after.find((r) => r.ingredientId === ingredientId)?.quantity ?? 0;
-    if (old === next) continue;
+    if (old === next && !repricedIds.includes(ingredientId)) continue;
+    const price = prices.find((row) => row.ingredient_id === ingredientId);
     await db.query(
-      "INSERT INTO inventory_receipt_lines VALUES($1,$2,$3,$4,$5)",
-      [id, ingredientId, next - old, old, next],
+      "INSERT INTO inventory_receipt_lines(receipt_id,ingredient_id,quantity,before_quantity,after_quantity,cost_per_unit,sale_price_per_unit) VALUES($1,$2,$3,$4,$5,$6,$7)",
+      [id, ingredientId, next - old, old, next, price?.cost_per_unit, price?.sale_price_per_unit],
     );
   }
 }

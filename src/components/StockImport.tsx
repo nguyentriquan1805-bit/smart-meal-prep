@@ -3,12 +3,14 @@ import { useState, useRef } from "react";
 import { Notice, Field } from "./ui";
 import { dateLabel, weekStart, today, addDays } from "@/lib/domain";
 import { CATEGORY_PRESETS, DIETARY_CLASS_OPTIONS } from "@/lib/ingredient-meta";
-import type { ImportRow, MissingFood, PlanChange } from "@/lib/stock-import";
+import type { ImportPriceRow, ImportRow, MissingFood, PlanChange } from "@/lib/stock-import";
+import { priceUnitFor } from "@/lib/ingredient-prices";
 import type { ViewData } from "@/lib/view";
 type Preview = {
   revision: number;
   changes: PlanChange[];
   rows: ImportRow[];
+  priceRows: ImportPriceRow[];
   errors: { row: number; message: string }[];
   missingFoods?: MissingFood[];
   createdIngredients?: {
@@ -38,6 +40,10 @@ export default function StockImport({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
+  const pricesOnly = !!preview?.priceRows?.length && !preview.rows.length;
+  const saveLabel = busy ? "Đang lưu…" : pricesOnly
+    ? `Lưu giá ${preview.priceRows.length} dòng`
+    : `Lưu dự kiến ${preview?.rows.length ?? 0} dòng`;
   async function upload(mode: string, autoCreateMissing = false) {
     if (!file) return;
     setBusy(true);
@@ -67,22 +73,19 @@ export default function StockImport({
         setMissingDrafts(value.missingFoods ?? []);
         if (value.createdIngredients?.length) {
           setMessage(
-            `Đã thêm nhanh ${value.createdIngredients.length} nguyên liệu kèm phân loại 23 nhóm. Bấm "Lưu dự kiến" ngay bên dưới.`,
+            `Đã thêm ${value.createdIngredients.length} nguyên liệu vào danh mục. Kiểm tra dữ liệu bên dưới rồi bấm lưu.`,
           );
           await refresh();
         }
       } else {
         const createdList =
           (value.createdIngredients as { id: string }[] | undefined) ?? [];
-        setMessage(
-          value.alreadyImported
-            ? "File này đang là dự kiến của tuần. Không thay đổi dữ liệu."
-            : createdList.length > 0
-              ? `Đã thêm nhanh ${createdList.length} nguyên liệu mới và lưu ${value.count} dòng dự kiến theo ngày.`
-              : "Đã lưu & tách " +
-                  value.count +
-                  " dòng dự kiến theo ngày. Thực nhập không thay đổi.",
-        );
+        const saved = [
+          createdList.length > 0 && `Đã thêm ${createdList.length} nguyên liệu mới.`,
+          value.count > 0 && `Đã lưu ${value.count} dòng dự kiến theo ngày.`,
+          value.priceCount > 0 && `Đã cập nhật ${value.priceCount} dòng giá nguyên liệu.`,
+        ].filter(Boolean).join(" ");
+        setMessage(value.alreadyImported ? "File này đã được lưu." : saved);
         setPreview(null);
         setFile(null);
         if (inputRef.current) inputRef.current.value = "";
@@ -98,11 +101,10 @@ export default function StockImport({
     <section className="stock-import" aria-labelledby="import-title">
       <div className="section-head compact">
         <div>
-          <h2 id="import-title">Nhập kho từ file Excel</h2>
+          <h2 id="import-title">Nhập nguyên liệu và giá từ Excel</h2>
           <p className="small">
-            Tải mẫu, điền số lượng thực phẩm vào ngày nhận hàng (thường là ngày
-            đầu tuần). Sau khi cắt tồn dùng trong ngày và bấm <strong>Kết sổ ngày</strong>,
-            phần còn dư tự động được đẩy sang ngày tiếp theo.
+            File có sẵn danh mục, đơn vị và đơn giá đang lưu. Điền vào dòng cần
+            nhập hàng hoặc cập nhật giá, rồi tải lại chính file đó.
           </p>
         </div>
         <a
@@ -110,7 +112,7 @@ export default function StockImport({
           href={"/api/kitchen/template?week=" + week}
           download
         >
-          Tải mẫu Excel
+          Tải mẫu Excel danh mục và giá
         </a>
       </div>
       <Field label="Tuần dự kiến nhập hàng · bắt đầu thứ Hai">
@@ -136,7 +138,7 @@ export default function StockImport({
         }}
       >
         <label>
-          File dự kiến (.xlsx)
+          File nguyên liệu (.xlsx)
           <input
             ref={inputRef}
             type="file"
@@ -157,7 +159,7 @@ export default function StockImport({
             disabled={!file || busy}
             onClick={() => void upload("quick-commit")}
           >
-            {busy ? "Đang nhập dự kiến…" : "⚡ Nhập & lưu dự kiến luôn"}
+            {busy ? "Đang nhập dữ liệu…" : "Nhập & lưu ngay"}
           </button>
           <button type="submit" className="secondary" disabled={!file || busy}>
             {busy ? "Đang đọc file…" : "Xem trước dữ liệu"}
@@ -165,10 +167,8 @@ export default function StockImport({
         </div>
       </form>
       <p className="small">
-        4 cột bắt buộc: Thực phẩm · Ngày nhập · Đơn vị · Số lượng (+ tùy chọn cột{" "}
-        <strong>Nhóm nguyên liệu</strong>, <strong>Cách lưu kho</strong> &amp;{" "}
-        <strong>Kcal / 100g</strong> trong mẫu để tự điền thẳng không cần chờ AI).
-        Tối đa 500 dòng, 2 MB.
+        Để cập nhật riêng giá, điền thực phẩm, đơn vị và giá vốn hoặc giá bán. Để trống ngày nhập và số lượng.
+        Giá tính theo đơn vị của dòng. Điền cả ngày và số lượng nếu muốn nhập dự kiến. Tối đa 500 dòng, 2 MB.
       </p>
       {error && <Notice error>{error}</Notice>}
       {message && <Notice>{message}</Notice>}
@@ -176,12 +176,12 @@ export default function StockImport({
         <div className="import-preview">
           <div className="section-head compact">
             <div>
-              <h3>Đối chiếu kế hoạch tuần</h3>
+              <h3>{pricesOnly ? "Xem trước giá nguyên liệu" : "Đối chiếu kế hoạch tuần"}</h3>
               <p className="small">
-                Thay thế dự kiến tuần {dateLabel(week)} –{" "}
+                {pricesOnly ? "Cập nhật giá và giữ nguyên số lượng dự kiến, thực nhập." : <>Thay thế dự kiến tuần {dateLabel(week)} –{" "}
                 {dateLabel(addDays(week, 6))}, tách theo Ngày nhập. Các dòng
                 cùng ngày và nguyên liệu được cộng lại. Giữ nguyên thực nhập và
-                lịch sử đơn.
+                lịch sử đơn.</>}
               </p>
             </div>
             {preview.errors.length === 0 && !preview.alreadyImported && (
@@ -190,9 +190,7 @@ export default function StockImport({
                 disabled={busy}
                 onClick={() => void upload("commit")}
               >
-                {busy
-                  ? "Đang lưu dự kiến…"
-                  : `Lưu dự kiến ${preview.rows.length} dòng`}
+                {saveLabel}
               </button>
             )}
           </div>
@@ -327,7 +325,24 @@ export default function StockImport({
               </ul>
             </Notice>
           )}
-          <div className="table-wrap">
+          {!!preview.priceRows?.length && (
+            <div className="table-wrap">
+              <table aria-label="Giá nguyên liệu cập nhật riêng">
+                <thead><tr><th>Dòng</th><th>Thực phẩm</th><th>Giá vốn</th><th>Giá bán</th></tr></thead>
+                <tbody>{preview.priceRows.map((row) => {
+                  const { unit, factor } = priceUnitFor(row.unit);
+                  const display = (price?: number) => price === undefined ? "Giữ giá cũ"
+                    : `${(price * factor).toLocaleString("vi-VN", { maximumFractionDigits: 3 })} ₫/${unit}`;
+                  return <tr key={row.row}>
+                    <td>{row.row}</td><td>{row.name}</td>
+                    <td>{display(row.prices.costPerUnit)}</td>
+                    <td>{display(row.prices.salePricePerUnit)}</td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+          )}
+          {!!preview.rows.length && <><div className="table-wrap">
             <table aria-label="Chênh lệch dự kiến theo ngày">
               <thead>
                 <tr>
@@ -378,6 +393,7 @@ export default function StockImport({
                     <th>Ngày nhập</th>
                     <th>Trong file</th>
                     <th>Dự kiến theo ngày</th>
+                    <th>Giá vốn / giá bán</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -394,12 +410,23 @@ export default function StockImport({
                           {row.quantity} {row.unit}
                         </strong>
                       </td>
+                      <td>
+                        {row.prices ? (
+                          <>
+                            {row.prices.costPerUnit?.toLocaleString("vi-VN") ?? "—"}
+                            {" / "}
+                            {row.prices.salePricePerUnit?.toLocaleString("vi-VN") ?? "—"}
+                            {" ₫/"}{row.unit}
+                          </>
+                        ) : "—"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </details>
+          </>}
           <div className="button-row">
             <button
               disabled={
@@ -407,9 +434,7 @@ export default function StockImport({
               }
               onClick={() => void upload("commit")}
             >
-              {busy
-                ? "Đang lưu dự kiến…"
-                : `Lưu dự kiến ${preview.rows.length} dòng`}
+              {saveLabel}
             </button>
             <button
               className="secondary"

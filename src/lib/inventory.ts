@@ -23,6 +23,7 @@ import { AppError } from "./errors";
 import type { Meal, Session } from "./types";
 import type { WeeklyStock } from "./weekly-menu";
 import { reconcileInventory } from "./inventory-reconcile";
+import { ingredientPriceSchema, sameIngredientPrices, saveIngredientPrices } from "./ingredient-prices";
 import { carryoverInventory, rolloverDayInventory } from "./inventory-carryover";
 
 export async function lockInventory(db: DB) {
@@ -84,21 +85,26 @@ export async function menuStock(
     },
   );
 }
-export async function inventoryFailures(db: DB, meals: Meal[]) {
-  const [rows, allocations] = await Promise.all([
-    inventoryRows(db),
-    inventoryAllocations(db),
-  ]);
-  const failures: string[] = [],
-    usedPantry = new Map<string, number>();
+export function inventoryFailuresFromSnapshot(
+  rows: InventoryRow[],
+  allocations: Allocation[],
+  meals: Meal[],
+  budgetCache = new Map<string, Map<string, number>>(),
+) {
+  const failures: string[] = [];
+  const usedPantry = new Map<string, number>();
   for (const d of demands(meals).sort((a, b) => a.day.localeCompare(b.day))) {
     const mode = rows.find(
       (r) => r.ingredient_id === d.ingredientId,
     )?.inventory_mode;
     const before =
       mode === "PANTRY" ? (usedPantry.get(d.ingredientId) ?? 0) : 0;
-    const available =
-      inventoryBudget(rows, allocations, d.day).get(d.ingredientId) ?? 0;
+    let budget = budgetCache.get(d.day);
+    if (!budget) {
+      budget = inventoryBudget(rows, allocations, d.day);
+      budgetCache.set(d.day, budget);
+    }
+    const available = budget.get(d.ingredientId) ?? 0;
     if (available - before + 1e-8 < d.quantity)
       failures.push(
         `${d.day}: thực nhập chưa đủ ${rows.find((r) => r.ingredient_id === d.ingredientId)?.name ?? d.ingredientId} cho ${d.names.join(", ")}.`,
@@ -107,18 +113,39 @@ export async function inventoryFailures(db: DB, meals: Meal[]) {
   }
   return failures;
 }
+
+export async function inventoryFailures(db: DB, meals: Meal[]) {
+  const [rows, allocations] = await Promise.all([
+    inventoryRows(db),
+    inventoryAllocations(db),
+  ]);
+  return inventoryFailuresFromSnapshot(rows, allocations, meals);
+}
 export async function reserveInventory(db: DB, orderId: string, meals: Meal[]) {
-  for (const key of [
+  const entries = [
     ...new Set(meals.map((m) => m.deliveryDay + "|" + m.shift)),
-  ]) {
+  ].flatMap((key) => {
     const [day, shift] = key.split("|");
-    for (const d of demands(
+    return demands(
       meals.filter((m) => m.deliveryDay === day && m.shift === shift),
-    ))
-      await db.query(
-        "INSERT INTO inventory_allocations(order_id,day,shift,ingredient_id,quantity) VALUES($1,$2,$3,$4,$5) ON CONFLICT(order_id,day,shift,ingredient_id) DO UPDATE SET quantity=EXCLUDED.quantity,status='RESERVED' WHERE inventory_allocations.status='RELEASED'",
-        [orderId, day, shift, d.ingredientId, d.quantity],
-      );
+    ).map((d) => ({
+      order_id: orderId,
+      day,
+      shift,
+      ingredient_id: d.ingredientId,
+      quantity: d.quantity,
+    }));
+  });
+  if (entries.length) {
+    await db.query(
+      `INSERT INTO inventory_allocations(order_id,day,shift,ingredient_id,quantity)
+       SELECT r->>'order_id', r->>'day', r->>'shift', r->>'ingredient_id', (r->>'quantity')::numeric
+       FROM jsonb_array_elements($1::jsonb) r
+       ON CONFLICT(order_id,day,shift,ingredient_id) DO UPDATE
+       SET quantity=EXCLUDED.quantity,status='RESERVED'
+       WHERE inventory_allocations.status='RELEASED'`,
+      [JSON.stringify(entries)],
+    );
   }
   await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
 }
@@ -390,6 +417,7 @@ export async function inventoryAction(
             z.object({
               ingredientId: z.string(),
               quantity: z.number().positive().max(10000000),
+              prices: ingredientPriceSchema.optional(),
             }),
           )
           .min(1)
@@ -413,7 +441,8 @@ export async function inventoryAction(
         v.rows.some(
           (r, index) =>
             r.ingredientId !== previous.payload.rows[index].ingredientId ||
-            r.quantity !== previous.payload.rows[index].quantity,
+            r.quantity !== previous.payload.rows[index].quantity ||
+            !sameIngredientPrices(r.prices, previous.payload.rows[index].prices),
         )
       )
         throw new AppError("Mã yêu cầu đã dùng cho dữ liệu khác.", 409);
@@ -477,6 +506,7 @@ export async function inventoryAction(
         [v.day, s.user!.id],
       );
     if (path === "kitchen/inventory-receive") {
+      await saveIngredientPrices(db, v.rows);
       const after = (await inventoryRows(db))
         .filter((r) => r.day === v.day)
         .map((r) => ({

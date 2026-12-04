@@ -66,6 +66,48 @@ export const plannerSteps = [
   },
 ] as const;
 
+export const weeklyPlannerSteps = plannerSteps.map((step) => {
+  switch (step.id) {
+    case "diet":
+      return {
+        ...step,
+        group: "Phong cách thực đơn",
+        title: "Bạn muốn bắt đầu từ gói nào?",
+        help: "À Point giữ những món phù hợp trong gói và tìm món thay cho các bữa còn lại.",
+      };
+    case "meals":
+      return {
+        ...step,
+        group: "Lịch ăn",
+        title: "Bạn muốn ăn những ngày và bữa nào?",
+        help: "Chọn bữa trưa, bữa tối hoặc cả hai cho các ngày bạn muốn đặt.",
+      };
+    case "skill":
+      return {
+        ...step,
+        group: "Số phần",
+        title: "Bạn muốn đặt mấy phần mỗi bữa?",
+        help: "Ngân sách tiền món áp dụng cho tổng số phần đã chọn.",
+      };
+    default:
+      return step;
+  }
+});
+
+export type PlannerPackChoice = {
+  id: string;
+  name: string;
+  description: string;
+  weekStart: string;
+  image?: string;
+};
+
+export function packPlannerDays(pack: PlannerPackChoice, firstDay: string) {
+  return Array.from({ length: 7 }, (_, index) =>
+    addDays(pack.weekStart, index),
+  ).filter((day) => day >= firstDay);
+}
+
 export const mealNames = {
   BREAKFAST: "Bữa sáng",
   LUNCH: "Bữa trưa",
@@ -91,11 +133,17 @@ export const timeLimits = {
 
 const optionalText = z.string().max(240).optional();
 export const plannerAnswersSchema = z.object({
+  weeklyPackId: z.string().min(1).max(200).optional(),
+  selectedSlots: z
+    .array(z.string().regex(/^\d{4}-\d{2}-\d{2}-(LUNCH|DINNER)$/))
+    .max(14)
+    .optional(),
+  servings: z.enum(["1", "2"]).optional(),
   sex: z.enum(["male", "female", "other"]).optional(),
   age: optionalText,
   height: optionalText,
   weight: optionalText,
-  goal: z.enum(["BALANCED", "MAINTAIN", "GAIN", "HEALTH"]).optional(),
+  goal: z.enum(["BALANCED", "MAINTAIN", "GAIN", "LOSE", "HEALTH"]).optional(),
   activity: z.enum(["1.2", "1.375", "1.55", "1.725"]).optional(),
   diet: z
     .enum([
@@ -169,6 +217,62 @@ export function plannerDays(days: string[], previousSlots?: Profile["slots"]) {
 
 export function budgetForPlan(answers: PlannerAnswers, days: number) {
   return Number(answers.amount) * (answers.budgetUnit === "DAY" ? days : 1);
+}
+
+export function weeklyPlannerValidation(
+  index: number,
+  answers: PlannerAnswers,
+  packs: PlannerPackChoice[],
+  firstDay: string,
+) {
+  const pack = packs.find((option) => option.id === answers.weeklyPackId);
+  const days = pack ? packPlannerDays(pack, firstDay) : [];
+  const selected = weeklyPlannerSlots(answers);
+  switch (plannerSteps[index].id) {
+    case "diet":
+      return days.length ? "" : "Chọn một gói đang có lịch phục vụ.";
+    case "meals":
+      if (!selected.length || selected.some((slot) => !days.includes(slot.day)))
+        return "Chọn ít nhất một bữa còn phục vụ trong gói.";
+      return "";
+    case "skill":
+      return answers.servings ? "" : "Chọn số phần mỗi bữa.";
+    default:
+      return plannerValidation(
+        index,
+        answers,
+        new Set(selected.map((slot) => slot.day)).size,
+      );
+  }
+}
+
+export function weeklyPlannerSlots(answers: PlannerAnswers): Profile["slots"] {
+  return [...new Set(answers.selectedSlots ?? [])]
+    .sort(
+      (a, b) =>
+        a.slice(0, 10).localeCompare(b.slice(0, 10)) ||
+        Number(a.endsWith("-DINNER")) - Number(b.endsWith("-DINNER")),
+    )
+    .map((slot) => ({
+      day: slot.slice(0, 10),
+      meal: slot.endsWith("-LUNCH") ? "LUNCH" : "DINNER",
+    }));
+}
+
+export function restoreWeeklySchedule(
+  answers: PlannerAnswers,
+  packs: PlannerPackChoice[],
+  firstDay: string,
+): PlannerAnswers {
+  const pack = packs.find((option) => option.id === answers.weeklyPackId);
+  const days = pack ? packPlannerDays(pack, firstDay) : [];
+  return {
+    ...answers,
+    weeklyPackId: days.length ? answers.weeklyPackId : undefined,
+    selectedSlots: answers.selectedSlots?.filter((slot) =>
+      days.includes(slot.slice(0, 10)),
+    ),
+  };
 }
 
 function allergyTerms(value: string) {
@@ -279,27 +383,36 @@ export function plannerProfile(
   ];
   const { otherDiet, otherAllergies, saveProfile, ...fields } = answers;
   return {
+    ...(answers.weeklyPackId ? { weeklyPackId: answers.weeklyPackId } : {}),
     age: Number(answers.age),
     sex: answers.sex!,
     height: Number(answers.height),
     weight: Number(answers.weight),
-    goal: answers.goal === "GAIN" ? "gain" : "healthy",
+    goal: answers.goal === "GAIN" ? "gain" : answers.goal === "LOSE" ? "lose" : "healthy",
     activity: Number(answers.activity),
-    diet:
-      answers.diet === "OTHER"
+    diet: answers.weeklyPackId
+      ? "TRADITIONAL"
+      : answers.diet === "OTHER"
         ? (customDiets[customDiet] ?? "TRADITIONAL")
         : answers.diet,
-    cookingSkill: answers.skill,
+    cookingSkill: answers.weeklyPackId ? undefined : answers.skill,
     minutes: timeLimits[answers.time!],
     budget: budgetForPlan(answers, days.length),
+    ...(answers.budgetUnit === "DAY" ? { dailyBudget: Number(answers.amount) } : {}),
     likes: [],
     dislikes: answers.dislikes,
     avoid: [...new Set(avoid)],
-    servings: initial?.servings ?? 1,
+    servings: answers.weeklyPackId
+      ? answers.servings === "2"
+        ? 2
+        : 1
+      : (initial?.servings ?? 1),
     save: saveProfile,
-    slots: days.flatMap((day) =>
-      mealKitChoices(answers).map((meal) => ({ day, meal })),
-    ),
+    slots: answers.weeklyPackId
+      ? weeklyPlannerSlots(answers)
+      : days.flatMap((day) =>
+          mealKitChoices(answers).map((meal) => ({ day, meal })),
+        ),
     survey: {
       version: 1,
       units: "METRIC",
@@ -324,6 +437,7 @@ export function restorePlannerAnswers(profile?: Profile): PlannerAnswers {
   if (old.flow === "stitch-10") {
     const restored = plannerAnswersSchema.safeParse({
       ...old,
+      ...(profile.weeklyPackId ? { weeklyPackId: profile.weeklyPackId } : {}),
       saveProfile: profile.save,
       otherAllergies: Array.isArray(old.otherAllergies)
         ? old.otherAllergies.join(", ")
@@ -351,7 +465,7 @@ export function restorePlannerAnswers(profile?: Profile): PlannerAnswers {
     age: String(profile.age),
     height: String(profile.height),
     weight: String(profile.weight),
-    goal: profile.goal === "gain" ? "GAIN" : "BALANCED",
+    goal: profile.goal === "gain" ? "GAIN" : profile.goal === "lose" ? "LOSE" : "BALANCED",
     activity: String(Math.min(profile.activity, 1.725)),
     diet:
       profile.diet === "PESCATARIAN"
@@ -375,7 +489,8 @@ export function restorePlannerAnswers(profile?: Profile): PlannerAnswers {
           : profile.minutes <= 45
             ? "FROM30"
             : "OVER45",
-    amount: String(profile.budget),
+    budgetUnit: profile.dailyBudget === undefined ? "WEEK" : "DAY",
+    amount: String(profile.dailyBudget ?? profile.budget),
     skill: profile.cookingSkill ?? "CONFIDENT",
   });
 }

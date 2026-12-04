@@ -6,7 +6,12 @@ import type {
   Order,
   Profile,
   CreditOverview,
+  DeliveryAddress,
+  AccountOverview,
+  CookingGuideEntry,
+  CustomerSupportTicket,
 } from "./types";
+import type { SlotStateView } from "./delivery-config";
 import type { MenuCycle } from "./kitchen-menu";
 import type { WeeklyStock } from "./weekly-menu";
 export type AvailableKit = Kit & {
@@ -104,6 +109,7 @@ export type ViewData = {
   inventoryRevision?: number;
   inventoryDays?: { day: string; confirmed_at: string }[];
   inventory?: import("./inventory").InventoryRow[];
+  ingredientPrices?: import("./ingredient-prices").IngredientPriceRow[];
   inventoryAllocations?: import("./inventory").Allocation[];
   inventoryEvents?: {
     id: string;
@@ -144,6 +150,19 @@ export type ViewData = {
   }[];
   plan?: { id: string; data: DraftData; revision: number };
   draft?: { id: string; data: DraftData };
+  addresses?: DeliveryAddress[];
+  slotStates?: SlotStateView[];
+  cartStockMap?: Record<
+    string,
+    {
+      stockStatus: "IN_STOCK" | "LOW_OR_ZERO_DEMO";
+      note: string;
+      capacityRemaining?: number;
+    }
+  >;
+  account?: AccountOverview;
+  kitGuide?: CookingGuideEntry;
+  supportTickets?: CustomerSupportTicket[];
   profile?: Profile;
   credits?: CreditOverview;
   resumePlanner?: boolean;

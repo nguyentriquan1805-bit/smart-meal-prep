@@ -7,6 +7,7 @@ import type { Ingredient } from "./types";
 import { ingredientNamesMatch, normalizeFood } from "./ingredient-match";
 import { lockInventory } from "./inventory";
 import { findCategoryMeta, inferIngredientDefaults } from "./ingredient-meta";
+import { normalizeIngredientPrices, saveIngredientPrices, type IngredientPrices } from "./ingredient-prices";
 export type MissingFood = {
   name: string;
   unit: string;
@@ -121,6 +122,10 @@ export type ImportRow = {
   quantity: number;
   originalUnit: string;
   originalQuantity: number;
+  prices?: IngredientPrices;
+};
+export type ImportPriceRow = Pick<ImportRow, "row" | "ingredientId" | "name" | "unit"> & {
+  prices: IngredientPrices;
 };
 const normalize = (s: string) =>
   s
@@ -129,6 +134,22 @@ const normalize = (s: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/g, "d")
     .trim();
+const stockUnits: Record<string, [string, number]> = {
+  gam: ["g", 1],
+  gr: ["g", 1],
+  kg: ["g", 1000],
+  l: ["ml", 1000],
+  lit: ["ml", 1000],
+};
+
+export function stockUnitFactor(unit: string, ingredient: Pick<Ingredient, "unit" | "conversions">) {
+  const input = normalize(unit);
+  if (input === normalize(ingredient.unit)) return 1;
+  const custom = ingredient.conversions?.find((item) => normalize(item.unit) === input);
+  if (custom) return custom.factor;
+  const standard = stockUnits[input];
+  return standard?.[0] === ingredient.unit ? standard[1] : undefined;
+}
 function dateValue(value: unknown) {
   let day = "";
   if (value instanceof Date) day = value.toISOString().slice(0, 10);
@@ -220,30 +241,51 @@ export async function parseStockFile(bytes: Buffer, ingredients: Ingredient[]) {
   const hasCategoryCol = !h5 || h5.includes("nhom");
   const hasModeCol = !h6 || h6.includes("luu kho");
   const hasKcalCol = !h7 || h7.includes("kcal") || h7.includes("calo");
+  const headers = Array.from({ length: sheet.getRow(1).cellCount }, (_, i) =>
+    normalize(sheet.getRow(1).getCell(i + 1).text),
+  );
+  const costColumn = headers.findIndex((h) => /^(gia von|gia nhap|cost)\b/.test(h)) + 1;
+  const saleColumn = headers.findIndex((h) => /^gia ban\b/.test(h)) + 1;
+  const ingredientIdColumn = headers.indexOf("ma nguyen lieu") + 1;
   const rows: ImportRow[] = [],
+    priceRows: ImportPriceRow[] = [],
     errors: { row: number; message: string }[] = [],
     missingMap = new Map<string, MissingFood>();
   const byId = new Map(ingredients.map((i) => [i.id, i]));
-  const byNormName = new Map(ingredients.map((i) => [normalizeFood(i.name), i]));
   for (let index = 2; index <= sheet.rowCount; index++) {
     const coreValues = [1, 2, 3, 4].map(
       (col) => sheet.getRow(index).getCell(col).value,
     );
-    if (coreValues.every((v) => v === null || v === "")) continue;
     try {
       const catCell = hasCategoryCol ? sheet.getRow(index).getCell(5).value : null;
       const modeCell = hasModeCol ? sheet.getRow(index).getCell(6).value : null;
       const kcalCell = hasKcalCol ? sheet.getRow(index).getCell(7).value : null;
+      const costCell = costColumn ? sheet.getRow(index).getCell(costColumn).value : null;
+      const saleCell = saleColumn ? sheet.getRow(index).getCell(saleColumn).value : null;
+      const idCell = ingredientIdColumn ? sheet.getRow(index).getCell(ingredientIdColumn).value : null;
+      const hasPrice = [costCell, saleCell].some((v) => v != null && v !== "");
+      const [food, date, unit, quantity] = coreValues;
+      const hasStock = [date, quantity].some((v) => v != null && v !== "");
+      if (!hasPrice && !hasStock && (idCell || coreValues.every((v) => v == null || v === ""))) continue;
       if (
-        [...coreValues, catCell, modeCell, kcalCell].some(
+        [...coreValues, catCell, modeCell, kcalCell, costCell, saleCell, idCell].some(
           (v) => v && typeof v === "object" && !(v instanceof Date),
         )
       )
         throw new Error(
           "Chỉ nhập giá trị; không dùng công thức hoặc liên kết.",
         );
-      const [food, date, unit, quantity] = coreValues;
+      for (const price of [costCell, saleCell])
+        if (price != null && price !== "" && (typeof price !== "number" || !Number.isFinite(price) || price < 0 || price > 1_000_000_000))
+          throw new Error("Giá vốn và giá bán phải là số từ 0 đến 1 tỷ đồng trên đơn vị của dòng.");
       const foodText = String(food ?? "").trim();
+      const ingredientId = String(idCell ?? "").trim();
+      if ((!foodText && !ingredientId) || !String(unit ?? "").trim())
+        throw new Error("Điền tên hoặc mã thực phẩm và đơn vị.");
+      const pricesOnly = hasPrice && !hasStock;
+      const day = pricesOnly ? undefined : dateValue(date);
+      if (!pricesOnly && (typeof quantity !== "number" || !Number.isFinite(quantity) || quantity <= 0))
+        throw new Error("Số lượng phải là số dương. Nếu chỉ cập nhật giá, để trống cả ngày và số lượng.");
       const rawCat = String(catCell ?? "").trim().slice(0, 80);
       const rawMode = normalize(String(modeCell ?? ""));
       const rawKcalNum =
@@ -258,11 +300,21 @@ export async function parseStockFile(bytes: Buffer, ingredients: Ingredient[]) {
           : rawMode === "dung dung ngay" || rawMode === "daily"
             ? "DAILY"
             : undefined;
-      const ingredient =
-        byId.get(foodText) ??
-        byNormName.get(normalizeFood(foodText)) ??
-        ingredients.find((i) => ingredientNamesMatch(i.name, foodText));
+      const textKey = normalizeFood(foodText);
+      const exact = ingredients.filter((i) => ingredientNamesMatch(i.name, foodText));
+      const folded = exact.length === 0 && textKey
+        ? ingredients.filter((i) => normalizeFood(i.name) === textKey)
+        : [];
+      const inputHasAccents = /[\u0300-\u036fđ]/i.test(foodText.normalize("NFD"));
+      const legacyMatch = !hasPrice && !inputHasAccents && folded.length === 1;
+      const ingredient = ingredientId ? byId.get(ingredientId)
+        : byId.get(foodText) ?? (exact.length === 1 ? exact[0] : undefined)
+          ?? (legacyMatch ? folded[0] : undefined);
+      if (ingredientId && (!ingredient || (foodText && foodText !== ingredientId && !ingredientNamesMatch(foodText, ingredient.name))))
+        throw new Error("Tên và mã nguyên liệu không còn khớp danh mục. Tải mẫu mới hoặc nhập nguyên liệu mới trên dòng trống.");
       if (!ingredient) {
+        if (exact.length > 1 || (!inputHasAccents && folded.length > 0))
+          throw new Error("Dùng mã nguyên liệu hoặc tên tiếng Việt có dấu đúng như trong danh mục để xác định nguyên liệu.");
         const key = foodText
           .normalize("NFC")
           .toLocaleLowerCase("vi")
@@ -291,26 +343,8 @@ export async function parseStockFile(bytes: Buffer, ingredients: Ingredient[]) {
           "Thực phẩm chưa có trong danh mục. Bấm nút tự thêm nguyên liệu bên dưới hoặc dùng đúng tên/mã trong mẫu.",
         );
       }
-      const inputUnit = normalize(String(unit ?? ""));
-      const conversions: Record<string, [string, number]> = {
-        g: ["g", 1],
-        gam: ["g", 1],
-        gr: ["g", 1],
-        kg: ["g", 1000],
-        ml: ["ml", 1],
-        l: ["ml", 1000],
-        lit: ["ml", 1000],
-        goi: ["gói", 1],
-      };
-      const custom = ingredient.conversions?.find(
-        (c) => normalize(c.unit) === inputUnit,
-      );
-      const conversion: [string, number] | undefined = custom
-        ? [ingredient.unit, custom.factor]
-        : inputUnit === normalize(ingredient.unit)
-          ? [ingredient.unit, 1]
-          : conversions[inputUnit];
-      if (!conversion || conversion[0] !== ingredient.unit)
+      const factor = stockUnitFactor(String(unit), ingredient);
+      if (!factor || !Number.isFinite(factor) || factor <= 0)
         throw new Error(
           "Đơn vị không khớp. " +
             ingredient.name +
@@ -318,11 +352,15 @@ export async function parseStockFile(bytes: Buffer, ingredients: Ingredient[]) {
             ingredient.unit +
             "; kg đổi sang g, l đổi sang ml.",
         );
+      const prices = normalizeIngredientPrices(costCell as number | null, saleCell as number | null, factor);
+      if (prices && pricesOnly) {
+        priceRows.push({ row: index, ingredientId: ingredient.id, name: ingredient.name, unit: ingredient.unit, prices });
+        continue;
+      }
       if (
         typeof quantity !== "number" ||
-        !Number.isFinite(quantity) ||
-        quantity <= 0 ||
-        quantity * conversion[1] > 10000000
+        !day ||
+        quantity * factor > 10000000
       )
         throw new Error(
           "Số lượng phải là số dương, không vượt 10.000.000 đơn vị chuẩn.",
@@ -331,22 +369,24 @@ export async function parseStockFile(bytes: Buffer, ingredients: Ingredient[]) {
         row: index,
         ingredientId: ingredient.id,
         name: ingredient.name,
-        day: dateValue(date),
+        day,
         unit: ingredient.unit,
-        quantity: Math.round(quantity * conversion[1] * 1000) / 1000,
+        quantity: Math.round(quantity * factor * 1000) / 1000,
         originalUnit: String(unit),
         originalQuantity: quantity,
+        prices,
       });
     } catch (error) {
       errors.push({ row: index, message: (error as Error).message });
     }
   }
-  if (!rows.length && !errors.length)
+  if (!rows.length && !priceRows.length && !errors.length)
     throw new AppError(
       "File chưa có dòng thực phẩm. Điền dữ liệu rồi tải lên.",
     );
   return {
     rows,
+    priceRows,
     errors,
     missingFoods: [...missingMap.values()],
     fileHash: createHash("sha256").update(bytes).digest("hex"),
@@ -360,6 +400,7 @@ export async function importStock(
   week: string,
   testDb?: DB,
   expectedRevision?: number,
+  priceRows: ImportPriceRow[] = [],
 ) {
   if (
     week !== weekStart(week) ||
@@ -371,15 +412,16 @@ export async function importStock(
     );
   if (rows.some((r) => r.day < week || r.day > addDays(week, 6)))
     throw new AppError("Ngày nhập của mọi dòng phải nằm trong tuần đã chọn.");
+  if (!rows.length && !priceRows.length) throw new AppError("File chưa có dòng để lưu.");
   const execute = async (db: DB) => {
     await lockInventory(db);
-    const previous = (
+    const previous = rows.length && (
       await db.query(
         "SELECT file_hash FROM inventory_plan_weeks WHERE week_start=$1",
         [week],
       )
     ).rows[0];
-    if (previous?.file_hash === fileHash)
+    if (previous && previous.file_hash === fileHash)
       return { alreadyImported: true, count: 0 };
     const revision = (
       await db.query("SELECT revision FROM inventory_state WHERE id=1")
@@ -396,11 +438,16 @@ export async function importStock(
         fileHash + ":" + week + ":" + revision,
         filename.slice(0, 150),
         userId,
-        JSON.stringify(rows),
-        week,
+        JSON.stringify([...rows, ...priceRows]),
+        rows.length ? week : null,
       ],
     );
     if (!inserted.rowCount) return { alreadyImported: true, count: 0 };
+    if (!rows.length) {
+      await saveIngredientPrices(db, priceRows);
+      await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
+      return { alreadyImported: false, count: 0, priceCount: priceRows.length };
+    }
     await db.query(
       "UPDATE inventory_stock SET planned=0 WHERE day BETWEEN $1 AND $2",
       [week, addDays(week, 6)],
@@ -427,12 +474,18 @@ export async function importStock(
         ],
       );
     }
+    const receiptPrices = [...rows].sort((a, b) => a.day.localeCompare(b.day));
+    await saveIngredientPrices(db, [...receiptPrices, ...priceRows]);
     await db.query(
       "INSERT INTO inventory_plan_weeks VALUES($1,$2) ON CONFLICT(week_start) DO UPDATE SET file_hash=$2",
       [week, fileHash],
     );
     await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
-    return { alreadyImported: false, count: rows.length };
+    return {
+      alreadyImported: false,
+      count: rows.length,
+      priceCount: rows.filter((row) => row.prices).length + priceRows.length,
+    };
   };
   return testDb ? execute(testDb) : transaction(execute);
 }

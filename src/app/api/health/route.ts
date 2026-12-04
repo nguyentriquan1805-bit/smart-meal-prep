@@ -8,7 +8,7 @@ export async function GET() {
     const result = await pool.query(
       "SELECT (SELECT count(*) FROM migrations)::integer migrations,(SELECT revision FROM inventory_state WHERE id=1) revision",
     );
-    if (result.rows[0].migrations < 25) throw new Error("migration");
+    if (result.rows[0].migrations < 26) throw new Error("migration");
     return NextResponse.json({
       service: "smart-meal-prep",
       ready: true,

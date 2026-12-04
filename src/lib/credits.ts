@@ -7,6 +7,17 @@ import type {
   CreditOverview,
   PersonalizationResult,
 } from "./types";
+const UNLIMITED_DEMO_USER_IDS = new Set([
+  "demo-customer",
+  "demo-other",
+  "12e0fe46-d40e-44a7-910b-c99d59d4966f",
+]);
+
+/** Demo accounts get unlimited personalization plans and meal swaps without wallet deduction. */
+export function isUnlimitedDemoUser(userId: string): boolean {
+  return UNLIMITED_DEMO_USER_IDS.has(userId);
+}
+
 export async function wallet(
   userId: string,
   db: DB = pool,
@@ -16,12 +27,21 @@ export async function wallet(
     "INSERT INTO personalization_wallets(user_id) VALUES($1) ON CONFLICT DO NOTHING",
     [userId],
   );
-  return (
+  const row = (
     await db.query(
       `SELECT free_plan_used,plan_credits,swap_credits FROM personalization_wallets WHERE user_id=$1 ${lock ? "FOR UPDATE" : ""}`,
       [userId],
     )
   ).rows[0];
+  if (isUnlimitedDemoUser(userId)) {
+    return {
+      free_plan_used: false,
+      plan_credits: row.plan_credits,
+      swap_credits: row.swap_credits,
+      unlimited: true,
+    };
+  }
+  return row;
 }
 export async function creditOverview(userId: string): Promise<CreditOverview> {
   const [balance, products, codes, history, plans] = await Promise.all([
@@ -188,9 +208,10 @@ export async function personalize<T extends PersonalizationResult>(
     if (!prior.rowCount) {
       const available = await wallet(userId);
       if (
-        kind === "PLAN"
+        !available.unlimited &&
+        (kind === "PLAN"
           ? available.free_plan_used && available.plan_credits < 1
-          : available.swap_credits < 1
+          : available.swap_credits < 1)
       )
         throw new AppError("Bạn cần nạp lượt cá nhân hóa để tiếp tục.", 402, {
           entitlements: available,
@@ -218,8 +239,10 @@ export async function personalize<T extends PersonalizationResult>(
         reused: true,
       } as T & { entitlements: Wallet; reused: boolean };
     }
-    const free = kind === "PLAN" && !balance.free_plan_used;
+    const unlimited = Boolean(balance.unlimited);
+    const free = !unlimited && kind === "PLAN" && !balance.free_plan_used;
     if (
+      !unlimited &&
       !free &&
       (kind === "PLAN" ? balance.plan_credits : balance.swap_credits) < 1
     )
@@ -237,20 +260,25 @@ export async function personalize<T extends PersonalizationResult>(
       !!process.env.AI_MODEL &&
       /không phản hồi hợp lệ|AI không hợp lệ/.test(result.data?.aiStatus || "");
     const ledgerKind = providerFailed ? "FALLBACK" : free ? "FREE_PLAN" : kind;
-    const planDelta = !free && kind === "PLAN" && !providerFailed ? -1 : 0;
-    const swapDelta = kind === "SWAP" ? -1 : 0;
-    if (!providerFailed)
+    const planDelta =
+      !unlimited && !free && kind === "PLAN" && !providerFailed ? -1 : 0;
+    const swapDelta = !unlimited && kind === "SWAP" ? -1 : 0;
+    if (!providerFailed && !unlimited)
       await db.query(
         "UPDATE personalization_wallets SET free_plan_used=free_plan_used OR $1,plan_credits=plan_credits+$2,swap_credits=swap_credits+$3 WHERE user_id=$4",
         [free, planDelta, swapDelta, userId],
       );
     const usageMessage = providerFailed
       ? "AI gián đoạn: đã lưu gợi ý theo tiêu chí, không trừ lượt."
-      : free
-        ? "Đã dùng lượt tạo thực đơn đầu tiên miễn phí."
-        : kind === "PLAN"
-          ? "Đã dùng 1 lượt tạo thực đơn tuần."
-          : "Đã dùng 1 lượt đổi món.";
+      : unlimited
+        ? kind === "PLAN"
+          ? "Đã tạo thực đơn tuần (tài khoản demo không giới hạn lượt)."
+          : "Đã đổi món (tài khoản demo không giới hạn lượt)."
+        : free
+          ? "Đã dùng lượt tạo thực đơn đầu tiên miễn phí."
+          : kind === "PLAN"
+            ? "Đã dùng 1 lượt tạo thực đơn tuần."
+            : "Đã dùng 1 lượt đổi món.";
     const response = { ...result, usageMessage };
     await db.query(
       "INSERT INTO personalization_ledger(id,user_id,request_id,kind,plan_delta,swap_delta,description,response) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",

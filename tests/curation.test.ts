@@ -271,14 +271,15 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
       14,
       "The same click opens both meals for all seven days",
     );
+    const liveDay = today();
     const offers = await offeredRecipes(db);
     const lunchOffer = offers.find(
       (recipe) =>
-        recipe.data.menuSlot?.day === start &&
+        recipe.data.menuSlot?.day === liveDay &&
         recipe.data.menuSlot.meal === "LUNCH",
     )!;
     const meal = calculateMeal(lunchOffer, [], 1, {
-      day: start,
+      day: liveDay,
       meal: "LUNCH",
     });
     assert.deepEqual(
@@ -296,19 +297,25 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
     );
     const quote = await standardQuote(
       {
-        kitId: `menu-${start}-LUNCH`,
+        kitId: `menu-${liveDay}-LUNCH`,
         servings: 1,
-        startDay: start,
+        startDay: liveDay,
         selections: [lunchOffer.id],
       },
       db,
     );
     assert.equal(quote.meals.length, 1);
     assert.deepEqual(await availability(db, quote.meals), []);
+    const secondOffer =
+      offers.find(
+        (recipe) =>
+          recipe.id !== lunchOffer.id &&
+          (recipe.data.menuSlot?.day ?? "") >= liveDay,
+      ) ?? lunchOffer;
     const cart = await cartQuote(
       [
         { recipeId: lunchOffer.id, quantity: 3 },
-        { recipeId: offers[4].id, quantity: 1 },
+        { recipeId: secondOffer.id, quantity: 1 },
       ],
       db,
     );
@@ -323,7 +330,7 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
     );
     assert.equal(
       cart.subtotal,
-      lunchOffer.data.price * 3 + offers[4].data.price,
+      lunchOffer.data.price * 3 + secondOffer.data.price,
     );
     assert.equal(new Set(cart.meals.map((meal) => meal.id)).size, 3);
     assert.deepEqual(await availability(db, cart.meals), []);
@@ -354,9 +361,9 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
     );
     const archivedQuote = await standardQuote(
       {
-        kitId: `menu-${start}-LUNCH`,
+        kitId: `menu-${liveDay}-LUNCH`,
         servings: 1,
-        startDay: start,
+        startDay: liveDay,
         selections: [lunchOffer.id],
       },
       db,
@@ -386,7 +393,7 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
       !intactCatalog.menuRecipes.some((recipe) => recipe.id === lunchOffer.id),
     );
     const intactKit = intactCatalog.kits.find(
-      (kit) => kit.id === `menu-${start}-LUNCH`,
+      (kit) => kit.id === `menu-${liveDay}-LUNCH`,
     )!;
     assert.ok(
       intactKit,
@@ -399,7 +406,7 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
           {
             kitId: intactKit.id,
             servings: 1,
-            startDay: start,
+            startDay: liveDay,
             selections: [lunchOffer.id],
           },
           db,
@@ -407,7 +414,7 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
       /Món đổi không thuộc/,
     );
     const validQuote = await standardQuote(
-      { kitId: intactKit.id, servings: 1, startDay: start },
+      { kitId: intactKit.id, servings: 1, startDay: liveDay },
       db,
     );
     assert.equal(validQuote.meals.length, 1);

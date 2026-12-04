@@ -618,18 +618,180 @@
 .empty {
   padding: 32px 0 80px;
 }
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+.cartGroup {
+  margin-top: 28px;
+}
+.cartGroupHeading {
+  font-family: var(--font-display);
+  font-size: 22px;
+  margin: 0 0 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #d7c9a9;
+  color: #231a09;
+}
+.originTag {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0e8223;
+  background: color-mix(in srgb, #f1aa1a 16%, #fcfbec);
+  padding: 3px 10px;
+  margin-bottom: 6px;
+}
 .cartRows {
   list-style: none;
-  margin: 32px 0;
+  margin: 12px 0 28px;
   padding: 0;
 }
 .cartRows > li {
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr) 180px;
-  align-items: center;
+  align-items: start;
   gap: 24px;
   padding: 24px 0;
   border-bottom: 1px solid #ded3b5;
+}
+.cartSideAction {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.packPriceValue {
+  color: #d3160c;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.packInlineControls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0;
+}
+.inlineDayField,
+.inlineServingField {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.inlineDayField legend,
+.inlineServingField legend {
+  font-size: 13px;
+  font-weight: 700;
+  color: #584d38;
+  margin-bottom: 8px;
+}
+.inlineDayGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.inlineDayPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #d4c5aa;
+  background: #fff;
+  color: #231a09;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.inlineDayPill input {
+  width: 15px;
+  height: 15px;
+  accent-color: #0e8223;
+}
+.inlineDayChecked {
+  border-color: #0e8223;
+  background: color-mix(in srgb, #0e8223 10%, #fcfbec);
+}
+.inlineDayPast {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.inlineServingRow {
+  display: inline-flex;
+  gap: 8px;
+}
+.inlineServingBtn {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid #d4c5aa;
+  background: #fff;
+  color: #231a09;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.inlineServingBtn:hover {
+  border-color: #0e8223;
+  background: #fcfbec;
+  color: #231a09;
+}
+.inlineServingBtnActive {
+  background: #0e8223;
+  border-color: #0e8223;
+  color: #fcfbec;
+}
+.inlineServingBtnActive:hover {
+  background: #0e8223;
+  color: #fcfbec;
+}
+.packMealsPreview {
+  margin-top: 8px;
+  border-bottom: 0;
+  padding: 0;
+}
+.packMealsPreview summary {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0e8223;
+  cursor: pointer;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+}
+.packMealsPreview ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  color: #584d38;
+}
+.inlineWarning {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, #d3160c 8%, #fcfbec);
+  border: 1px solid #d3160c;
+  color: #231a09;
+  font-size: 13.5px;
+}
+.inlineWarning p {
+  margin: 0 0 6px;
+  color: #a2120a;
+  font-weight: 600;
+}
+.cartLinks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cartLinks a {
+  color: #0e8223;
+  font-weight: 700;
+}
+.cartCheckoutBox {
+  display: grid;
+  gap: 12px;
+  min-width: 300px;
 }
 .cartImage img {
   width: 120px;
@@ -638,10 +800,12 @@
   object-fit: contain;
   border-radius: 12px;
 }
-.cartCopy h2 {
+.cartCopy h2,
+.cartCopy h3 {
   font-size: 22px;
   line-height: 1.4;
   margin: 0 0 8px;
+  font-family: var(--font-display);
 }
 .cartCopy > a {
   color: inherit;
@@ -713,10 +877,13 @@
     width: 80px;
     height: 80px;
   }
-  .cartRows .quantityWrap {
+  .cartRows .quantityWrap,
+  .cartSideAction {
     grid-column: 2;
+    align-items: flex-start;
   }
-  .cartCopy h2 {
+  .cartCopy h2,
+  .cartCopy h3 {
     font-size: 18px;
   }
   .cartBottom {
@@ -725,6 +892,298 @@
   .cartBottom > div {
     min-width: 0;
   }
+}
+
+/* Enhanced Cart: Bundle Tracker, Allergens, Quick Swap, Batches & Promo */
+.bundleBanner {
+  padding: 18px 20px;
+  border: 1px solid color-mix(in srgb, #0e8223 32%, transparent);
+  background: color-mix(in srgb, #0e8223 6%, #fcfbec);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bundleHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bundleTierBadge {
+  display: inline-block;
+  padding: 3px 10px;
+  background: #0e8223;
+  color: #fcfbec;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.bundleCount {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #231a09;
+}
+.bundleMessage {
+  margin: 0;
+  font-size: 14.5px;
+  color: #231a09;
+}
+.bundleTrack {
+  height: 8px;
+  background: #ded3b5;
+  overflow: hidden;
+}
+.bundleFill {
+  display: block;
+  height: 100%;
+  background: #0e8223;
+  transition: width 220ms ease;
+}
+.bundleMilestones {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #584d38;
+  font-weight: 600;
+}
+.collisionAlert {
+  padding: 12px 16px;
+  background: color-mix(in srgb, #f1aa1a 16%, #fcfbec);
+  border: 1px solid #d4920f;
+  color: #231a09;
+  font-size: 13.5px;
+}
+.cartDishCard {
+  align-items: flex-start;
+}
+.tagCluster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.stockPill {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.stockOk {
+  background: color-mix(in srgb, #0e8223 12%, #fcfbec);
+  color: #0e8223;
+}
+.stockDemo {
+  background: color-mix(in srgb, #f1aa1a 24%, #fcfbec);
+  color: #6b4700;
+}
+.capacityNote {
+  font-size: 12px;
+  color: #584d38;
+}
+.dishMetaText {
+  font-size: 13.5px;
+  color: #584d38;
+  margin: 2px 0 8px;
+}
+.allergenRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.allergenTitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: #a2120a;
+}
+.allergenTag {
+  padding: 2px 8px;
+  font-size: 12px;
+  border: 1px solid color-mix(in srgb, #d3160c 35%, transparent);
+  background: color-mix(in srgb, #d3160c 6%, #fcfbec);
+  color: #8b130a;
+}
+.itemControlGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+  margin-top: 8px;
+}
+.controlGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.controlLabel {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #584d38;
+}
+.cookDaySelect {
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid #8b9014;
+  background: #fcfbec;
+  color: #231a09;
+  font-size: 13px;
+  font-weight: 600;
+}
+.collisionHint {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, #f1aa1a 16%, #fcfbec);
+  border-left: 3px solid #d4920f;
+  font-size: 13px;
+  color: #231a09;
+}
+.itemBtnRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.deliveryBatchSection {
+  border-top: 1px solid #ded3b5;
+  padding-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.batchHeader h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-family: var(--font-display);
+}
+.batchHeader p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #584d38;
+}
+.batchGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+}
+.batchCard {
+  border: 1px solid #ded3b5;
+  background: #f7f5ed;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.batchCardHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.batchCardHead span {
+  color: #0e8223;
+  font-weight: 700;
+}
+.batchFreshRule,
+.batchCutoff {
+  margin: 0;
+  font-size: 12.5px;
+  color: #584d38;
+}
+.batchMealList {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: 13px;
+  color: #231a09;
+}
+.promoBox {
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid #ded3b5;
+  background: #f7f5ed;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.promoInputRow {
+  display: flex;
+  gap: 8px;
+}
+.promoInputRow input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #8b9014;
+  background: #fcfbec;
+}
+.promoApplyBtn {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid #0e8223;
+  background: #0e8223;
+  color: #fcfbec;
+  font-weight: 700;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.promoApplyBtn:hover {
+  background: #0a681b;
+  color: #fcfbec;
+}
+.promoChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.promoChip {
+  padding: 5px 10px;
+  border: 1px dashed #0e8223;
+  background: #fcfbec;
+  color: #0e8223;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.promoChip:hover {
+  background: color-mix(in srgb, #0e8223 12%, #fcfbec);
+  color: #0e8223;
+}
+.promoSuccess {
+  color: #0e8223;
+  font-size: 13px;
+  font-weight: 700;
+}
+.promoError {
+  color: #d3160c;
+  font-size: 13px;
+  font-weight: 600;
+}
+.discountRow {
+  color: #0e8223;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.swapList {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.swapRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #ded3b5;
+  background: #f7f5ed;
 }
 @media (prefers-reduced-motion: reduce) {
   .quantityWrap .selectButton,
