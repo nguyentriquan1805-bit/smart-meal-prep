@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Recipe } from "./types";
+import type { ViewData } from "./view";
 
 export const cartItemsSchema = z
   .array(
@@ -55,6 +56,24 @@ export const unifiedCartRequestSchema = z
 
 export type CartItem = z.infer<typeof cartItemsSchema>[number];
 export type WeeklyPackCartItem = z.infer<typeof weeklyPackCartItemSchema>;
+
+export function cartRecipeAvailable(
+  recipe: Recipe | undefined,
+  cookDay: string,
+  stock: ViewData["cartStockMap"],
+) {
+  if (!recipe) return false;
+  const daily = stock?.[`${recipe.id}|${cookDay}`];
+  const entry = daily ?? stock?.[recipe.id];
+  const eligible =
+    recipe.data.menuState === "OPEN" ||
+    (recipe.data.menuState === "PENDING_STOCK" && daily?.stockStatus === "IN_STOCK");
+  return (
+    eligible &&
+    entry?.stockStatus !== "LOW_OR_ZERO_DEMO" &&
+    entry?.capacityRemaining !== 0
+  );
+}
 
 export const dishProductId = (recipe: Recipe) =>
   recipe.data.sourceRecipeId ?? recipe.id;

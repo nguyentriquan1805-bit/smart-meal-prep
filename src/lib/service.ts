@@ -84,6 +84,7 @@ import type {
   DraftData,
   Order,
 } from "./types";
+import type { ViewData } from "./view";
 
 export async function catalog(
   db: DB = pool,
@@ -401,6 +402,7 @@ export async function cartQuote(
   db: DB = pool,
   lock = false,
   strictRevision = true,
+  checkoutPreview = false,
 ): Promise<DraftData> {
   let items: CartItem[] = [];
   let weeklyPacks: WeeklyPackCartItem[] = [];
@@ -413,7 +415,7 @@ export async function cartQuote(
     weeklyPacks = parsed.weeklyPacks;
     promoCode = parsed.promoCode?.trim().toUpperCase() ?? "";
   }
-  const c = await catalog(db, false, lock);
+  const c = await catalog(db, false, lock, checkoutPreview);
   const curated = weeklyPacks.length ? await curationData(db, true) : null;
   const meals: Meal[] = [];
   let weeklyPackMealUnits = 0;
@@ -506,7 +508,8 @@ export async function cartQuote(
   for (const item of items) {
     const recipe = c.recipes.find(
       (recipe) =>
-        recipe.id === item.recipeId && recipe.data.menuState === "OPEN",
+        recipe.id === item.recipeId &&
+        (checkoutPreview || recipe.data.menuState === "OPEN"),
     );
     if (!recipe?.data.menuSlot)
       throw new AppError(
@@ -595,6 +598,7 @@ export async function cartQuote(
     source: "STANDARD",
     title,
     cartItems: items,
+    ...(checkoutPreview ? { checkoutPreview: true } : {}),
     weeklyPackItems: weeklyPacks.map((wp) => ({
       ...wp,
       packName:
@@ -612,6 +616,86 @@ export async function cartQuote(
     total: 0,
   });
 }
+export async function getCartAvailability(
+  { recipes, ingredients, catalogDay }: Pick<
+    Awaited<ReturnType<typeof publicCatalog>>,
+    "recipes" | "ingredients" | "catalogDay"
+  >,
+  db: DB = pool,
+): Promise<Required<Pick<ViewData, "cartStockMap" | "slotStates">>> {
+  const cartRecipes = recipes.filter(
+    ({ data }) =>
+      (data.menuState === "OPEN" || data.menuState === "PENDING_STOCK") &&
+      (DEMO_CONFIG.allowPastMenuItemsInDemo ||
+        !data.menuSlot ||
+        data.menuSlot.day >= catalogDay),
+  );
+  const days = new Set(
+    Array.from({ length: 14 }, (_, i) => addDays(catalogDay, i)),
+  );
+  for (const { data } of cartRecipes) {
+    if (!data.menuSlot) continue;
+    const { day, meal } = data.menuSlot;
+    const scheduledDay = day < catalogDay ? nextWeekdayOccurrence(day) : day;
+    days.add(scheduledDay);
+    days.add(resolveBookableSlot(scheduledDay, meal).day);
+  }
+  const checkRealStock =
+    cartRecipes.length > 0 &&
+    !DEMO_CONFIG.bypassActualStockForPurchase &&
+    (await hasInventoryStockTable(db));
+  const [slotStates, stockRows, allocations] = await Promise.all([
+    getDeliverySlotStates(db, [...days]),
+    checkRealStock ? inventoryRows(db) : [],
+    checkRealStock ? inventoryAllocations(db) : [],
+  ]);
+  const capacityByDay = new Map<string, number>();
+  for (const slot of slotStates) {
+    if (!slot.available) continue;
+    capacityByDay.set(
+      slot.day,
+      (capacityByDay.get(slot.day) ?? 0) + slot.remaining,
+    );
+  }
+  const budgetCache = new Map<string, Map<string, number>>();
+  const receiptDays = new Set(
+    stockRows.filter((row) => row.actual_confirmed).map((row) => row.day),
+  );
+  const cartStockMap: NonNullable<ViewData["cartStockMap"]> = {};
+  for (const recipe of cartRecipes) {
+    for (const day of days) {
+      const lowStock =
+        checkRealStock &&
+        inventoryFailuresFromSnapshot(
+          stockRows,
+          allocations,
+          [
+            calculateMeal(recipe, ingredients, 1, {
+              day,
+              meal: recipe.data.menuSlot?.meal ?? "DINNER",
+            }),
+          ],
+          budgetCache,
+        ).length > 0;
+      const capacityRemaining = capacityByDay.get(day) ?? 0;
+      cartStockMap[`${recipe.id}|${day}`] = {
+        stockStatus: lowStock ? "LOW_OR_ZERO_DEMO" : "IN_STOCK",
+        note: lowStock
+          ? receiptDays.has(day)
+            ? `Nguyên liệu thực nhập chưa đủ cho ngày ${dateLabel(day)}`
+            : `Bếp chưa xác nhận thực nhập cho ngày ${dateLabel(day)}`
+          : capacityRemaining === 0
+            ? "Không còn khung giao khả dụng trong ngày"
+            : checkRealStock
+              ? "Đủ nguyên liệu tươi trong bếp"
+              : "",
+        capacityRemaining,
+      };
+    }
+  }
+  return { slotStates, cartStockMap };
+}
+
 export async function publicCatalog(db: DB = pool) {
   const c = await catalog(db);
   const checkRealStock =
@@ -806,9 +890,11 @@ export async function getOwned(
   return value;
 }
 export async function createDraft(s: Session, data: DraftData) {
-  const failures = await availability(pool, data.meals, false, data.weeklyPlan);
-  if (failures.length)
-    throw new AppError(failures.join(" "), 409, { failures });
+  if (!data.checkoutPreview) {
+    const failures = await availability(pool, data.meals, false, data.weeklyPlan);
+    if (failures.length)
+      throw new AppError(failures.join(" "), 409, { failures });
+  }
   data.meals = await assignDefaultWindows(pool, data.meals, Date.now(), {
     lunch: s.user?.preferred_lunch_window,
     evening: s.user?.preferred_evening_window,
@@ -895,6 +981,7 @@ export async function refreshQuote(
       db,
       lock,
       false,
+      data.checkoutPreview,
     );
     fresh.defaultAddress = data.defaultAddress;
     fresh.meals = fresh.meals.map((meal) =>
@@ -1447,6 +1534,8 @@ export async function confirmOrder(s: Session, id: string, rawAddress: unknown) 
     );
     if (again.rowCount) return { id: again.rows[0].id, reused: true };
     const data = draft.data as DraftData;
+    if (data.checkoutPreview)
+      throw new AppError("Bản xem thử thanh toán không thể tạo đơn hàng.", 409);
     const rawPrimary =
       rawAddress &&
       typeof rawAddress === "object" &&

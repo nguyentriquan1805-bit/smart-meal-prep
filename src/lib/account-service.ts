@@ -22,6 +22,7 @@ import {
   totals,
 } from "./domain";
 import { inventoryFailures } from "./inventory";
+import { recipePrice } from "./recipe-pricing";
 import { adjustServiceCapacity } from "./service-capacity";
 import { hashPassword, verifyPassword } from "./password";
 import { catalog, createDraft, getOrders } from "./service";
@@ -479,6 +480,8 @@ export async function buildReorderPreview(
         meal: oldMeal.meal,
         kcal: altMeal.kcal,
         price: altMeal.price,
+        pricesByServing: { 1: recipePrice(alt, 1), 2: recipePrice(alt, 2) },
+        canOrder: altFails.length === 0 || DEMO_CONFIG.bypassActualStockForPurchase,
         minutes: alt.data.minutes,
         stockNote: altFails.length
           ? "Tạm thiếu nguyên liệu"
@@ -565,6 +568,7 @@ export async function buildReorderPreview(
       matchedName: exactMatch.name,
       matchedDay: matchDay,
       newPrice: liveMeal.price,
+      matchedPricesByServing: { 1: recipePrice(exactMatch, 1), 2: recipePrice(exactMatch, 2) },
       priceDelta: delta,
       alternatives: alternatives.slice(0, 3),
     });
@@ -657,6 +661,15 @@ export async function createSupportTicket(
     );
     if (!own.rowCount) {
       throw new AppError("Không tìm thấy đơn hàng gắn kèm yêu cầu hỗ trợ.", 404);
+    }
+  }
+  if (input.deliveryId) {
+    const delivery = await pool.query(
+      "SELECT id FROM deliveries WHERE id=$1 AND order_id=$2",
+      [input.deliveryId, input.orderId ?? null],
+    );
+    if (!delivery.rowCount) {
+      throw new AppError("Lượt giao không thuộc đơn hàng đã chọn.", 422);
     }
   }
   const id = `SUP-${randomUUID().slice(0, 8).toUpperCase()}`;

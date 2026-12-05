@@ -1,7 +1,10 @@
 import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { session } from "@/lib/auth";
+import { canPreviewLocalCheckout } from "@/lib/checkout-preview";
 import {
   publicCatalog,
+  getCartAvailability,
   getOwned,
   getOrders,
   kitchenData,
@@ -10,16 +13,11 @@ import {
 import { isWindowExpired, resolveWindow } from "@/lib/delivery-config";
 import { getDeliverySlotStates, listCustomerAddresses } from "@/lib/delivery-service";
 import { getAccountOverview, getKitGuideByCode } from "@/lib/account-service";
-import { calculateMeal, today } from "@/lib/domain";
-import {
-  inventoryAllocations,
-  inventoryFailuresFromSnapshot,
-  inventoryRows,
-} from "@/lib/inventory";
 import { pool } from "@/lib/db";
 import { creditOverview } from "@/lib/credits";
 import type { DraftData } from "@/lib/types";
 import type { ViewData } from "@/lib/view";
+import { HELP_REQUEST, helpArticles } from "@/lib/help-center";
 import App from "@/components/App";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +56,7 @@ export default async function Page({
         "credits",
         "kitchen",
         "about",
+        "help-center",
       ].includes(parts[0])
     ) ||
     (parts.length > 2 && !isKitchenIngredientDay)
@@ -88,8 +87,47 @@ export default async function Page({
     if (!s?.user) redirect(`/auth?next=${encodeURIComponent(path)}`);
     if (s.user.role !== "KITCHEN") notFound();
     Object.assign(data, await kitchenData(s));
+  } else if (parts[0] === "help-center") {
+    const segment = parts[1];
+    if (
+      segment &&
+      segment !== "search" &&
+      segment !== "request" &&
+      !helpArticles.some((article) => article.id === segment)
+    )
+      notFound();
+    data.help = {
+      query:
+        typeof query.q === "string" ? query.q.trim().slice(0, 160) : undefined,
+      topic: typeof query.topic === "string" ? query.topic : undefined,
+    };
+    if (segment === "request") {
+      const orderId = typeof query.order === "string" ? query.order : undefined;
+      const next = orderId
+        ? `${HELP_REQUEST}?order=${encodeURIComponent(orderId)}`
+        : HELP_REQUEST;
+      if (!s?.user) redirect(`/auth?next=${encodeURIComponent(next)}`);
+      const orders = await getOrders(s);
+      if (orderId && !orders.some((order) => order.id === orderId)) notFound();
+      data.help.orderId = orderId;
+      data.help.orders = orders.map(({ id, deliveries, snapshot }) => ({
+        id,
+        deliveries: deliveries.map(({ id, day, shift, delivery_window }) => ({
+          id, day, shift, delivery_window,
+        })),
+        meals: snapshot.meals.map(({ id, name, deliveryId, deliveryDay, shift }) => ({
+          id, name, deliveryId, deliveryDay, shift,
+        })),
+      }));
+    }
   } else if (parts[0] === "account") {
-    if (!s?.user) redirect("/auth?next=%2Faccount");
+    const tab =
+      query.tab === "guides" || query.tab === "support" ? query.tab : undefined;
+    if (!s?.user) {
+      const next = tab ? `/account?tab=${tab}` : "/account";
+      redirect(`/auth?next=${encodeURIComponent(next)}`);
+    }
+    data.accountTab = tab;
     data.account = await getAccountOverview(s);
   } else if (parts[0] === "kit") {
     const guide = await getKitGuideByCode(parts[1], s?.user?.id);
@@ -176,12 +214,14 @@ export default async function Page({
         data.plan = { id: d.id, data: d.data, revision: d.revision };
       else {
         let draftData = d.data as DraftData;
+        if (draftData.checkoutPreview && !canPreviewLocalCheckout((await headers()).get("host")))
+          notFound();
         const hasExpiredSlot = draftData.meals.some((m) => {
           const day = m.deliveryDay || m.day;
           const win = resolveWindow(m.deliveryWindow, m.shift).id;
           return isWindowExpired(day, win);
         });
-        if (hasExpiredSlot) {
+        if (hasExpiredSlot && !draftData.checkoutPreview) {
           try {
             draftData = await refreshQuote(draftData);
             await pool.query("UPDATE checkout_drafts SET data=$1 WHERE id=$2", [
@@ -209,61 +249,11 @@ export default async function Page({
       notFound();
     }
   } else if (path !== "/auth" && path !== "/about") {
-    Object.assign(data, await publicCatalog());
+    const catalog = await publicCatalog();
+    Object.assign(data, catalog);
     if (path === "/cart") {
-      const currentDay = today();
-      const openRecipes = data.recipes.filter(
-        (r) => r.data.menuState === "OPEN",
-      );
-      const days = [
-        ...new Set([
-          ...Array.from({ length: 14 }, (_, i) => {
-            const dt = new Date(`${currentDay}T12:00:00Z`);
-            dt.setUTCDate(dt.getUTCDate() + i);
-            return dt.toISOString().slice(0, 10);
-          }),
-          ...openRecipes.map((r) => r.data.menuSlot?.day).filter((d): d is string => Boolean(d)),
-        ]),
-      ].filter((d) => d >= currentDay);
-      const [slotStates, stockRows, stockAllocs] = await Promise.all([
-        getDeliverySlotStates(pool, days),
-        inventoryRows(pool),
-        inventoryAllocations(pool),
-      ]);
-      data.slotStates = slotStates;
-      const budgetCache = new Map<string, Map<string, number>>();
-      const cartStockMap: NonNullable<ViewData["cartStockMap"]> = {};
-      for (const r of openRecipes) {
-        const rawDay = r.data.menuSlot?.day ?? currentDay;
-        const slotDay = rawDay >= currentDay ? rawDay : currentDay;
-        const slotMeal = r.data.menuSlot?.meal ?? "DINNER";
-        const computed = calculateMeal(r, data.ingredients, 1, {
-          day: slotDay,
-          meal: slotMeal,
-        });
-        const fails = inventoryFailuresFromSnapshot(
-          stockRows,
-          stockAllocs,
-          [computed],
-          budgetCache,
-        );
-        const remaining = slotStates
-          .filter(
-            (s) =>
-              s.day === slotDay &&
-              s.shift === (slotMeal === "LUNCH" ? "LUNCH" : "EVENING") &&
-              s.available,
-          )
-          .reduce((sum, s) => sum + s.remaining, 0);
-        cartStockMap[r.id] = {
-          stockStatus: fails.length ? "LOW_OR_ZERO_DEMO" : "IN_STOCK",
-          note: fails.length
-            ? "Nguyên liệu thực nhập chưa đủ"
-            : "Đủ nguyên liệu tươi trong bếp",
-          capacityRemaining: remaining,
-        };
-      }
-      data.cartStockMap = cartStockMap;
+      Object.assign(data, await getCartAvailability(catalog));
+      data.checkoutPreviewAvailable = canPreviewLocalCheckout((await headers()).get("host"));
     }
     if (
       parts[0] === "dishes" &&

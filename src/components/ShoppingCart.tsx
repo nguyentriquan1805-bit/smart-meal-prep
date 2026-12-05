@@ -2,41 +2,38 @@
 import Link from "next/link";
 import { useSyncExternalStore, useState } from "react";
 import type { CuratedPackage } from "@/lib/curation-types";
+import type { SlotStateView } from "@/lib/delivery-config";
 import {
   DEMO_CONFIG,
-  DEMO_DELIVERY_WINDOWS,
-  isWindowExpired,
   nextWeekdayOccurrence,
   resolveBookableSlot,
-  type DeliveryWindowId,
-  type SlotStateView,
 } from "@/lib/delivery-config";
 import type { Ingredient, Recipe } from "@/lib/types";
 import type { ViewData } from "@/lib/view";
 import {
   cartItemsSchema,
+  cartRecipeAvailable,
   dishHref,
   weeklyPackCartListSchema,
   type CartItem,
   type WeeklyPackCartItem,
 } from "@/lib/shopping-cart";
 import {
-  buildCartDeliveryBatches,
   evaluateBundleProgress,
   evaluatePromoCode,
-  type CartDeliveryBatchItem,
 } from "@/lib/cart-promotions";
-import { PACK_DAYS, packDateLabel } from "@/lib/weekly-packs";
+import { packDateLabel } from "@/lib/weekly-packs";
 import { recipePrice } from "@/lib/recipe-pricing";
 import {
   addDays,
+  calculateMeal,
   currency,
   dateLabel,
   mealLabel,
   today,
 } from "@/lib/domain";
 import DishImage from "./DishImage";
-import { api, Drawer, errorText, Notice } from "./ui";
+import { api, errorText, Notice } from "./ui";
 import styles from "./DishCommerce.module.css";
 
 const DISH_KEY = "mealprep:dish-cart:v1";
@@ -379,11 +376,47 @@ function packPriceForSelection(
     );
 }
 
+function recipeAllergens(
+  recipe: Recipe,
+  ingredientById: Map<string, Ingredient>,
+): string[] {
+  return [
+    ...new Set(
+      recipe.data.parts.flatMap(
+        (p) => ingredientById.get(p.ingredientId)?.allergens ?? [],
+      ),
+    ),
+  ].filter(Boolean);
+}
+
+function recipeKcalPerPortion(
+  recipe: Recipe,
+  ingredients: Ingredient[],
+  cookDay: string,
+  cookMeal: "LUNCH" | "DINNER",
+): number | null {
+  if (typeof recipe.data.baseKcal === "number" && recipe.data.baseKcal > 0) {
+    return Math.round(recipe.data.baseKcal);
+  }
+  if (!ingredients.length) return null;
+  try {
+    return calculateMeal(recipe, ingredients, 1, {
+      day: cookDay,
+      meal: cookMeal,
+    }).kcal;
+  } catch {
+    return null;
+  }
+}
+
 export default function ShoppingCart({
   recipes,
   menuRecipes = recipes,
+  ingredients = [],
   weeklyPackages = [],
   catalogDay = today(),
+  cartStockMap,
+  checkoutPreviewAvailable = false,
 }: {
   recipes: Recipe[];
   menuRecipes?: Recipe[];
@@ -391,6 +424,7 @@ export default function ShoppingCart({
   weeklyPackages?: CuratedPackage[];
   catalogDay?: string;
   cartStockMap?: NonNullable<ViewData["cartStockMap"]>;
+  checkoutPreviewAvailable?: boolean;
   slotStates?: SlotStateView[];
 }) {
   const {
@@ -418,11 +452,17 @@ export default function ShoppingCart({
     }
   });
   const [promoMessage, setPromoMessage] = useState("");
+  const [editingSlotKey, setEditingSlotKey] = useState<string | null>(null);
+  const [draftCookDay, setDraftCookDay] = useState("");
+  const [draftCookMeal, setDraftCookMeal] = useState<"LUNCH" | "DINNER">("DINNER");
   const [swappingKey, setSwappingKey] = useState<string | null>(null);
 
-  const openRecipes = recipes.filter(
+  const ingredientById = new Map(ingredients.map((i) => [i.id, i]));
+
+  const publishedRecipes = recipes.filter(
     (recipe) =>
-      recipe.data.menuState === "OPEN" &&
+      (recipe.data.menuState === "OPEN" ||
+        recipe.data.menuState === "PENDING_STOCK") &&
       (DEMO_CONFIG.allowPastMenuItemsInDemo ||
         !recipe.data.menuSlot?.day ||
         recipe.data.menuSlot.day >= catalogDay),
@@ -431,7 +471,7 @@ export default function ShoppingCart({
   const dayChoices = [
     ...new Set([
       ...Array.from({ length: 10 }, (_, i) => addDays(catalogDay, i)),
-      ...openRecipes
+      ...publishedRecipes
         .map((r) =>
           r.data.menuSlot?.day
             ? DEMO_CONFIG.allowPastMenuItemsInDemo &&
@@ -446,9 +486,9 @@ export default function ShoppingCart({
 
   const dishRows = items.map((item) => {
     const key = itemKeyOf(item);
-    const live = openRecipes.find((recipe) => recipe.id === item.recipeId);
+    const live = publishedRecipes.find((recipe) => recipe.id === item.recipeId);
     const known = menuRecipes.find((r) => r.id === item.recipeId);
-    const servings = (item.servings ?? 1) as 1 | 2;
+    const displayRecipe = live ?? known;
     const rawMeal = item.cookMeal ?? live?.data.menuSlot?.meal ?? "DINNER";
     const menuSlotDay = live?.data.menuSlot?.day;
     const baseCookDay =
@@ -468,34 +508,35 @@ export default function ShoppingCart({
     const deliveryWindow = resolvedSlot.deliveryWindow;
     const cookMeal: "LUNCH" | "DINNER" =
       resolvedSlot.shift === "LUNCH" ? "LUNCH" : "DINNER";
-    const computedMeal =
-      live
-        ? {
-            kcal: Math.round((live.data.baseKcal ?? 550)),
-            totalWeight: 400,
-          }
-        : null;
-    const allergens: string[] = [];
-    const unitPrice = live ? recipePrice(live, servings) : 0;
-    const linePrice =
-      live && item.servings === undefined
-        ? Math.floor(item.quantity / 2) * recipePrice(live, 2) +
-          (item.quantity % 2) * recipePrice(live, 1)
-        : unitPrice * item.quantity;
+
+    const stockEntry =
+      cartStockMap?.[`${item.recipeId}|${cookDay}`] ??
+      cartStockMap?.[item.recipeId];
+    const confirmedOutOfStock = !cartRecipeAvailable(live, cookDay, cartStockMap);
+
+    const kcal = displayRecipe
+      ? recipeKcalPerPortion(displayRecipe, ingredients, cookDay, cookMeal)
+      : null;
+    const allergens = displayRecipe
+      ? recipeAllergens(displayRecipe, ingredientById)
+      : [];
+    const unitPrice = displayRecipe ? recipePrice(displayRecipe, 1) : 0;
+    const linePrice = unitPrice * item.quantity;
+
     return {
       key,
       item,
       recipe: live,
-      known,
-      servings,
+      displayRecipe,
       cookDay,
       cookMeal,
       deliveryWindow,
-      kcal: computedMeal?.kcal ?? 550,
-      totalWeight: computedMeal?.totalWeight ?? 400,
+      kcal,
       allergens,
       unitPrice,
       linePrice,
+      confirmedOutOfStock,
+      stockNote: live ? stockEntry?.note : "Món này không còn mở bán. Bạn có thể đổi hoặc xóa món.",
     };
   });
 
@@ -521,10 +562,10 @@ export default function ShoppingCart({
     };
   });
 
-  // Đếm món trùng buổi ăn (ngày + buổi Trưa/Tối) trên toàn bộ giỏ hàng
+  // Đếm số dòng món trùng ngày + buổi Trưa/Tối (tăng số phần trên 1 dòng không tạo xung đột)
   const slotCollisionCounts = new Map<string, number>();
   for (const row of dishRows) {
-    if (!row.recipe) continue;
+    if (!row.displayRecipe) continue;
     const slotKey = `${row.cookDay}|${row.cookMeal}`;
     slotCollisionCounts.set(slotKey, (slotCollisionCounts.get(slotKey) ?? 0) + 1);
   }
@@ -545,59 +586,16 @@ export default function ShoppingCart({
       }
     }
   }
-  const collisions = [...slotCollisionCounts.entries()]
-    .filter(([, count]) => count > 1)
-    .map(([slotKey, count]) => {
-      const [day, meal] = slotKey.split("|");
-      return {
-        slotKey,
-        count,
-        label: `${mealLabel(meal)} ${dateLabel(day)}`,
-      };
-    });
 
-  const batchInputs: CartDeliveryBatchItem[] = [];
-  for (const row of dishRows) {
-    if (!row.recipe) continue;
-    batchInputs.push({
-      id: row.key,
-      name: row.recipe.name,
-      cookDay: row.cookDay,
-      cookMeal: row.cookMeal,
-      deliveryWindow: row.deliveryWindow,
-      servings: row.servings,
-      quantity: row.item.quantity,
-      origin: "Món lẻ",
-      hasFreshIngredients: true,
-    });
-  }
-  for (const pr of packRows) {
-    if (!pr.pack) continue;
-    for (const dayIdx of pr.wp.dayIndices) {
-      const iso = addDays(pr.pack.week_start, dayIdx);
-      const effectiveIso = DEMO_CONFIG.allowPastMenuItemsInDemo
-        ? nextWeekdayOccurrence(iso)
-        : iso;
-      if (effectiveIso < catalogDay) continue;
-      for (const mealType of ["LUNCH", "DINNER"] as const) {
-        const ref = pr.pack.entries.find(
-          (e) => e.dayIndex === dayIdx && e.meal === mealType,
-        );
-        const rec = pr.pack.recipes.find((r) => r.id === ref?.recipeId);
-        batchInputs.push({
-          id: `${pr.wp.id}-${effectiveIso}-${mealType}`,
-          name: rec?.name ?? "Món trong gói",
-          cookDay: effectiveIso,
-          cookMeal: mealType,
-          servings: pr.wp.servings,
-          quantity: 1,
-          origin: pr.pack.name,
-          hasFreshIngredients: true,
-        });
-      }
-    }
-  }
-  const deliveryBatches = buildCartDeliveryBatches(batchInputs);
+  const totalPortions = dishRows.reduce((sum, r) => sum + r.item.quantity, 0);
+  const rowsWithKcal = dishRows.filter((r) => typeof r.kcal === "number");
+  const totalKcal = rowsWithKcal.reduce(
+    (sum, r) => sum + (r.kcal ?? 0) * r.item.quantity,
+    0,
+  );
+  const hasAnyKcal = rowsWithKcal.length > 0;
+  const kcalComplete =
+    dishRows.length > 0 && rowsWithKcal.length === dishRows.length;
 
   const dishSubtotal = dishRows.reduce((sum, row) => sum + row.linePrice, 0);
   const packSubtotal = packRows.reduce((sum, row) => sum + row.subtotal, 0);
@@ -622,7 +620,6 @@ export default function ShoppingCart({
     Math.max(0, grossSubtotal - bundle.bundleDiscount),
     estShipping,
   );
-  // Trên giỏ hàng chưa có địa chỉ nên chưa tính phí ship vào tổng tiền món
   const promoDiscount =
     promoEval.valid && promoEval.code !== "FREESHIP15" ? promoEval.discount : 0;
   const totalAfterDiscount = Math.max(
@@ -630,12 +627,37 @@ export default function ShoppingCart({
     grossSubtotal - bundle.bundleDiscount - promoDiscount,
   );
 
-  const hasIssues =
-    dishRows.some((row) => !row.recipe) ||
-    packRows.some(
-      (row) => !row.pack || row.expiredIndices.length > 0 || row.revisionChanged,
-    );
+  const unavailableCount = dishRows.filter((r) => r.confirmedOutOfStock).length;
+  const hasUnavailable = unavailableCount > 0;
+  const hasPackIssues = packRows.some(
+    (row) => !row.pack || row.expiredIndices.length > 0 || row.revisionChanged,
+  );
+  const hasIssues = hasUnavailable || hasPackIssues;
+  const previewCheckout = hasIssues && checkoutPreviewAvailable;
   const isEmpty = !dishRows.length && !packRows.length;
+
+  function openSlotEditor(row: (typeof dishRows)[number]) {
+    if (editingSlotKey === row.key) {
+      setEditingSlotKey(null);
+      return;
+    }
+    setSwappingKey(null);
+    setEditingSlotKey(row.key);
+    setDraftCookDay(row.cookDay);
+    setDraftCookMeal(row.cookMeal);
+  }
+
+  function saveSlotEditor(row: (typeof dishRows)[number]) {
+    const nextDay = draftCookDay || row.cookDay;
+    const nextMeal = draftCookMeal;
+    const nextSlot = resolveBookableSlot(nextDay, nextMeal, row.deliveryWindow);
+    updateDishItem(row.key, {
+      cookDay: nextSlot.day,
+      cookMeal: nextSlot.shift === "LUNCH" ? "LUNCH" : "DINNER",
+      deliveryWindow: nextSlot.deliveryWindow,
+    });
+    setEditingSlotKey(null);
+  }
 
   function applyPromo(raw: string) {
     const clean = raw.trim().toUpperCase();
@@ -673,15 +695,16 @@ export default function ShoppingCart({
   }
 
   async function checkout() {
+    if (hasIssues && !previewCheckout) return;
     setBusy(true);
     setError("");
     try {
       const payloadItems = items.map((item) => ({
         ...item,
         id: itemKeyOf(item),
-        servings: (item.servings ?? 1) as 1 | 2,
+        servings: 1 as const,
       }));
-      const draft = await api("drafts/cart", {
+      const draft = await api(previewCheckout ? "drafts/cart-preview" : "drafts/cart", {
         items: payloadItems,
         weeklyPacks,
         ...(promoEval.valid ? { promoCode: promoEval.code } : {}),
@@ -693,707 +716,593 @@ export default function ShoppingCart({
     }
   }
 
-  const swappingRow = swappingKey
-    ? dishRows.find((r) => r.key === swappingKey) ?? null
-    : null;
-  const swapCandidates = swappingRow
-    ? openRecipes
-        .filter((r) => r.id !== swappingRow.recipe?.id)
-        .sort((a, b) => {
-          const aMeal = a.data.menuSlot?.meal === swappingRow.cookMeal ? 0 : 1;
-          const bMeal = b.data.menuSlot?.meal === swappingRow.cookMeal ? 0 : 1;
-          return aMeal - bMeal;
-        })
-    : [];
-
   return (
     <section className={`ap-wrap ap-section ${styles.cart}`}>
-      <h1 className="ap-title">Giỏ hàng của bạn</h1>
+      <header className={styles.cartPageHead}>
+        <Link href="/meal-kits" className={styles.cartTopLink}>
+          Xem thêm thực đơn
+        </Link>
+        <h1 className="ap-title">Giỏ hàng của bạn</h1>
+        {!isEmpty && (
+          <p className={styles.cartSubtitle}>
+            {dishRows.length} món · {totalPortions} phần
+            {hasUnavailable
+              ? ` · Có ${unavailableCount} món hết hàng cho ngày đã chọn.${previewCheckout ? "" : " Vui lòng đổi món thay thế hoặc xóa món trước khi tiếp tục."}`
+              : " · Kiểm tra số phần và lịch nấu trước khi tiếp tục."}
+          </p>
+        )}
+      </header>
+
       {isEmpty ? (
-        <div className={styles.empty}>
+        <div className={styles.emptyBox}>
           <p>Bạn chưa chọn món hoặc gói ăn nào.</p>
           <div className={styles.emptyActions}>
-            <Link href="/weekly-packs" className="btn">
-              Xem gói ăn theo tuần
+            <Link href="/meal-kits" className="btn">
+              Xem thực đơn
             </Link>
-            <Link href="/meal-kits" className="btn secondary">
-              Chọn món lẻ trên thực đơn
+            <Link href="/planner" className="btn secondary">
+              Mở Meal Planner
             </Link>
           </div>
         </div>
       ) : (
-        <>
-          {/* 1. THANH TRẠNG THÁI GÓI TUẦN (BUNDLE TRACKER) */}
-          <div className={styles.bundleBanner} aria-live="polite">
-            <div className={styles.bundleHead}>
-              <span className={styles.bundleTierBadge}>{bundle.label}</span>
-              <span className={styles.bundleCount}>
-                {bundle.totalMealUnits} bữa trong giỏ
-              </span>
-            </div>
-            <p className={styles.bundleMessage}>{bundle.message}</p>
-            <div
-              className={styles.bundleTrack}
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={5}
-              aria-valuenow={Math.min(5, bundle.totalMealUnits)}
-              aria-label="Tiến độ ưu đãi gói tuần"
-            >
-              <span
-                className={styles.bundleFill}
-                style={{ width: `${bundle.progressPercent}%` }}
-              />
-            </div>
-            <div className={styles.bundleMilestones}>
-              <span>Mua lẻ (1–2 bữa)</span>
-              <span>Gói 3 bữa (-5%)</span>
-              <span>Gói 5+ bữa (-10%)</span>
-            </div>
-          </div>
-
-          {collisions.length > 0 && (
-            <div className={styles.collisionAlert} role="status">
-              <strong>Lưu ý trùng buổi nấu:</strong> Đang có{" "}
-              {collisions
-                .map((c) => `${c.count} món vào ${c.label}`)
-                .join("; ")}
-              . Bạn có thể bấm chỉnh ngày hoặc đổi Trưa / Tối ngay trên từng
-              món nếu muốn phân bổ lại.
-            </div>
-          )}
-
-          {/* 2. GÓI ĂN THEO TUẦN */}
-          {packRows.length > 0 && (
-            <div className={styles.cartGroup}>
-              <h2 className={styles.cartGroupHeading}>Gói ăn theo tuần</h2>
-              <ul className={styles.cartRows}>
-                {packRows.map(
-                  ({ wp, pack, expiredIndices, revisionChanged, subtotal }) => (
-                    <li key={wp.id} className={styles.cartPackItem}>
-                      {pack ? (
-                        <>
-                          <Link
-                            href={`/weekly-packs/${pack.id}`}
-                            className={styles.cartImage}
-                          >
-                            <DishImage
-                              candidates={[
-                                pack.packageImages?.[0] ??
-                                  pack.images[0] ??
-                                  "/images/recipe-placeholder.svg",
-                              ]}
-                              alt={pack.name}
-                            />
-                          </Link>
-                          <div className={styles.cartCopy}>
-                            <span className={styles.originTag}>
-                              Gói ăn theo tuần · Tuần{" "}
-                              {packDateLabel(pack.week_start)} –{" "}
-                              {packDateLabel(addDays(pack.week_start, 6))}
-                            </span>
-                            <Link href={`/weekly-packs/${pack.id}`}>
-                              <h3>{pack.name}</h3>
-                            </Link>
-                            <p>
-                              {wp.dayIndices.length} ngày (
-                              {wp.dayIndices.length * 2} bữa trưa &amp; tối) ·{" "}
-                              {wp.servings} người
-                            </p>
-
-                            <div className={styles.packInlineControls}>
-                              <fieldset className={styles.inlineDayField}>
-                                <legend>Chỉnh ngày giao ăn</legend>
-                                <div className={styles.inlineDayGrid}>
-                                  {PACK_DAYS.map((dayLabel, dayIdx) => {
-                                    const iso = addDays(pack.week_start, dayIdx);
-                                    const past =
-                                      !DEMO_CONFIG.allowPastMenuItemsInDemo &&
-                                      iso < catalogDay;
-                                    const displayIso =
-                                      DEMO_CONFIG.allowPastMenuItemsInDemo &&
-                                      iso < catalogDay
-                                        ? nextWeekdayOccurrence(iso)
-                                        : iso;
-                                    const checked = wp.dayIndices.includes(dayIdx);
-                                    return (
-                                      <label
-                                        key={dayLabel}
-                                        className={`${styles.inlineDayPill} ${checked ? styles.inlineDayChecked : ""} ${past ? styles.inlineDayPast : ""}`}
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          disabled={past && !checked}
-                                          checked={checked}
-                                          onChange={() => {
-                                            const nextDays = checked
-                                              ? wp.dayIndices.filter(
-                                                  (d) => d !== dayIdx,
-                                                )
-                                              : [...wp.dayIndices, dayIdx];
-                                            if (!nextDays.length) return;
-                                            updateWeeklyPack(wp.id, {
-                                              dayIndices: nextDays,
-                                            });
-                                          }}
-                                        />
-                                        <span>
-                                          {dayLabel} ({packDateLabel(displayIso)})
-                                        </span>
-                                      </label>
-                                    );
-                                  })}
-                                </div>
-                              </fieldset>
-
-                              <fieldset className={styles.inlineServingField}>
-                                <legend>Số người</legend>
-                                <div className={styles.inlineServingRow}>
-                                  {([1, 2] as const).map((n) => (
-                                    <button
-                                      key={n}
-                                      type="button"
-                                      aria-pressed={wp.servings === n}
-                                      className={`${styles.inlineServingBtn} ${wp.servings === n ? styles.inlineServingBtnActive : ""}`}
-                                      onClick={() =>
-                                        updateWeeklyPack(wp.id, { servings: n })
-                                      }
-                                    >
-                                      {n} người
-                                    </button>
-                                  ))}
-                                </div>
-                              </fieldset>
-                            </div>
-
-                            <details className={styles.packMealsPreview}>
-                              <summary>
-                                Xem {wp.dayIndices.length * 2} bữa đã xếp trong gói
-                              </summary>
-                              <ul>
-                                {wp.dayIndices.map((dayIdx) => {
-                                  const iso = addDays(pack.week_start, dayIdx);
-                                  const displayIso =
-                                    DEMO_CONFIG.allowPastMenuItemsInDemo &&
-                                    iso < catalogDay
-                                      ? nextWeekdayOccurrence(iso)
-                                      : iso;
-                                  const lunchRef = pack.entries.find(
-                                    (e) =>
-                                      e.dayIndex === dayIdx && e.meal === "LUNCH",
-                                  );
-                                  const dinnerRef = pack.entries.find(
-                                    (e) =>
-                                      e.dayIndex === dayIdx && e.meal === "DINNER",
-                                  );
-                                  const lunchName =
-                                    pack.recipes.find(
-                                      (r) => r.id === lunchRef?.recipeId,
-                                    )?.name ?? "Món trưa";
-                                  const dinnerName =
-                                    pack.recipes.find(
-                                      (r) => r.id === dinnerRef?.recipeId,
-                                    )?.name ?? "Món tối";
-                                  return (
-                                    <li key={dayIdx}>
-                                      <strong>{dateLabel(displayIso)}</strong>: Trưa{" "}
-                                      {lunchName} · Tối {dinnerName}
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            </details>
-
-                            {expiredIndices.length > 0 && (
-                              <div className={styles.inlineWarning} role="alert">
-                                <p>
-                                  Đã qua ngày phục vụ:{" "}
-                                  {expiredIndices
-                                    .map((i) =>
-                                      dateLabel(addDays(pack.week_start, i)),
-                                    )
-                                    .join(", ")}
-                                  .
-                                </p>
-                                <button
-                                  type="button"
-                                  className="text-button"
-                                  onClick={() => {
-                                    const valid = wp.dayIndices.filter(
-                                      (i) => !expiredIndices.includes(i),
-                                    );
-                                    if (!valid.length) removeWeeklyPack(wp.id);
-                                    else
-                                      updateWeeklyPack(wp.id, {
-                                        dayIndices: valid,
-                                      });
-                                  }}
-                                >
-                                  {wp.dayIndices.length === expiredIndices.length
-                                    ? "Xóa gói đã hết hạn"
-                                    : "Bỏ các ngày đã qua"}
-                                </button>
-                              </div>
-                            )}
-
-                            {revisionChanged && (
-                              <div className={styles.inlineWarning} role="alert">
-                                <p>
-                                  Bếp vừa cập nhật món hoặc giá của gói “
-                                  {pack.name}”. Xác nhận dùng phiên bản mới để
-                                  tiếp tục.
-                                </p>
-                                <button
-                                  type="button"
-                                  className="text-button"
-                                  onClick={() =>
-                                    updateWeeklyPack(wp.id, {
-                                      revision: pack.revision,
-                                      packName: pack.name,
-                                    })
-                                  }
-                                >
-                                  Cập nhật theo thực đơn mới
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                          <div className={styles.cartSideAction}>
-                            <strong className={styles.packPriceValue}>
-                              {currency(subtotal)}
-                            </strong>
-                            <button
-                              type="button"
-                              className="text-button"
-                              onClick={() => removeWeeklyPack(wp.id)}
-                            >
-                              Xóa gói
-                            </button>
-                          </div>
-                        </>
-                      ) : (
-                        <div className={styles.cartCopy}>
-                          <span className={styles.originTag}>Gói ăn theo tuần</span>
-                          <h3>
-                            {wp.packName ?? "Gói ăn"} không còn mở bán trong tuần
-                            hiện tại
-                          </h3>
-                          <p>Xóa gói này khỏi giỏ để tiếp tục thanh toán.</p>
-                          <button
-                            type="button"
-                            className="secondary"
-                            onClick={() => removeWeeklyPack(wp.id)}
-                          >
-                            Xóa gói khỏi giỏ
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  ),
-                )}
-              </ul>
-            </div>
-          )}
-
-          {/* 3. MÓN LẺ TỪ THỰC ĐƠN (KIỂM SOÁT CHI TIẾT TỪNG MÓN) */}
-          {dishRows.length > 0 && (
-            <div className={styles.cartGroup}>
-              <h2 className={styles.cartGroupHeading}>Món lẻ từ thực đơn</h2>
-              <ul className={styles.cartRows}>
+        <div className={styles.cartLayout}>
+          {/* CỘT TRÁI: DANH SÁCH MÓN & GÓI TUẦN */}
+          <div className={styles.cartMainCol}>
+            {dishRows.length > 0 && (
+              <div className={styles.cartList}>
                 {dishRows.map((row) => {
-                  const slotCollision =
-                    (slotCollisionCounts.get(`${row.cookDay}|${row.cookMeal}`) ??
-                      0) > 1;
+                  const slotKey = `${row.cookDay}|${row.cookMeal}`;
+                  const slotCount = slotCollisionCounts.get(slotKey) ?? 0;
+                  const hasDuplicateSlot = slotCount > 1;
+                  const isEditingSlot = editingSlotKey === row.key;
+                  const isSwapping = swappingKey === row.key;
+                  const slotEditorId = `cart-schedule-${encodeURIComponent(row.key)}`;
+                  const swapPanelId = `cart-swap-${encodeURIComponent(row.key)}`;
+                  const swapCandidates = publishedRecipes
+                    .filter(
+                      (cand) =>
+                        cand.id !== row.item.recipeId &&
+                        cartRecipeAvailable(cand, row.cookDay, cartStockMap),
+                    )
+                    .sort((a, b) => {
+                      const aMeal = a.data.menuSlot?.meal === row.cookMeal ? 0 : 1;
+                      const bMeal = b.data.menuSlot?.meal === row.cookMeal ? 0 : 1;
+                      return aMeal - bMeal;
+                    })
+                    .slice(0, 6);
 
                   return (
-                    <li key={row.key} className={styles.cartDishCard}>
-                      {row.recipe ? (
-                        <>
-                          <Link
-                            href={dishHref(row.recipe)}
-                            className={styles.cartImage}
-                          >
-                            <DishImage
-                              candidates={[row.recipe.data.image]}
-                              alt={row.recipe.name}
-                            />
-                          </Link>
-                          <div className={styles.cartCopy}>
-                            <div className={styles.tagCluster}>
-                              <span className={styles.originTag}>
-                                Món lẻ thực đơn
-                              </span>
-                            </div>
-
-                            <Link href={dishHref(row.recipe)}>
-                              <h3>{row.recipe.name}</h3>
+                    <article key={row.key} className={styles.cartRow}>
+                      <div className={styles.cartRowMain}>
+                        <div className={styles.cartRowInfo}>
+                          {row.displayRecipe ? (
+                            <Link
+                              href={dishHref(row.displayRecipe)}
+                              className={styles.cartThumb}
+                            >
+                              <DishImage
+                                candidates={[row.displayRecipe.data.image]}
+                                alt={row.displayRecipe.name}
+                              />
                             </Link>
+                          ) : (
+                            <div className={styles.cartThumb}>
+                              <DishImage
+                                candidates={["/images/recipe-placeholder.svg"]}
+                                alt="Món ăn"
+                              />
+                            </div>
+                          )}
 
-                            {/* Kcal & Thời gian nấu */}
-                            <p className={styles.dishMetaText}>
-                              <strong>{row.kcal} kcal/phần</strong> ·{" "}
-                              {row.recipe.data.minutes} phút nấu ·{" "}
-                              {row.totalWeight} g/kit
-                            </p>
-
-                            {/* Chỉnh nhanh Khẩu phần (1/2 người) + Ngày & Thời gian giao */}
-                            <div className={styles.itemControlGrid}>
-                              <div className={styles.controlGroup}>
-                                <span className={styles.controlLabel}>
-                                  Khẩu phần
+                          <div className={styles.cartRowCopy}>
+                            <div className={styles.cartTitleRow}>
+                              <h2 className={styles.cartItemTitle}>
+                                {row.displayRecipe ? (
+                                  <Link href={dishHref(row.displayRecipe)}>
+                                    {row.displayRecipe.name}
+                                  </Link>
+                                ) : (
+                                  "Món không còn trong thực đơn"
+                                )}
+                              </h2>
+                              {row.confirmedOutOfStock && (
+                                <span className={styles.outOfStockBadge}>
+                                  Hết hàng cho ngày này
                                 </span>
-                                <div
-                                  className={styles.inlineServingRow}
-                                  role="group"
-                                  aria-label={`Khẩu phần ${row.recipe.name}`}
-                                >
-                                  {([1, 2] as const).map((n) => (
-                                    <button
-                                      key={n}
-                                      type="button"
-                                      aria-pressed={row.servings === n}
-                                      className={`${styles.inlineServingBtn} ${
-                                        row.servings === n
-                                          ? styles.inlineServingBtnActive
-                                          : ""
-                                      }`}
-                                      onClick={() =>
-                                        updateDishItem(row.key, { servings: n })
-                                      }
-                                    >
-                                      {n} người
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-
-                              <div className={styles.controlGroup}>
-                                <label
-                                  className={styles.controlLabel}
-                                  htmlFor={`cook-day-${row.key}`}
-                                >
-                                  Ngày muốn giao
-                                </label>
-                                <select
-                                  id={`cook-day-${row.key}`}
-                                  className={styles.cookDaySelect}
-                                  value={row.cookDay}
-                                  onChange={(e) => {
-                                    const nextDay = e.target.value;
-                                    const nextSlot = resolveBookableSlot(
-                                      nextDay,
-                                      row.cookMeal,
-                                      row.deliveryWindow,
-                                    );
-                                    updateDishItem(row.key, {
-                                      cookDay: nextSlot.day,
-                                      deliveryWindow: nextSlot.deliveryWindow,
-                                      cookMeal:
-                                        nextSlot.shift === "LUNCH"
-                                          ? "LUNCH"
-                                          : "DINNER",
-                                    });
-                                  }}
-                                >
-                                  {dayChoices.map((d) => {
-                                    const anyOpen = DEMO_DELIVERY_WINDOWS.some(
-                                      (w) => !isWindowExpired(d, w.id),
-                                    );
-                                    return (
-                                      <option key={d} value={d} disabled={!anyOpen}>
-                                        {dateLabel(d)}
-                                        {!anyOpen ? " (Đã qua giờ chốt)" : ""}
-                                      </option>
-                                    );
-                                  })}
-                                </select>
-                              </div>
-
-                              <div className={styles.controlGroup}>
-                                <label
-                                  className={styles.controlLabel}
-                                  htmlFor={`delivery-window-${row.key}`}
-                                >
-                                  Thời gian giao
-                                </label>
-                                <select
-                                  id={`delivery-window-${row.key}`}
-                                  className={styles.cookDaySelect}
-                                  value={row.deliveryWindow}
-                                  onChange={(e) => {
-                                    const winId = e.target.value as DeliveryWindowId;
-                                    const spec = DEMO_DELIVERY_WINDOWS.find(
-                                      (w) => w.id === winId,
-                                    );
-                                    updateDishItem(row.key, {
-                                      deliveryWindow: winId,
-                                      cookMeal:
-                                        spec?.shift === "LUNCH"
-                                          ? "LUNCH"
-                                          : "DINNER",
-                                    });
-                                  }}
-                                >
-                                  {DEMO_DELIVERY_WINDOWS.map((w) => {
-                                    const expired = isWindowExpired(row.cookDay, w.id);
-                                    return (
-                                      <option key={w.id} value={w.id} disabled={expired}>
-                                        {w.label} ({w.shift === "LUNCH" ? "Trưa" : "Tối"})
-                                        {expired ? " · Hết hạn" : ""}
-                                      </option>
-                                    );
-                                  })}
-                                </select>
-                              </div>
+                              )}
                             </div>
 
-                            {slotCollision && (
-                              <p className={styles.collisionHint} role="status">
-                                Đang có từ 2 món giao cùng{" "}
-                                <strong>
-                                  {mealLabel(row.cookMeal)} {dateLabel(row.cookDay)}
-                                </strong>
-                                .
+                            {row.displayRecipe && (
+                              <p className={styles.cartItemMeta}>
+                                {row.kcal !== null ? `${row.kcal} kcal / phần · ` : ""}
+                                {row.displayRecipe.data.minutes} phút
+                              </p>
+                            )}
+
+                            {row.allergens.length > 0 && (
+                              <div className={styles.allergenRow}>
+                                <span className={styles.allergenLabel}>Dị ứng:</span>
+                                {row.allergens.map((a) => (
+                                  <span key={a} className={styles.allergenChip}>
+                                    {a}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              className={`${styles.cartControl} ${styles.scheduleLineBtn}`}
+                              aria-expanded={isEditingSlot}
+                              aria-controls={isEditingSlot ? slotEditorId : undefined}
+                              onClick={() => openSlotEditor(row)}
+                            >
+                              Dự kiến nấu · <strong>{dateLabel(row.cookDay)}</strong> ·{" "}
+                              <strong>{mealLabel(row.cookMeal)}</strong>
+                            </button>
+
+                            {hasDuplicateSlot && (
+                              <p className={styles.duplicateSlotAlert} role="status">
+                                Bạn đã chọn {slotCount} món cho{" "}
+                                {mealLabel(row.cookMeal).toLowerCase()}{" "}
+                                {dateLabel(row.cookDay)}.
+                              </p>
+                            )}
+
+                            {row.confirmedOutOfStock && (
+                              <p className={styles.outOfStockAlert} role="alert">
+                                {row.stockNote ||
+                                  `Món này tạm hết nguyên liệu cho ngày ${dateLabel(row.cookDay)}. Vui lòng chọn món thay thế hoặc xóa món trước khi thanh toán.`}
                               </p>
                             )}
                           </div>
+                        </div>
 
-                          <div className={styles.cartSideAction}>
-                            <strong className={styles.packPriceValue}>
+                        <div className={styles.cartRowRight}>
+                          <div className={styles.cartPriceBlock}>
+                            <span className={styles.cartLinePrice}>
                               {currency(row.linePrice)}
-                            </strong>
-                            <div
-                              className={styles.stepper}
-                              aria-label={`Số lượng kit ${row.recipe.name}`}
+                            </span>
+                            {row.item.quantity > 1 && row.unitPrice > 0 && (
+                              <span className={styles.cartUnitPrice}>
+                                Đơn giá: {currency(row.unitPrice)} ×{" "}
+                                {row.item.quantity} phần
+                              </span>
+                            )}
+                          </div>
+
+                          <div
+                            className={styles.portionStepper}
+                            aria-label={`Số phần ${row.displayRecipe?.name ?? "món"}`}
+                          >
+                            <button
+                              type="button"
+                              aria-label={`Giảm số phần ${row.displayRecipe?.name ?? "món"}`}
+                              onClick={() =>
+                                updateDishItem(row.key, {
+                                  quantity: row.item.quantity - 1,
+                                  servings: 1,
+                                })
+                              }
                             >
-                              <button
-                                type="button"
-                                aria-label={`Giảm số lượng kit ${row.recipe.name}`}
-                                onClick={() =>
-                                  updateDishItem(row.key, {
-                                    quantity: row.item.quantity - 1,
-                                    servings: row.servings,
-                                  })
-                                }
-                              >
-                                −
-                              </button>
-                              <output aria-live="polite">
-                                {row.item.quantity} kit
-                              </output>
-                              <button
-                                type="button"
-                                aria-label={`Tăng số lượng kit ${row.recipe.name}`}
-                                disabled={row.item.quantity >= 20}
-                                onClick={() =>
-                                  updateDishItem(row.key, {
-                                    quantity: row.item.quantity + 1,
-                                    servings: row.servings,
-                                  })
-                                }
-                              >
-                                +
-                              </button>
+                              −
+                            </button>
+                            <output aria-live="polite">
+                              {row.item.quantity} phần
+                            </output>
+                            <button
+                              type="button"
+                              aria-label={`Tăng số phần ${row.displayRecipe?.name ?? "món"}`}
+                              disabled={row.item.quantity >= 20}
+                              onClick={() =>
+                                updateDishItem(row.key, {
+                                  quantity: row.item.quantity + 1,
+                                  servings: 1,
+                                })
+                              }
+                            >
+                              +
+                            </button>
+                          </div>
+
+                          <div className={styles.cartRowActions}>
+                            <button
+                              type="button"
+                              className={styles.cartControl}
+                              aria-expanded={isEditingSlot}
+                              aria-controls={isEditingSlot ? slotEditorId : undefined}
+                              onClick={() => openSlotEditor(row)}
+                            >
+                              Đổi lịch nấu
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.cartControl}
+                              aria-expanded={isSwapping}
+                              aria-controls={isSwapping ? swapPanelId : undefined}
+                              onClick={() => {
+                                setEditingSlotKey(null);
+                                setSwappingKey(isSwapping ? null : row.key);
+                              }}
+                            >
+                              {isSwapping ? "Đóng đổi món" : "Đổi món"}
+                            </button>
+                            <button
+                              type="button"
+                              className={`${styles.cartControl} ${styles.cartControlDanger}`}
+                              onClick={() => removeDishItem(row.key)}
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 5b: KHUNG ĐỔI LỊCH NẤU INLINE */}
+                      {isEditingSlot && (
+                        <div className={styles.slotEditorBox} id={slotEditorId}>
+                          <fieldset className={styles.slotEditorField}>
+                            <legend>Ngày nấu</legend>
+                            <div className={styles.dateChoices}>
+                              {dayChoices.map((day) => (
+                                <label key={day} className={styles.slotChoice}>
+                                  <input
+                                    type="radio"
+                                    name={`${slotEditorId}-day`}
+                                    checked={draftCookDay === day}
+                                    onChange={() => setDraftCookDay(day)}
+                                  />
+                                  <span>{dateLabel(day)}</span>
+                                </label>
+                              ))}
                             </div>
-                            <div className={styles.itemBtnRow}>
+                          </fieldset>
+                          <fieldset className={styles.slotEditorField}>
+                            <legend>Bữa</legend>
+                            <div className={styles.mealChoices}>
+                              {(["LUNCH", "DINNER"] as const).map((meal) => (
+                                <label key={meal} className={styles.slotChoice}>
+                                  <input
+                                    type="radio"
+                                    name={`${slotEditorId}-meal`}
+                                    checked={draftCookMeal === meal}
+                                    onChange={() => setDraftCookMeal(meal)}
+                                  />
+                                  <span>{mealLabel(meal)}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </fieldset>
+                          <div className={styles.slotEditorActions}>
+                            <button
+                              type="button"
+                              className={`${styles.cartControl} ${styles.cartControlPrimary}`}
+                              onClick={() => saveSlotEditor(row)}
+                            >
+                              Lưu
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.cartControl}
+                              onClick={() => setEditingSlotKey(null)}
+                            >
+                              Hủy
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 5c: KHUNG ĐỔI MÓN TRONG GIỎ */}
+                      {isSwapping && (
+                        <div className={styles.swapPanel} id={swapPanelId}>
+                          <div className={styles.swapPanelHead}>
+                            <span>
+                              Đổi món trong thực đơn tuần ({row.item.quantity} phần ·{" "}
+                              {dateLabel(row.cookDay)})
+                            </span>
+                            <button
+                              type="button"
+                              className={styles.cartControl}
+                              onClick={() => setSwappingKey(null)}
+                            >
+                              Đóng
+                            </button>
+                          </div>
+                          {!swapCandidates.length ? (
+                            <p className={styles.swapEmpty}>
+                              Hiện chưa có thêm món mở bán nào khác trong tuần để
+                              đổi.
+                            </p>
+                          ) : (
+                            <div className={styles.swapGrid}>
+                              {swapCandidates.map((cand) => {
+                                const candUnit = recipePrice(cand, 1);
+                                const candTotal = candUnit * row.item.quantity;
+                                const candAllergens = recipeAllergens(
+                                  cand,
+                                  ingredientById,
+                                );
+                                return (
+                                  <div key={cand.id} className={styles.swapCard}>
+                                    <div className={styles.swapCardTop}>
+                                      <DishImage
+                                        candidates={[cand.data.image]}
+                                        alt={cand.name}
+                                        className={styles.swapCardImg}
+                                      />
+                                      <div className={styles.swapCardInfo}>
+                                        <p className={styles.swapCardName}>
+                                          {cand.name}
+                                        </p>
+                                        <p className={styles.swapCardPrice}>
+                                          {currency(candTotal)}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <p className={styles.swapCardMeta}>
+                                      {cand.data.minutes} phút
+                                      {candAllergens.length > 0
+                                        ? ` · Dị ứng: ${candAllergens.join(", ")}`
+                                        : ""}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      className={`${styles.cartControl} ${styles.cartControlPrimary}`}
+                                      onClick={() => {
+                                        updateDishItem(row.key, {
+                                          recipeId: cand.id,
+                                          cookDay: row.cookDay,
+                                          cookMeal: row.cookMeal,
+                                          quantity: row.item.quantity,
+                                          servings: 1,
+                                        });
+                                        setSwappingKey(null);
+                                      }}
+                                    >
+                                      Xác nhận đổi
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* GÓI ĂN THEO TUẦN (GIỮ TƯƠNG THÍCH NẾU KHÁCH ĐÃ THÊM TỪ /weekly-packs) */}
+            {packRows.length > 0 && (
+              <div className={styles.cartGroup}>
+                <h2 className={styles.cartGroupHeading}>Gói ăn theo tuần</h2>
+                <ul className={styles.cartRows}>
+                  {packRows.map(
+                    ({ wp, pack, expiredIndices, revisionChanged, subtotal }) => (
+                      <li key={wp.id} className={styles.cartPackItem}>
+                        {pack ? (
+                          <>
+                            <Link
+                              href={`/weekly-packs/${pack.id}`}
+                              className={styles.cartImage}
+                            >
+                              <DishImage
+                                candidates={[
+                                  pack.packageImages?.[0] ??
+                                    pack.images[0] ??
+                                    "/images/recipe-placeholder.svg",
+                                ]}
+                                alt={pack.name}
+                              />
+                            </Link>
+                            <div className={styles.cartCopy}>
+                              <span className={styles.originTag}>
+                                Gói ăn theo tuần · Tuần{" "}
+                                {packDateLabel(pack.week_start)} –{" "}
+                                {packDateLabel(addDays(pack.week_start, 6))}
+                              </span>
+                              <Link href={`/weekly-packs/${pack.id}`}>
+                                <h3>{pack.name}</h3>
+                              </Link>
+                              <p>
+                                {wp.dayIndices.length} ngày (
+                                {wp.dayIndices.length * 2} bữa trưa &amp; tối) ·{" "}
+                                {wp.servings} người
+                              </p>
+                              {expiredIndices.length > 0 && (
+                                <div className={styles.inlineWarning} role="alert">
+                                  <p>
+                                    Đã qua ngày phục vụ:{" "}
+                                    {expiredIndices
+                                      .map((i) =>
+                                        dateLabel(addDays(pack.week_start, i)),
+                                      )
+                                      .join(", ")}
+                                    .
+                                  </p>
+                                  <button
+                                    type="button"
+                                    className={styles.cartControl}
+                                    onClick={() => {
+                                      const valid = wp.dayIndices.filter(
+                                        (i) => !expiredIndices.includes(i),
+                                      );
+                                      if (!valid.length) removeWeeklyPack(wp.id);
+                                      else
+                                        updateWeeklyPack(wp.id, {
+                                          dayIndices: valid,
+                                        });
+                                    }}
+                                  >
+                                    Bỏ các ngày đã qua
+                                  </button>
+                                </div>
+                              )}
+                              {revisionChanged && (
+                                <div className={styles.inlineWarning} role="alert">
+                                  <p>
+                                    Bếp vừa cập nhật món hoặc giá của gói “
+                                    {pack.name}”.
+                                  </p>
+                                  <button
+                                    type="button"
+                                    className="text-button"
+                                    onClick={() =>
+                                      updateWeeklyPack(wp.id, {
+                                        revision: pack.revision,
+                                        packName: pack.name,
+                                      })
+                                    }
+                                  >
+                                    Cập nhật theo thực đơn mới
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                            <div className={styles.cartSideAction}>
+                              <strong className={styles.packPriceValue}>
+                                {currency(subtotal)}
+                              </strong>
                               <button
                                 type="button"
-                                className="text-button"
-                                onClick={() => setSwappingKey(row.key)}
-                              >
-                                Đổi món
-                              </button>
-                              <button
-                                type="button"
-                                className="text-button"
-                                onClick={() => removeDishItem(row.key)}
+                                className={`${styles.cartControl} ${styles.cartControlDanger}`}
+                                onClick={() => removeWeeklyPack(wp.id)}
                               >
                                 Xóa
                               </button>
                             </div>
+                          </>
+                        ) : (
+                          <div className={styles.cartCopy}>
+                            <h3>
+                              {wp.packName ?? "Gói ăn"} không còn mở bán trong
+                              tuần hiện tại
+                            </h3>
+                            <button
+                              type="button"
+                              className={`${styles.cartControl} ${styles.cartControlDanger}`}
+                              onClick={() => removeWeeklyPack(wp.id)}
+                            >
+                              Xóa
+                            </button>
                           </div>
-                        </>
-                      ) : (
-                        <div className={styles.cartCopy}>
-                          <span className={styles.originTag}>
-                            Món lẻ thực đơn
-                          </span>
-                          <h3>
-                            {row.known
-                              ? `${row.known.name} (${row.known.data.menuSlot?.day ? dateLabel(row.known.data.menuSlot.day) : "lịch cũ"}) đã ngừng bán hoặc quá ngày`
-                              : "Món không còn trong thực đơn hiện tại"}
-                          </h3>
-                          <p>Xóa món này khỏi giỏ để tiếp tục thanh toán.</p>
-                          <button
-                            type="button"
-                            className="secondary"
-                            onClick={() => removeDishItem(row.key)}
-                          >
-                            Xóa khỏi giỏ
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {/* 4. LỊCH GIAO HÀNG GỌN: NGÀY GIAO, THỜI GIAN GIAO & TÊN MÓN */}
-          {deliveryBatches.length > 0 && (
-            <section
-              className={styles.deliveryBatchSection}
-              aria-labelledby="cart-batches-heading"
-            >
-              <div className={styles.batchHeader}>
-                <h2 id="cart-batches-heading">Lịch giao hàng</h2>
+                        )}
+                      </li>
+                    ),
+                  )}
+                </ul>
               </div>
-              <div className={styles.batchGrid}>
-                {deliveryBatches.map((batch) => (
-                  <article key={batch.key} className={styles.batchCard}>
-                    <div className={styles.batchCardHead}>
-                      <strong>{dateLabel(batch.deliveryDay)}</strong>
-                      <span>{batch.deliveryWindowLabel}</span>
-                    </div>
-                    <ul className={styles.batchMealList}>
-                      {batch.items.map((bi) => (
-                        <li key={bi.id}>
-                          {bi.name}
-                          {bi.quantity > 1 ? ` × ${bi.quantity}` : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  </article>
-                ))}
+            )}
+          </div>
+
+          {/* CỘT PHẢI: TÓM TẮT ĐƠN HÀNG */}
+          <aside className={styles.summaryAside} aria-label="Tóm tắt đơn hàng">
+            <h2 className={styles.summaryHeading}>Tóm tắt đơn hàng</h2>
+
+            <div className={styles.summaryGroup}>
+              <div className={styles.summaryRow}>
+                <span>Tổng số phần ăn</span>
+                <strong>{totalPortions} phần</strong>
               </div>
-            </section>
-          )}
-
-          {/* 5. MÃ GIẢM GIÁ & TỔNG TIỀN THANH TOÁN */}
-          <div className={styles.cartBottom}>
-            <div className={styles.cartLinks}>
-              <Link href="/weekly-packs">← Chọn thêm gói tuần</Link>
-              <Link href="/meal-kits">← Chọn thêm món lẻ</Link>
-
-              <div className={styles.promoBox}>
-                <label htmlFor="cart-promo-input" className={styles.controlLabel}>
-                  Mã ưu đãi / Voucher
-                </label>
-                <div className={styles.promoInputRow}>
-                  <input
-                    id="cart-promo-input"
-                    type="text"
-                    placeholder="Nhập mã (VD: APOINT10)"
-                    value={promoInput}
-                    onChange={(e) => setPromoInput(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className={styles.promoApplyBtn}
-                    onClick={() => applyPromo(promoInput)}
-                  >
-                    Áp dụng
-                  </button>
+              {hasAnyKcal && (
+                <div className={styles.summaryRow}>
+                  <span>
+                    {kcalComplete
+                      ? "Tổng kcal các phần đã chọn"
+                      : `Tổng kcal (${rowsWithKcal.length}/${dishRows.length} món có dữ liệu)`}
+                  </span>
+                  <strong>{totalKcal.toLocaleString("vi-VN")} kcal</strong>
                 </div>
-                {promoMessage && (
-                  <p
-                    className={
-                      promoEval.valid ? styles.promoSuccess : styles.promoError
-                    }
-                    role="status"
-                  >
-                    {promoMessage}
-                  </p>
-                )}
-              </div>
+              )}
             </div>
 
-            <div className={styles.cartCheckoutBox}>
-              <p>
+            <div className={styles.summaryGroup}>
+              <div className={styles.summaryRow}>
                 <span>Tiền món</span>
                 <strong>{currency(grossSubtotal)}</strong>
-              </p>
+              </div>
               {bundle.bundleDiscount > 0 && (
-                <p className={styles.discountRow}>
+                <div className={`${styles.summaryRow} ${styles.summaryDiscount}`}>
                   <span>{bundle.label}</span>
                   <span>-{currency(bundle.bundleDiscount)}</span>
-                </p>
+                </div>
               )}
               {promoDiscount > 0 && (
-                <p className={styles.discountRow}>
-                  <span>Mã {promoEval.code}</span>
+                <div className={`${styles.summaryRow} ${styles.summaryDiscount}`}>
+                  <span>Mã ưu đãi ({promoEval.code})</span>
                   <span>-{currency(promoDiscount)}</span>
+                </div>
+              )}
+              <div className={styles.summaryRow}>
+                <span>Phí vận chuyển</span>
+                <span className={styles.summaryMuted}>
+                  Tính ở bước thanh toán
+                </span>
+              </div>
+            </div>
+
+            <div className={styles.summaryTotalRow}>
+              <span>Tạm tính</span>
+              <strong>{currency(totalAfterDiscount)}</strong>
+            </div>
+
+            <div className={styles.summaryPromoBox}>
+              <label htmlFor="cart-promo-input">Mã ưu đãi</label>
+              <div className={styles.summaryPromoRow}>
+                <input
+                  id="cart-promo-input"
+                  type="text"
+                  placeholder="Nhập mã ưu đãi"
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => applyPromo(promoInput)}
+                >
+                  Áp dụng
+                </button>
+              </div>
+              {promoMessage && (
+                <p
+                  className={
+                    promoEval.valid ? styles.promoSuccess : styles.promoError
+                  }
+                  role="status"
+                >
+                  {promoMessage}
                 </p>
               )}
-              <p>
-                <span>Phí vận chuyển</span>
-                <span className="small">Chưa tính</span>
-              </p>
-              <p>
-                <span>
-                  Tạm tính món
-                  {bundle.bundleDiscount + promoDiscount > 0 ? " sau ưu đãi" : ""}
-                </span>
-                <strong>{currency(totalAfterDiscount)}</strong>
-              </p>
-              <button
-                type="button"
-                disabled={busy || hasIssues}
-                onClick={() => void checkout()}
-              >
-                {busy ? "Đang chuẩn bị…" : "Tiếp tục thanh toán"}
-              </button>
             </div>
-          </div>
-        </>
+
+            {hasIssues && (
+              <div className={styles.checkoutBlocker} role="alert">
+                Có món <strong>Hết hàng cho ngày này</strong> hoặc cần cập nhật.
+                {previewCheckout
+                  ? " Bạn vẫn có thể mở bản xem thử thanh toán trên local."
+                  : " Vui lòng đổi món hoặc xóa món đó trước khi tiếp tục."}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className={styles.checkoutBtn}
+              disabled={busy || (hasIssues && !previewCheckout)}
+              onClick={() => void checkout()}
+            >
+              {busy ? "Đang chuẩn bị…" : previewCheckout ? "Xem thử thanh toán" : "Tiếp tục thanh toán"}
+            </button>
+
+            <Link href="/meal-kits" className={styles.summaryBackLink}>
+              Xem thực đơn
+            </Link>
+          </aside>
+        </div>
       )}
       {error && <Notice error>{error}</Notice>}
-
-      {/* DRAWER ĐỔI MÓN TRỰC TIẾP TRONG GIỎ */}
-      {swappingRow && (
-        <Drawer
-          title={`Đổi món thay cho "${swappingRow.recipe?.name ?? swappingRow.known?.name}"`}
-          className="ap-sheet-drawer"
-          onClose={() => setSwappingKey(null)}
-        >
-          {!swapCandidates.length ? (
-            <Notice>
-              Hiện chưa có thêm món mở bán nào khác trong tuần để đổi.
-            </Notice>
-          ) : (
-            <ul className={styles.swapList}>
-              {swapCandidates.map((cand) => {
-                const candPrice = recipePrice(cand, swappingRow.servings);
-                const delta = candPrice - swappingRow.unitPrice;
-                return (
-                  <li key={cand.id} className={styles.swapRow}>
-                    <div>
-                      <strong>{cand.name}</strong>
-                      <p className="small">
-                        {cand.data.minutes} phút ·{" "}
-                        {currency(candPrice)}/{swappingRow.servings} người (
-                        {delta > 0 ? `+${currency(delta)}` : delta < 0 ? currency(delta) : "bằng giá"}
-                        )
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => {
-                        updateDishItem(swappingRow.key, { recipeId: cand.id });
-                        setSwappingKey(null);
-                      }}
-                    >
-                      Chọn món này
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Drawer>
-      )}
     </section>
   );
 }

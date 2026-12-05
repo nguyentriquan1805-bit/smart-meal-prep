@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   ADDRESS_PRESET_LABELS,
   ALL_DISTRICT_CHOICES,
@@ -16,6 +16,46 @@ import {
 import { currency, dateLabel } from "@/lib/domain";
 import type { DeliveryAddress, Order, Session } from "@/lib/types";
 import { api, Drawer, errorText, Field, Notice } from "./ui";
+import checkoutStyles from "./Checkout.module.css";
+
+function DeliveryPickerPanel({
+  title,
+  inline,
+  busy,
+  onClose,
+  children,
+}: {
+  title: string;
+  inline: boolean;
+  busy: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const headingId = useId();
+  if (!inline)
+    return (
+      <Drawer title={title} className="ap-sheet-drawer" onClose={onClose}>
+        {children}
+      </Drawer>
+    );
+
+  return (
+    <section className={checkoutStyles.picker} aria-labelledby={headingId}>
+      <div className={checkoutStyles.pickerHeading}>
+        <h4 id={headingId}>{title}</h4>
+        <button
+          type="button"
+          className="text-button"
+          disabled={busy}
+          onClick={onClose}
+        >
+          Hủy
+        </button>
+      </div>
+      {children}
+    </section>
+  );
+}
 
 type AddressFormState = {
   id?: string;
@@ -72,8 +112,7 @@ function validateAddressForm(form: AddressFormState): {
   if (name.length < 2) errors.name = "Nhập họ tên người nhận (từ 2 ký tự).";
   if (!/^0\d{9}$/.test(phone))
     errors.phone = "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.";
-  if (street.length < 8)
-    errors.street = "Nhập số nhà và tên đường (ít nhất 8 ký tự).";
+  if (!street) errors.street = "Nhập số nhà và tên đường.";
 
   if (!isSupportedDistrict(district)) {
     errors.district = outOfZoneMessage(district);
@@ -254,6 +293,7 @@ export function AddressPickerDrawer({
   user,
   allowApplyFollowing = false,
   initialMode,
+  inline = false,
   onApply,
   onDeleteSaved,
   onClose,
@@ -264,6 +304,7 @@ export function AddressPickerDrawer({
   user: Session["user"];
   allowApplyFollowing?: boolean;
   initialMode?: "SAVED" | "NEW";
+  inline?: boolean;
   onApply: (
     address: DeliveryAddress,
     options: { saveToBook: boolean; applyFollowing: boolean },
@@ -277,10 +318,11 @@ export function AddressPickerDrawer({
   const [selectedId, setSelectedId] = useState<string>(
     savedAddresses.find(
       (a) =>
-        a.id === currentAddress?.id ||
-        formatAddressLine(a) === formatAddressLine(currentAddress),
+        isSupportedDistrict(a.district) &&
+        (a.id === currentAddress?.id ||
+          formatAddressLine(a) === formatAddressLine(currentAddress)),
     )?.id ??
-      savedAddresses[0]?.id ??
+      savedAddresses.find((a) => isSupportedDistrict(a.district))?.id ??
       "",
   );
   const [form, setForm] = useState<AddressFormState>(() =>
@@ -337,7 +379,12 @@ export function AddressPickerDrawer({
   }
 
   return (
-    <Drawer title={title} className="ap-sheet-drawer" onClose={onClose}>
+    <DeliveryPickerPanel
+      title={title}
+      inline={inline}
+      busy={busy}
+      onClose={onClose}
+    >
       {savedAddresses.length > 0 && (
         <div className="ap-picker-mode-bar" role="tablist">
           <button
@@ -375,6 +422,7 @@ export function AddressPickerDrawer({
         <div className="ap-saved-address-list">
           {savedAddresses.map((addr) => {
             const checked = addr.id === selectedId;
+            const outsideZone = !isSupportedDistrict(addr.district);
             return (
               <div
                 key={addr.id}
@@ -385,18 +433,22 @@ export function AddressPickerDrawer({
                     type="radio"
                     name="saved-address"
                     checked={checked}
+                    disabled={outsideZone}
                     onChange={() => setSelectedId(addr.id!)}
                   />
                   <div>
                     <p className="ap-addr-title-line">
                       <strong>{addr.label || "Nhà"}</strong> · {addr.name} ·{" "}
                       <span>{addr.phone}</span>
-                      {checked && <span className="ap-selected-tag">Đang chọn</span>}
+                      {checked && (
+                        <span className="ap-selected-tag">Đang chọn</span>
+                      )}
                     </p>
                     <p className="small">{formatAddressLine(addr)}</p>
-                    {addr.note && (
-                      <p className="small">Ghi chú: {addr.note}</p>
+                    {outsideZone && (
+                      <p className="small">{outOfZoneMessage(addr.district)}</p>
                     )}
+                    {addr.note && <p className="small">Ghi chú: {addr.note}</p>}
                   </div>
                 </label>
                 {onDeleteSaved && addr.id && (
@@ -404,7 +456,25 @@ export function AddressPickerDrawer({
                     type="button"
                     className="text-button"
                     disabled={busy}
-                    onClick={() => void onDeleteSaved(addr.id!)}
+                    onClick={async () => {
+                      setBusy(true);
+                      setSubmitError("");
+                      try {
+                        await onDeleteSaved(addr.id!);
+                        if (checked)
+                          setSelectedId(
+                            savedAddresses.find(
+                              (candidate) =>
+                                candidate.id !== addr.id &&
+                                isSupportedDistrict(candidate.district),
+                            )?.id ?? "",
+                          );
+                      } catch (err) {
+                        setSubmitError(errorText(err));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
                     aria-label={`Xóa địa chỉ ${addr.label || addr.street}`}
                   >
                     Xóa
@@ -429,7 +499,7 @@ export function AddressPickerDrawer({
             <button
               type="button"
               className="full"
-              disabled={busy}
+              disabled={busy || !selectedId}
               onClick={() => void submitSaved()}
             >
               {busy ? "Đang cập nhật…" : "Giao tới địa chỉ này"}
@@ -476,7 +546,7 @@ export function AddressPickerDrawer({
           </div>
         </form>
       )}
-    </Drawer>
+    </DeliveryPickerPanel>
   );
 }
 
@@ -488,6 +558,7 @@ export function TimeWindowPickerDrawer({
   slotStates,
   canBatchApply = false,
   batchApplyLabel = "",
+  inline = false,
   onApply,
   onClose,
 }: {
@@ -498,7 +569,11 @@ export function TimeWindowPickerDrawer({
   slotStates: SlotStateView[];
   canBatchApply?: boolean;
   batchApplyLabel?: string;
-  onApply: (windowId: DeliveryWindowId, applyFollowing: boolean) => Promise<void>;
+  inline?: boolean;
+  onApply: (
+    windowId: DeliveryWindowId,
+    applyFollowing: boolean,
+  ) => Promise<void>;
   onClose: () => void;
 }) {
   const allowEarlyLunch =
@@ -512,6 +587,9 @@ export function TimeWindowPickerDrawer({
   const [applyFollowing, setApplyFollowing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const currentState = slotStates.find(
+    (slot) => slot.day === day && slot.deliveryWindow === selectedWindow,
+  );
 
   async function save() {
     setBusy(true);
@@ -530,7 +608,7 @@ export function TimeWindowPickerDrawer({
 
   const renderGroup = (
     heading: string,
-    specs: typeof DEMO_DELIVERY_WINDOWS[number][],
+    specs: (typeof DEMO_DELIVERY_WINDOWS)[number][],
   ) => {
     if (!specs.length) return null;
     return (
@@ -581,7 +659,12 @@ export function TimeWindowPickerDrawer({
   };
 
   return (
-    <Drawer title={title} className="ap-sheet-drawer" onClose={onClose}>
+    <DeliveryPickerPanel
+      title={title}
+      inline={inline}
+      busy={busy}
+      onClose={onClose}
+    >
       <p className="small">
         Ngày giao cố định {dateLabel(day)} (giờ Việt Nam Asia/Ho_Chi_Minh).
         {allowEarlyLunch
@@ -611,13 +694,18 @@ export function TimeWindowPickerDrawer({
         <button
           type="button"
           className="full"
-          disabled={busy}
+          disabled={
+            busy ||
+            currentState?.expired ||
+            currentState?.full ||
+            !allowed.some((spec) => spec.id === selectedWindow)
+          }
           onClick={() => void save()}
         >
           {busy ? "Đang cập nhật…" : "Xác nhận khung giờ"}
         </button>
       </div>
-    </Drawer>
+    </DeliveryPickerPanel>
   );
 }
 
@@ -625,12 +713,14 @@ export function SharedAddressDrawer({
   day,
   targetWindow,
   candidates,
+  fee,
   onConfirm,
   onClose,
 }: {
   day: string;
   targetWindow: DeliveryWindowId;
   candidates: DeliveryAddress[];
+  fee: number;
   onConfirm: (chosen: DeliveryAddress) => Promise<void>;
   onClose: () => void;
 }) {
@@ -659,8 +749,8 @@ export function SharedAddressDrawer({
     >
       <p>
         Bữa trưa và bữa tối đang chọn hai địa chỉ khác nhau. Chọn một địa chỉ
-        chung để gộp cả hai bữa vào một lượt giao lúc <strong>{win.label}</strong>{" "}
-        với phí <strong>15.000 ₫</strong>.
+        chung để gộp cả hai bữa vào một lượt giao lúc{" "}
+        <strong>{win.label}</strong> với phí <strong>{currency(fee)}</strong>.
       </p>
       {error && <Notice error>{error}</Notice>}
       <div className="ap-saved-address-list">
@@ -694,7 +784,7 @@ export function SharedAddressDrawer({
           disabled={busy}
           onClick={() => void confirm()}
         >
-          {busy ? "Đang gộp lượt…" : "Gộp nhận chung (15.000 ₫)"}
+          {busy ? "Đang gộp lượt…" : `Gộp nhận chung (${currency(fee)})`}
         </button>
       </div>
     </Drawer>

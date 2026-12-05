@@ -151,11 +151,11 @@ export const addressSchema = z
     };
   })
   .superRefine((val, ctx) => {
-    if (val.address.length < 8) {
+    if (!val.address) {
       ctx.addIssue({
         code: "custom",
         path: ["address"],
-        message: "Nhập số nhà và đường (ít nhất 8 ký tự).",
+        message: "Nhập số nhà và tên đường.",
       });
     }
     if (!isSupportedDistrict(val.district)) {

@@ -125,6 +125,14 @@ test("Vùng giao hàng chỉ nhận 4 quận hỗ trợ và chặn địa chỉ 
   assert.equal(validOffice.success, true);
 });
 
+test("Địa chỉ nhận tên đường ngắn và yêu cầu nhập số nhà, tên đường", () => {
+  const recipient = { name: "Trần An", phone: "0909123456", district: "Bình Thạnh" };
+  const address = addressSchema.parse({ ...recipient, street: " 15 D5 " });
+  assert.equal(address.street, "15 D5");
+  assert.equal(address.address, "15 D5");
+  assert.equal(addressSchema.safeParse({ ...recipient, street: "   " }).success, false);
+});
+
 test("Khung giờ mẫu cho trưa và tối, gộp trưa-tối và tách lượt khi khác địa chỉ hoặc khung giờ", () => {
   assert.equal(DEMO_DELIVERY_WINDOWS.length, 4);
   assert.deepEqual(

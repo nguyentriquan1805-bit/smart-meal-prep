@@ -1,0 +1,252 @@
+.page {
+  max-width: 1280px;
+  color: var(--ink-dark);
+  font-family: var(--font-sans);
+}
+
+.intro {
+  margin-top: 18px;
+}
+
+.intro h1 {
+  margin: 0;
+  font-family: var(--font-slogan);
+  font-size: clamp(2rem, 3.2vw, 2.875rem);
+  line-height: 1.12;
+  text-transform: none;
+}
+
+.intro p,
+.scheduleHelp {
+  max-width: 65ch;
+  margin: 8px 0 0;
+  color: var(--color-brown);
+}
+
+.scheduleHelp {
+  margin-bottom: 20px;
+}
+
+.page :global(.ap-grab-checkout-grid) {
+  grid-template-columns: minmax(0, 1.85fr) minmax(330px, 1fr);
+  gap: clamp(24px, 4vw, 48px);
+  margin-top: 24px;
+}
+
+.page :global(.ap-grab-card),
+.page :global(.ap-grab-summary) {
+  min-width: 0;
+  padding: clamp(18px, 2.4vw, 28px);
+  border: 1px solid var(--outline-variant);
+  border-radius: 14px;
+  background: var(--color-cream);
+  overflow-wrap: anywhere;
+}
+
+.page :global(.ap-grab-card) h2,
+.page :global(.ap-grab-summary) h2 {
+  font-family: var(--font-slogan);
+  font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+  line-height: 1.15;
+  text-transform: none;
+}
+
+.page :global(.ap-grab-summary) {
+  top: 96px;
+  background: color-mix(in srgb, var(--surface-low) 32%, var(--color-cream));
+}
+
+.page :global(.ap-grab-addr-box),
+.page :global(.ap-schedule-day) {
+  border: 1px solid var(--outline-variant);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-low) 45%, var(--color-cream));
+}
+
+.page :global(.ap-schedule-day) {
+  padding: 14px;
+}
+
+.page :global(.ap-schedule-day-head) {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.page :global(.ap-schedule-day-head) h3 {
+  font: 700 1.125rem/1.3 var(--font-sans);
+}
+
+.page :global(.ap-leg-controls) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page :global(.ap-speed-card),
+.page :global(.ap-compact-btn),
+.page :global(.ap-slot-option),
+.page :global(.ap-saved-address-row) {
+  border-radius: 8px;
+}
+
+.page :global(.ap-speed-card)[aria-pressed="true"] {
+  border-color: var(--color-green);
+  color: var(--ink-dark);
+}
+
+.page :global(.ap-speed-card):focus-visible,
+.page :global(.ap-compact-btn):focus-visible {
+  outline: 2px solid var(--color-green);
+  outline-offset: 3px;
+}
+
+.legMeals {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.legMeals li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--outline-variant);
+}
+
+.legMeals img,
+.page :global(.ap-checkout-item-row) img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border: 0;
+  mix-blend-mode: multiply;
+}
+
+.legMeals p {
+  margin: 3px 0 0;
+}
+
+.mealSummary {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.mealSummary h3,
+.pickerHeading h4 {
+  margin: 0;
+  font: 700 1.05rem/1.35 var(--font-sans);
+}
+
+.mealSummary p {
+  margin: 4px 0 0;
+}
+
+.page :global(.ap-checkout-item-list) {
+  max-height: min(40vh, 24rem);
+  overflow-y: auto;
+  padding: 4px 5px 4px 0;
+  scrollbar-color: var(--outline-variant) transparent;
+}
+
+.page :global(.ap-checkout-item-row) {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 6px 10px;
+}
+
+.page :global(.ap-checkout-item-row) img {
+  grid-row: span 2;
+}
+
+.page :global(.ap-checkout-item-info) {
+  grid-column: 2 / -1;
+}
+
+.page :global(.ap-checkout-qty) {
+  justify-self: start;
+}
+
+.page :global(.ap-checkout-item-price) {
+  grid-column: 3;
+  text-align: right;
+}
+
+.demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+}
+
+.demo :global(.ap-demo-pills) {
+  flex-wrap: wrap;
+}
+
+.picker {
+  margin: 12px 0;
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--outline-variant);
+  border-radius: 10px;
+  background: var(--color-cream);
+}
+
+.pickerHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.quickAuth :global(.tabs) {
+  margin-bottom: 16px;
+}
+
+.quickAuth h2 {
+  scroll-margin-top: 6rem;
+}
+
+@media (max-width: 850px) {
+  .page :global(.ap-grab-checkout-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page :global(.ap-grab-summary) {
+    position: static;
+  }
+
+  .page :global(.ap-checkout-item-list) {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 760px) {
+  .page :global(.ap-grab-summary) > :is(button, a):last-child {
+    display: none;
+  }
+
+  .page :global(.ap-mobile-checkout-bar) > :is(button, a) {
+    max-width: 66%;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 500px) {
+  .page :global(.ap-speed-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page :global(.ap-speed-card) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .page :global(.ap-speed-fee) {
+    grid-area: 1 / 2 / 3;
+    align-self: center;
+  }
+}

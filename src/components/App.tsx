@@ -15,6 +15,8 @@ import {
 import DishImage from "./DishImage";
 import HomeMenuCarousel from "./HomeMenuCarousel";
 import AboutPoint from "./AboutPoint";
+import HelpCenter from "./HelpCenter";
+import { HELP_CENTER } from "@/lib/help-center";
 import DishDetail from "./DishDetail";
 import AuthForm from "./AuthForm";
 import ShoppingCart, { CartCount } from "./ShoppingCart";
@@ -435,6 +437,7 @@ export default function App({
               weeklyPackages={data.weeklyPackages ?? []}
               catalogDay={data.catalogDay}
               cartStockMap={data.cartStockMap}
+              checkoutPreviewAvailable={data.checkoutPreviewAvailable}
               slotStates={data.slotStates}
             />
           ) : route.startsWith("/meal-kits/") ? (
@@ -477,8 +480,14 @@ export default function App({
               initialAddresses={data.addresses ?? []}
               initialSlotStates={data.slotStates ?? []}
             />
+          ) : route === HELP_CENTER || route.startsWith(`${HELP_CENTER}/`) ? (
+            <HelpCenter page={route.split("/")[2]} {...data.help} />
           ) : route === "/account" ? (
-            <Account initial={data.account!} />
+            <Account
+              key={data.accountTab ?? "profile"}
+              initial={data.account!}
+              initialTab={data.accountTab}
+            />
           ) : route.startsWith("/kit/") ? (
             <KitGuideView guide={data.kitGuide!} />
           ) : route.startsWith("/orders") ? (
@@ -528,6 +537,13 @@ export default function App({
                 </Link>
                 <Link href="/planner" className="ap-footer-link">
                   Meal Planner
+                </Link>
+                <Link
+                  href={HELP_CENTER}
+                  className="ap-footer-link"
+                  aria-current={route === HELP_CENTER ? "page" : undefined}
+                >
+                  Trung tâm trợ giúp
                 </Link>
                 <Link
                   href={route === "/" ? "#ve-a-point" : "/#ve-a-point"}

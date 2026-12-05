@@ -15,12 +15,14 @@ export default function AuthForm({
   onAuthenticated,
   customerOnly = false,
   showDemo = false,
+  loginLabel = "Đăng nhập",
 }: {
   mode: (typeof modes)[number]["id"];
   onModeChange: (mode: (typeof modes)[number]["id"]) => void;
   onAuthenticated: (user: NonNullable<Session["user"]>) => void;
   customerOnly?: boolean;
   showDemo?: boolean;
+  loginLabel?: string;
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -238,7 +240,7 @@ export default function AuthForm({
           </p>
         )}
         <button type="submit" className="full" disabled={busy}>
-          {busy ? "Đang xác thực…" : registering ? "Tạo tài khoản" : "Đăng nhập"}
+          {busy ? "Đang xác thực…" : registering ? "Tạo tài khoản" : loginLabel}
         </button>
       </form>
       {showDemo && (

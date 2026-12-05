@@ -191,6 +191,7 @@ export type WeeklyPackCartSelection = {
   revision: number;
 };
 export type DraftData = {
+  checkoutPreview?: true;
   weeklyPlan?: {
     packId: string;
     packName: string;
@@ -419,6 +420,8 @@ export type ReorderAlternative = {
   meal: "LUNCH" | "DINNER";
   kcal: number;
   price: number;
+  pricesByServing: Record<1 | 2, number>;
+  canOrder: boolean;
   minutes: number;
   stockNote: string;
 };
@@ -440,6 +443,7 @@ export type ReorderPreviewItem = {
   matchedName?: string;
   matchedDay?: string;
   newPrice?: number;
+  matchedPricesByServing?: Record<1 | 2, number>;
   priceDelta?: number;
   alternatives: ReorderAlternative[];
 };

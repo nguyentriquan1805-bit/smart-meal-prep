@@ -22,6 +22,7 @@ import {
 import { pool, transaction } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { AppError } from "@/lib/errors";
+import { canPreviewLocalCheckout } from "@/lib/checkout-preview";
 import { evaluatePromoCode } from "@/lib/cart-promotions";
 import { profileSchema, standardSchema, addressSchema } from "@/lib/validation";
 import {
@@ -207,11 +208,14 @@ async function handle(
       (await cookies()).delete("meal_session");
       return NextResponse.json({ ok: true });
     }
-    if (path === "drafts/cart") {
+    if (path === "drafts/cart" || path === "drafts/cart-preview") {
+      const preview = path === "drafts/cart-preview";
+      if (preview && !canPreviewLocalCheckout(req.headers.get("host")))
+        throw new AppError("Không tìm thấy đường dẫn.", 404);
       const s = await requireSession();
       const quoteInput =
         Array.isArray(body?.items) && !body?.weeklyPacks ? body.items : body;
-      const data = await cartQuote(quoteInput);
+      const data = await cartQuote(quoteInput, pool, false, !preview, preview);
       return NextResponse.json(await createDraft(s, data));
     }
     if (path === "drafts/standard") {
@@ -586,8 +590,10 @@ async function handle(
           await transaction(async (db) => {
             const d = await getOwned("checkout_drafts", id, s, db, true);
             const fresh = await refreshQuote(d.data, db);
-            const problems = await availability(db, fresh.meals, false, fresh.weeklyPlan);
-            if (problems.length) throw new AppError(problems.join(" "), 409);
+            if (!fresh.checkoutPreview) {
+              const problems = await availability(db, fresh.meals, false, fresh.weeklyPlan);
+              if (problems.length) throw new AppError(problems.join(" "), 409);
+            }
             await db.query("UPDATE checkout_drafts SET data=$1 WHERE id=$2", [
               fresh,
               id,
@@ -684,13 +690,15 @@ async function handle(
               .parse(body);
             const result = await updateDraftDeliveryPlan(db, data, input);
             if (!result.needsSharedAddress) {
-              const problems = await availability(
-                db,
-                result.data.meals,
-                false,
-                result.data.weeklyPlan,
-              );
-              if (problems.length) throw new AppError(problems.join(" "), 409);
+              if (!data.checkoutPreview) {
+                const problems = await availability(
+                  db,
+                  result.data.meals,
+                  false,
+                  result.data.weeklyPlan,
+                );
+                if (problems.length) throw new AppError(problems.join(" "), 409);
+              }
               await db.query(
                 "UPDATE checkout_drafts SET data=$1 WHERE id=$2",
                 [result.data, id],
