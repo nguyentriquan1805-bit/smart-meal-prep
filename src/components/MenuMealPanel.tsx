@@ -12,8 +12,8 @@ const content: Record<string, string> = {
   NEEDS_REVIEW: "Cần kiểm tra lại",
 };
 const sale: Record<string, string> = {
-  WAITING_STOCK: "Chờ hàng",
-  WAITING_RECONCILIATION: "Chờ đối chiếu lại kho",
+  WAITING_STOCK: "Chờ mở bán",
+  WAITING_RECONCILIATION: "Chờ mở bán lại",
   READY: "Sẵn sàng",
   OPEN: "Đang mở bán",
   PAUSED: "Tạm dừng",

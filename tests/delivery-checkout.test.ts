@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import type { DB } from "../src/lib/db";
+import { availability, cartQuote, confirmOrder } from "../src/lib/service";
+import { kitchenOperation } from "../src/lib/kitchen-operations";
+import { offeredRecipes } from "../src/lib/menu-meals";
 import {
   DEMO_CONFIG,
   DEMO_DELIVERY_WINDOWS,
@@ -33,6 +39,7 @@ import {
   validateInternationalCard,
 } from "../src/lib/checkout-payment";
 import type { DeliveryAddress, DraftData, Meal } from "../src/lib/types";
+import type { Session } from "../src/lib/types";
 
 function makeAddress(
   overrides: Partial<DeliveryAddress> = {},
@@ -83,10 +90,97 @@ function makeMeal(overrides: Partial<Meal> = {}): Meal {
   };
 }
 
-test("DEMO_CONFIG mặc định kiểm tra và trừ tồn kho thật khi đặt đơn và bếp sơ chế", () => {
-  assert.equal(DEMO_CONFIG.bypassActualStockForPurchase, false);
-  assert.equal(DEMO_CONFIG.demoOrdersWithoutStockHold, false);
-  assert.equal(DEMO_CONFIG.allowDemoKitchenProgressWithoutStock, false);
+test("Checkout ignores stock; one packing confirmation deducts stock and records the inspection", async () => {
+  const pg = new PGlite();
+  const db = pg as unknown as DB;
+  try {
+    for (const file of (await readdir("db/migrations")).filter((name) => name.endsWith(".sql")).sort())
+      await pg.exec(await readFile(`db/migrations/${file}`, "utf8"));
+    const day = addDays(today(), 1);
+    await pg.exec(`INSERT INTO users(id,email,name,password_hash,role,kitchen_permissions) VALUES
+      ('buyer','buyer@example.test','Buyer','test','CUSTOMER', '{}'),
+      ('chef','chef@example.test','Chef','test','KITCHEN',ARRAY['PREP','DISPATCH']);
+      INSERT INTO sessions VALUES ('buyer-session','buyer', now()+interval '1 day');
+      INSERT INTO ingredients(id,name,unit,kcal_100,source,weight_basis)
+      VALUES ('qa-meat','Thịt thử','g',170,'fixture','RAW'), ('qa-veg','Rau thử','g',35,'fixture','RAW');`);
+    await db.query(`INSERT INTO recipes(id,name,status,data,reviewed_at,reviewed_by)
+      VALUES('recipe','Món kiểm thử','APPROVED',$1,now(),'chef')`, [{
+      image: "/fixture.webp", tools: ["Chảo"], steps: ["Sơ chế"], tags: [],
+      description: "Thử luồng xuất nguyên liệu", minutes: 15, price: 65000, openDays: [day],
+      parts: [
+        { ingredientId: "qa-meat", quantity: 100, min: 100, max: 100, prep: "Cắt" },
+        { ingredientId: "qa-veg", quantity: 50, min: 50, max: 50, prep: "Rửa" },
+      ],
+    }]);
+    await db.query(`INSERT INTO kitchen_menu_cycles(id,start_day,data,created_by)
+      VALUES('cycle',$1,'{}','chef')`, [day]);
+    await db.query(`INSERT INTO kitchen_menu_meals(id,cycle_id,day,meal,content_status,sale_status,recipe_refs,direct_sale)
+      VALUES('published','cycle',$1,'LUNCH','APPROVED','OPEN',$2,true)`,
+    [day, JSON.stringify([{ recipeId: "recipe", version: 1, option: 1, portions: 10 }])]);
+    const [recipe] = await offeredRecipes(db);
+    const quote = await cartQuote([
+      { id: "first", recipeId: recipe.id, quantity: 1, servings: 1, deliveryWindow: "10:00-11:00" },
+      { id: "second", recipeId: recipe.id, quantity: 1, servings: 1, deliveryWindow: "11:00-12:00" },
+    ], db);
+    assert.deepEqual(await availability(db, quote.meals), []);
+    await db.query(`INSERT INTO checkout_drafts(id,session_hash,user_id,data)
+      VALUES('draft','buyer-session','buyer',$1)`, [quote]);
+    const buyer: Session = { hash: "buyer-session", user: { id: "buyer", name: "Buyer", email: "buyer@example.test", role: "CUSTOMER" } };
+    const chef: Session = { hash: "chef-session", user: { id: "chef", name: "Chef", email: "chef@example.test", role: "KITCHEN" } };
+    const order = await confirmOrder(buyer, "draft", makeAddress(), db);
+    assert.equal((await confirmOrder(buyer, "draft", makeAddress(), db)).id, order.id);
+    assert.deepEqual((await db.query("SELECT * FROM inventory_stock")).rows, []);
+    assert.deepEqual((await db.query("SELECT * FROM inventory_allocations")).rows, []);
+    assert.deepEqual((await db.query("SELECT * FROM inventory_movements")).rows, []);
+    assert.equal((await db.query("SELECT revision FROM inventory_state WHERE id=1")).rows[0].revision, 1);
+    const { rows: legs } = await db.query("SELECT id,version FROM deliveries WHERE order_id=$1 ORDER BY delivery_window", [order.id]);
+    assert.equal(legs.length, 2);
+    const deliveryAction = (leg: { id: string; version: number }, status = "PACKED") => ({
+      deliveryId: leg.id, version: leg.version, status,
+      requestId: crypto.randomUUID(), confirmed: true,
+    });
+    async function updateDelivery(body: ReturnType<typeof deliveryAction>) {
+      await pg.exec("BEGIN");
+      try {
+        const result = await kitchenOperation("kitchen/delivery-status", body, chef, db);
+        await pg.exec("COMMIT");
+        return result;
+      } catch (error) {
+        await pg.exec("ROLLBACK");
+        throw error;
+      }
+    }
+    await db.query("INSERT INTO inventory_stock(day,ingredient_id,received) VALUES($1,'qa-meat',200)", [day]);
+    const first = deliveryAction(legs[0]);
+    await assert.rejects(() => updateDelivery(first), /thực nhập chưa đủ/);
+    assert.equal(Number((await db.query("SELECT consumed FROM inventory_stock")).rows[0].consumed), 0);
+    const unchanged = (await db.query("SELECT status,issued_at,packed_at FROM deliveries WHERE id=$1", [legs[0].id])).rows[0];
+    assert.deepEqual(unchanged, { status: "CONFIRMED", issued_at: null, packed_at: null });
+    await db.query("INSERT INTO inventory_stock(day,ingredient_id,received) VALUES($1,'qa-veg',100)", [day]);
+    await updateDelivery(first);
+    assert.equal((await updateDelivery(first)).reused, true);
+    const firstPacked = (await db.query("SELECT id,status,version,issued_at,packed_at FROM deliveries WHERE id=$1", [legs[0].id])).rows[0];
+    assert.equal(firstPacked.status, "PACKED");
+    assert.ok(firstPacked.issued_at);
+    assert.ok(firstPacked.packed_at);
+    const firstKit = (await db.query("SELECT status,checklist FROM kitchen_kits WHERE delivery_id=$1", [firstPacked.id])).rows[0];
+    assert.equal(firstKit.status, "PACKED");
+    assert.equal(firstKit.checklist.inspection.actor, "chef");
+    assert.equal(firstKit.checklist.inspection.checked, true);
+    const consumed = async () => (await db.query("SELECT ingredient_id,consumed FROM inventory_stock ORDER BY ingredient_id")).rows.map((row) => Number(row.consumed));
+    assert.deepEqual(await consumed(), [100, 50]);
+    await updateDelivery(deliveryAction(firstPacked, "HANDED_OFF"));
+    await updateDelivery(deliveryAction({ ...firstPacked, version: firstPacked.version + 1 }, "DELIVERED"));
+    assert.equal((await db.query("SELECT status FROM deliveries WHERE id=$1", [firstPacked.id])).rows[0].status, "DELIVERED");
+    assert.deepEqual(await consumed(), [100, 50]);
+    await updateDelivery(deliveryAction(legs[1], "PREPARING"));
+    await updateDelivery(deliveryAction({ ...legs[1], version: legs[1].version + 1 }));
+    assert.deepEqual(await consumed(), [200, 100]);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM inventory_movements WHERE kind='ISSUE_PREP'")).rows[0].count, 4);
+    assert.deepEqual((await db.query("SELECT * FROM inventory_allocations")).rows, []);
+  } finally {
+    await pg.close();
+  }
 });
 
 test("Vùng giao hàng chỉ nhận 4 quận hỗ trợ và chặn địa chỉ ngoài vùng", () => {

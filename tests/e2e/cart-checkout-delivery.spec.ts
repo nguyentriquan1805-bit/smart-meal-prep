@@ -25,7 +25,7 @@ function parseVnd(text: string): number {
 }
 
 test.describe("Hoàn thiện giỏ hàng, địa chỉ GrabFood, lịch giao nhiều ngày & bếp", () => {
-  test("Luồng E2E hoàn chỉnh: món lẻ + gói tuần → login giữa chừng → địa chỉ ngoài vùng & sổ địa chỉ → lịch tuần → gộp/tách lượt → xác nhận → đổi lịch → bếp theo lượt", async ({
+  test("Luồng E2E hoàn chỉnh: món lẻ + gói tuần → login giữa chừng → địa chỉ ngoài vùng & sổ địa chỉ → lịch trưa/tối → xác nhận → đổi lịch → bếp theo lượt", async ({
     page,
     browser,
   }) => {
@@ -158,8 +158,8 @@ test.describe("Hoàn thiện giỏ hàng, địa chỉ GrabFood, lịch giao nhi
     await expect(sunCard).toBeVisible();
 
     // 6a. Trên ngày đầu tiên (Thứ 6), đặt bữa trưa = 11:00–12:00 và áp dụng cho các bữa trưa tiếp theo
-    await friCard.locator(".ap-delivery-leg").first().getByRole("button", { name: "Đổi giờ", exact: true }).click();
-    const slotDialog = page.getByRole("dialog");
+    await friCard.locator(".ap-delivery-leg").first().getByRole("button", { name: /^Đổi giờ/ }).click();
+    const slotDialog = page.getByRole("region", { name: /^Chọn khung giờ/ });
     await slotDialog.getByRole("radio", { name: /11:00–12:00/ }).check();
     await slotDialog.getByLabel("Áp dụng giờ này cho các bữa trưa tiếp theo").check();
     await slotDialog.getByRole("button", { name: "Xác nhận khung giờ", exact: true }).click();
@@ -167,13 +167,13 @@ test.describe("Hoàn thiện giỏ hàng, địa chỉ GrabFood, lịch giao nhi
 
     // 6b. Trên Thứ 7, đổi riêng bữa trưa sang 10:00–11:00 và đổi địa chỉ riêng sang Công ty (Quận 3)
     const satLunchLeg = satCard.locator(".ap-delivery-leg").first();
-    await satLunchLeg.getByRole("button", { name: "Đổi giờ", exact: true }).click();
-    await page.getByRole("dialog").getByRole("radio", { name: /10:00–11:00/ }).check();
-    await page.getByRole("dialog").getByRole("button", { name: "Xác nhận khung giờ", exact: true }).click();
+    await satLunchLeg.getByRole("button", { name: /^Đổi giờ/ }).click();
+    await slotDialog.getByRole("radio", { name: /10:00–11:00/ }).check();
+    await slotDialog.getByRole("button", { name: "Xác nhận khung giờ", exact: true }).click();
     await expect(satLunchLeg).toContainText("10:00–11:00");
 
-    await satLunchLeg.getByRole("button", { name: "Đổi địa chỉ lượt này" }).click();
-    const addrDialog2 = page.getByRole("dialog");
+    await satLunchLeg.getByRole("button", { name: /^Đổi địa chỉ/ }).click();
+    const addrDialog2 = satLunchLeg.getByRole("region", { name: /^Đổi địa chỉ/ });
     await addrDialog2.getByRole("tab", { name: "+ Nhập địa chỉ mới" }).click();
     await addrDialog2.getByRole("button", { name: "Công ty", exact: true }).click();
     await addrDialog2.getByLabel("Họ tên người nhận").fill("Khách Công Ty");
@@ -182,46 +182,33 @@ test.describe("Hoàn thiện giỏ hàng, địa chỉ GrabFood, lịch giao nhi
     await addrDialog2.getByLabel("Số nhà và tên đường").fill("88 Võ Văn Tần");
     await addrDialog2.getByRole("button", { name: "Xác nhận địa chỉ" }).click();
     await expect(satLunchLeg).toContainText("88 Võ Văn Tần");
-    await expect(satLunchLeg).toContainText("Công ty");
+    await expect(satLunchLeg).not.toContainText("Khách Công Ty");
 
-    // Xác minh Thứ 6 và Chủ nhật vẫn giữ 11:00–12:00 và Nhà (12 Lê Lợi)
+    // Lịch giao chỉ hiển thị địa chỉ khi khác địa chỉ chính.
     await expect(friCard.locator(".ap-delivery-leg").first()).toContainText("11:00–12:00");
-    await expect(friCard.locator(".ap-delivery-leg").first()).toContainText("12 Lê Lợi");
+    await expect(friCard.locator(".ap-delivery-leg").first()).not.toContainText("12 Lê Lợi");
     await expect(sunCard.locator(".ap-delivery-leg").first()).toContainText("11:00–12:00");
-    await expect(sunCard.locator(".ap-delivery-leg").first()).toContainText("12 Lê Lợi");
+    await expect(sunCard.locator(".ap-delivery-leg").first()).not.toContainText("12 Lê Lợi");
 
-    // 7. Kiểm tra gộp tối cùng trưa (giảm 15.000đ) và prompt chọn địa chỉ chung khi khác địa chỉ + tách lại
-    const shippingLocator = page.locator("aside.summary dt:has-text('Phí giao') + dd");
+    // 7. Bữa tối có giờ riêng và phí giao giữ nguyên khi đổi giờ trong cùng ca.
+    const shippingLocator = page.locator("aside dt:has-text('Phí giao') + dd");
     const feeBefore = parseVnd(await shippingLocator.innerText());
-
-    // Chủ nhật: cùng địa chỉ Nhà → gộp ngay giảm 15.000đ
-    await sunCard.getByRole("button", { name: "Nhận chung bữa trưa" }).click();
-    await expect(sunCard.getByText(/Hai bữa trưa và tối được giao chung/)).toBeVisible();
-    const feeAfterSameAddrMerge = parseVnd(await shippingLocator.innerText());
-    expect(feeAfterSameAddrMerge).toBe(feeBefore - 15000);
-
-    // Thứ 7: trưa là Công ty, tối là Nhà → hỏi chọn địa chỉ chung trước khi gộp
-    await satCard.getByRole("button", { name: "Nhận chung bữa trưa" }).click();
-    const sharedDlg = page.getByRole("dialog");
-    await expect(sharedDlg).toContainText("Chọn địa chỉ chung");
-    await sharedDlg.getByRole("radio", { name: /Công ty/ }).check();
-    await sharedDlg.getByRole("button", { name: "Gộp nhận chung (15.000 ₫)" }).click();
-    await expect(sharedDlg).toBeHidden();
-    await expect(satCard.getByText(/Hai bữa trưa và tối được giao chung/)).toBeVisible();
-    const feeAfterDiffAddrMerge = parseVnd(await shippingLocator.innerText());
-    expect(feeAfterDiffAddrMerge).toBe(feeAfterSameAddrMerge - 15000);
-
-    // Tách Thứ 7 lại thành 2 lượt riêng → phí tăng lại 15.000đ
-    await satCard.getByRole("button", { name: "Tách nhận riêng ca tối" }).click();
-    await expect(satCard.getByRole("button", { name: "Nhận chung bữa trưa" })).toBeVisible();
-    const feeAfterSplit = parseVnd(await shippingLocator.innerText());
-    expect(feeAfterSplit).toBe(feeAfterSameAddrMerge);
+    const sunDinnerLeg = sunCard.locator(".ap-delivery-leg").filter({ hasText: "Ca tối" });
+    await sunDinnerLeg.getByRole("button", { name: /^Đổi giờ/ }).click();
+    await expect(slotDialog.getByRole("radio")).toHaveCount(2);
+    await expect(slotDialog.getByRole("radio", { name: /11:00–12:00/ })).toHaveCount(0);
+    await expect(slotDialog.getByText(/Còn \d+ chỗ/)).toHaveCount(0);
+    await expect(sunCard.getByRole("button", { name: "Nhận chung bữa trưa" })).toHaveCount(0);
+    await slotDialog.getByRole("radio", { name: /17:00–18:00/ }).check();
+    await slotDialog.getByRole("button", { name: "Xác nhận khung giờ", exact: true }).click();
+    await expect(sunDinnerLeg).toContainText("17:00–18:00");
 
     // F5 trên /checkout giữ nguyên toàn bộ lựa chọn lịch & địa chỉ
     await page.reload();
     await expect(satCard.locator(".ap-delivery-leg").first()).toContainText("10:00–11:00");
     await expect(satCard.locator(".ap-delivery-leg").first()).toContainText("88 Võ Văn Tần");
-    expect(parseVnd(await shippingLocator.innerText())).toBe(feeAfterSameAddrMerge);
+    await expect(sunDinnerLeg).toContainText("17:00–18:00");
+    expect(parseVnd(await shippingLocator.innerText())).toBe(feeBefore);
 
     // Kiểm tra UI & viewport 390px + 1440px trên /checkout
     await page.screenshot({ path: "qa/delivery-flow/02-checkout-1440.png", fullPage: true });
@@ -241,7 +228,12 @@ test.describe("Hoàn thiện giỏ hàng, địa chỉ GrabFood, lịch giao nhi
     await page.getByRole("link", { name: "Theo dõi đơn hàng" }).click();
     await page.waitForURL(/\/orders\/.+/);
     const orderId = page.url().split("/orders/")[1].split("?")[0];
-    await expect(page.getByText(/Đã xác nhận đơn mô phỏng/)).toBeVisible();
+    const orderInfo = page.getByRole("heading", { name: "Thông tin đơn" }).locator("..");
+    await expect(orderInfo).toContainText("Đã xác nhận");
+    for (const label of ["Ngày đặt", "Số món", "Lịch nhận hàng", "Tổng đơn hàng"]) {
+      await expect(orderInfo.getByText(label, { exact: true })).toBeVisible();
+    }
+    await expect(page.getByText("Chọn đợt giao để đổi lịch")).toHaveCount(0);
 
     // Mở lại /cart → giỏ hàng đã được dọn các mục đã đặt
     await page.goto("/cart");
@@ -281,22 +273,22 @@ test.describe("Hoàn thiện giỏ hàng, địa chỉ GrabFood, lịch giao nhi
     await expect(overviewRow.filter({ hasText: "10:00–11:00" }).first()).toBeVisible();
     await expect(overviewRow.filter({ hasText: "88 Võ Văn Tần" }).first()).toBeVisible();
 
-    // Trên /kitchen/orders: chọn ngày Thứ 7 (sat), thấy đúng lượt 10:00–11:00 @ 88 Võ Văn Tần (Công ty)
+    // Mở thẻ lượt giao 10:00–11:00 để đối chiếu địa chỉ riêng.
     await staffPage.goto("/kitchen/orders");
     await staffPage.getByLabel("Ngày khả dụng / giao").selectOption(sat);
     const satArticle = staffPage
       .locator("article")
       .filter({ hasText: orderId })
-      .filter({ hasText: "10:00–11:00" })
-      .filter({ hasText: "88 Võ Văn Tần" });
+      .filter({ hasText: "10:00–11:00" });
     await expect(satArticle).toBeVisible();
     await expect(satArticle).toContainText("10:00–11:00");
     await staffPage.screenshot({ path: "qa/delivery-flow/04-kitchen-orders-1440.png", fullPage: true });
 
-    // Bắt đầu sơ chế lượt Thứ 7 ngay trên UI, xác minh các ngày khác giữ nguyên CONFIRMED
-    await satArticle.getByRole("checkbox").first().check();
-    await satArticle.getByRole("button", { name: "Xác nhận xuất để sơ chế" }).click();
-    await expect(satArticle).toContainText("Đang chuẩn bị");
+    await satArticle.getByRole("button").click();
+    const packingDrawer = staffPage.getByRole("dialog");
+    await expect(packingDrawer).toContainText("88 Võ Văn Tần");
+    await packingDrawer.getByRole("button", { name: "Đã chuẩn bị và đóng gói" }).click();
+    await expect(packingDrawer.getByRole("status")).toHaveText("Đã đóng gói");
 
     const kStateAfter = await apiOk(staffCtx.request, "kitchen/state");
     const updatedOrder = kStateAfter.orders.find((o: { id: string }) => o.id === orderId);
@@ -308,7 +300,7 @@ test.describe("Hoàn thiện giỏ hàng, địa chỉ GrabFood, lịch giao nhi
     const friLeg = updatedOrder.deliveries.find(
       (d: { day: string }) => d.day === fri,
     );
-    expect(satLeg.status).toBe("PREPARING");
+    expect(satLeg.status).toBe("PACKED");
     expect(friLeg.status).toBe("CONFIRMED");
     expect(updatedOrder.status).not.toBe("DELIVERED");
 
@@ -688,7 +680,7 @@ test.describe("Hoàn thiện giỏ hàng, địa chỉ GrabFood, lịch giao nhi
     const orderId = page.url().split("/orders/")[1].split("?")[0];
     await expect(page.getByText(/Đã xác nhận/).first()).toBeVisible();
 
-    // 3. Bếp đăng nhập xử lý toàn bộ vòng đời đơn hàng: CONFIRMED -> PREPARING -> PACKED -> HANDED_OFF -> DELIVERED
+    // 3. Bếp soạn và đóng gói, bàn giao cho đơn vị vận chuyển, rồi xác nhận đã giao.
     const staffCtx = await browser.newContext({ baseURL: "http://127.0.0.1:3000" });
     await apiOk(staffCtx.request, "auth/login", {
       email: "bep@mealprep.vn",
@@ -702,38 +694,27 @@ test.describe("Hoàn thiện giỏ hàng, địa chỉ GrabFood, lịch giao nhi
     const ticket = staffPage.locator("article.prep-ticket").filter({ hasText: orderId });
     await expect(ticket).toBeVisible();
 
-    // 3a. Bắt đầu sơ chế (CONFIRMED -> PREPARING)
-    await ticket.getByRole("checkbox").first().check();
-    await ticket.getByRole("button", { name: "Xác nhận xuất để sơ chế" }).click();
-    await expect(ticket).toContainText("Đang chuẩn bị", { timeout: 25000 });
-
-    // 3b. Tick toàn bộ checklist kiểm tra kit để mở khóa Đóng gói (PREPARING -> PACKED)
-    const kitCheckboxes = ticket.locator(".prep-checks input[type='checkbox']");
-    const checkCount = await kitCheckboxes.count();
-    expect(checkCount).toBeGreaterThan(0);
-    for (let i = 0; i < checkCount; i++) {
-      const cb = kitCheckboxes.nth(i);
-      if (!(await cb.isChecked())) {
-        await cb.check();
-        await expect(cb).toBeChecked({ timeout: 10000 });
-      }
-    }
-    const packBtn = ticket.getByRole("button", { name: "Xác nhận đóng gói", exact: true });
+    await expect(ticket.getByText("Danh sách cần chuẩn bị")).toHaveCount(0);
+    await ticket.getByRole("button").click();
+    const packingDrawer = staffPage.getByRole("dialog");
+    await expect(packingDrawer.getByRole("heading", { name: "Danh sách cần chuẩn bị" })).toBeVisible();
+    await expect(packingDrawer.getByRole("checkbox")).toHaveCount(0);
+    const packBtn = packingDrawer.getByRole("button", { name: "Đã chuẩn bị và đóng gói", exact: true });
     await expect(packBtn).toBeEnabled({ timeout: 25000 });
     await packBtn.click();
-    await expect(ticket).toContainText("Đã đóng gói", { timeout: 25000 });
+    await expect(packingDrawer.getByRole("status")).toHaveText("Đã đóng gói", { timeout: 25000 });
 
     // 3c. Bàn giao giao hàng (PACKED -> HANDED_OFF)
-    const handoffBtn = ticket.getByRole("button", { name: "Bàn giao lượt này", exact: true });
+    const handoffBtn = packingDrawer.getByRole("button", { name: "Bàn giao cho đơn vị vận chuyển", exact: true });
     await expect(handoffBtn).toBeEnabled({ timeout: 25000 });
     await handoffBtn.click();
-    await expect(ticket.locator(".status")).toHaveText("Đã bàn giao", { timeout: 25000 });
+    await expect(packingDrawer.getByRole("status")).toHaveText("Đã bàn giao", { timeout: 25000 });
 
     // 3d. Giao thành công (HANDED_OFF -> DELIVERED)
-    const deliveredBtn = ticket.getByRole("button", { name: "Đã giao · mô phỏng", exact: true });
+    const deliveredBtn = packingDrawer.getByRole("button", { name: "Xác nhận đã giao", exact: true });
     await expect(deliveredBtn).toBeEnabled({ timeout: 25000 });
     await deliveredBtn.click();
-    await expect(ticket.locator(".status")).toHaveText("Đã giao", { timeout: 25000 });
+    await expect(packingDrawer.getByRole("status")).toHaveText("Đã giao", { timeout: 25000 });
     await staffPage.screenshot({ path: "qa/delivery-flow/pv-03-kitchen-delivered.png", fullPage: true });
     await staffCtx.close();
 

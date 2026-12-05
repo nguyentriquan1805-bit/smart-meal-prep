@@ -6149,11 +6149,6 @@ input[type="radio"]:checked::after {
   font-weight: 700;
   letter-spacing: 0.03em;
 }
-.ap-addr-badge.subtle {
-  background: var(--surface-low);
-  color: var(--ink-dark);
-  border: 1px solid var(--outline-variant);
-}
 .ap-selected-tag {
   font-size: 12px;
   font-weight: 700;
@@ -6233,12 +6228,6 @@ input[type="radio"]:checked::after {
   margin: 4px 0 10px;
   font-size: 14px;
   color: var(--ink);
-}
-.ap-merged-note {
-  margin: 0 0 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-green);
 }
 .ap-leg-meals {
   list-style: none;

@@ -1,13 +1,6 @@
 import type { DeliveryAddress, Meal } from "./types";
 
 export const DEMO_CONFIG = {
-  /** Mặc định luôn kiểm tra nguyên liệu thực nhập trong ngày cho thực đơn và Meal Planner (chỉ bỏ qua khi bật DEMO_BYPASS_ACTUAL_STOCK=true). */
-  bypassActualStockForPurchase: process.env.DEMO_BYPASS_ACTUAL_STOCK === "true",
-  /** Mặc định luôn giữ tồn kho khi xác nhận đơn và trừ kho thật khi bếp xuất sơ chế (chỉ bỏ qua khi bật DEMO_SKIP_STOCK_HOLD=true). */
-  demoOrdersWithoutStockHold: process.env.DEMO_SKIP_STOCK_HOLD === "true",
-  /** Mặc định bếp luôn đối chiếu và trừ tồn kho thật khi xử lý đơn (chỉ bỏ qua khi bật DEMO_KITCHEN_PROGRESS=true). */
-  allowDemoKitchenProgressWithoutStock:
-    process.env.DEMO_KITCHEN_PROGRESS === "true",
   /** Cho phép chọn ngày còn lại hoặc lịch nhận kế tiếp cho món đã công bố trên thực đơn tuần. */
   allowPastMenuItemsInDemo: process.env.DEMO_ALLOW_PAST_ITEMS !== "false",
 } as const;
@@ -181,20 +174,22 @@ export function defaultCutoffIso(day: string, windowId: DeliveryWindowId): strin
   return `${day}T${spec.cutoffTime}:00+07:00`;
 }
 
-export function vietnamNowParts(nowMs = Date.now()): { day: string; time: string } {
-  const d = new Date(nowMs);
-  const day = new Intl.DateTimeFormat("en-CA", {
+const vietnamDayFormatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: DELIVERY_TIMEZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(d);
-  const time = new Intl.DateTimeFormat("en-GB", {
+  });
+const vietnamTimeFormatter = new Intl.DateTimeFormat("en-GB", {
     timeZone: DELIVERY_TIMEZONE,
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-  }).format(d);
+  });
+export function vietnamNowParts(nowMs = Date.now()): { day: string; time: string } {
+  const d = new Date(nowMs);
+  const day = vietnamDayFormatter.format(d);
+  const time = vietnamTimeFormatter.format(d);
   return { day, time };
 }
 

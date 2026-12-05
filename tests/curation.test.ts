@@ -34,7 +34,6 @@ import {
   refreshQuote,
 } from "../src/lib/service";
 import { calculateMeal } from "../src/lib/domain";
-import { invalidateStockSales } from "../src/lib/stock-workflow";
 
 test("Package search matches partial dish codes and unaccented Vietnamese names across the whole week", () => {
   const recipes = [
@@ -290,11 +289,8 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
     await db.query(
       "UPDATE delivery_shifts SET capacity=0,booked=10,capacity_servings=1,booked_servings=10",
     );
-    assert.deepEqual(
-      await availability(db, [meal]),
-      [],
-      "Stock/capacity/cutoff do not block direct sales",
-    );
+    assert.match((await availability(db, [meal])).join(" "), /ca giao đã hết chỗ/);
+    await db.query("UPDATE delivery_shifts SET capacity=80,booked=0,capacity_servings=80,booked_servings=0");
     const quote = await standardQuote(
       {
         kitId: `menu-${liveDay}-LUNCH`,
@@ -423,11 +419,10 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
       "UPDATE recipes SET data=jsonb_set(data,'{parts}','[]'::jsonb) WHERE id=$1",
       [originalId],
     );
-    await invalidateStockSales(db, start, true);
     assert.equal(
       (await offeredRecipes(db)).length,
       42,
-      "Receiving or editing stock does not pause direct menu sales",
+      "Stock does not determine which approved recipes are open for sale",
     );
     assert.equal(
       (await reviewedWeekMenu(db, addDays(start, 7))).length,

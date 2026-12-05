@@ -98,13 +98,13 @@ test("My Account: hồ sơ & TDEE đồng bộ Meal Planner, sổ địa chỉ, 
     },
   });
 
-  // Mở chi tiết đơn /orders/[id]: kiểm tra Ngày giao hàng + Ngày dự kiến nấu + Hỗ trợ + Đặt lại + Hủy
+  // Mở chi tiết đơn để xem ngày giao, thông tin đơn và hỗ trợ.
   await page.goto(`/orders/${order.id}`);
   await expect(
-    page.getByText(`Ngày giao hàng: ${dateLabel(targetDay)}`).first(),
+    page.getByRole("heading", { name: dateLabel(targetDay), exact: true }).first(),
   ).toBeVisible();
   await expect(
-    page.getByText(`Ngày dự kiến nấu: ${dateLabel(targetDay)}`).first(),
+    page.getByRole("heading", { name: "Thông tin đơn", exact: true }),
   ).toBeVisible();
 
   // Gửi yêu cầu hỗ trợ gắn đơn hàng

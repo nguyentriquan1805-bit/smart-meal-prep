@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { pool, transaction, type DB } from "./db";
 import { AppError } from "./errors";
 import { recipePrice } from "./recipe-pricing";
-import { lockInventory, menuStock } from "./inventory";
+import { lockInventory } from "./inventory";
 import { stockDay, canonical } from "./stock-workflow";
 import { requireKitchenPermission } from "./kitchen-permissions";
-import { validKitchenRecipe, weeklyMenuQuantities } from "./weekly-menu";
+import { validKitchenRecipe } from "./weekly-menu";
 import type { MenuCycle } from "./kitchen-menu";
 import type { Recipe, Ingredient, Session, Meal } from "./types";
 export type MenuMeal = {
@@ -350,39 +350,14 @@ export async function menuMealAction(
           "Món thiếu hoặc không đạt ràng buộc nguyên liệu, dị ứng, thời gian, giá hay kcal.",
           422,
         );
-      const stock = await menuStock(db, cycle.start_day, v.action === "OPEN");
-      const shiftState = (
-        await db.query(
+      if (v.action === "PORTIONS") {
+        const { rows: [shiftState] } = await db.query(
           "SELECT booked_servings FROM delivery_shifts WHERE day=$1 AND shift=$2",
           [v.day, v.meal === "LUNCH" ? "LUNCH" : "EVENING"],
-        )
-      ).rows[0];
-      if (
-        v.action === "PORTIONS" &&
-        entries[0].portions < Number(shiftState?.booked_servings ?? 0)
-      )
-        throw new AppError("Không giảm số phần dưới công việc đã nhận.", 409);
-      const remainingEntries = entries.map((e) => ({
-        ...e,
-        portions: Math.max(
-          0,
-          e.portions - Number(shiftState?.booked_servings ?? 0),
-        ),
-      }));
-      if (
-        weeklyMenuQuantities(
-          remainingEntries,
-          recipes,
-          stock,
-          cycle.start_day,
-        ).some((e) => e.suggestedPortions < e.portions)
-      )
-        throw new AppError(
-          v.action === "OPEN"
-            ? "Thực nhập còn khả dụng không đủ số phần của bữa."
-            : "Dự kiến đúng ngày không đủ số phần của bữa.",
-          409,
         );
+        if (entries[0].portions < Number(shiftState?.booked_servings ?? 0))
+          throw new AppError("Không giảm số phần dưới công việc đã nhận.", 409);
+      }
     }
     if (v.action === "APPROVE") {
       if (
@@ -434,7 +409,7 @@ export async function menuMealAction(
           ],
         );
       await db.query(
-        "UPDATE kitchen_menu_meals SET content_status='APPROVED',sale_status='WAITING_STOCK',recipe_refs=$2,approved_by=$3,approved_at=now(),version=version+1 WHERE id=$1",
+        "UPDATE kitchen_menu_meals SET content_status='APPROVED',sale_status='READY',recipe_refs=$2,approved_by=$3,approved_at=now(),version=version+1 WHERE id=$1",
         [id, JSON.stringify(refs), s.user!.id],
       );
     } else if (v.action === "OPEN") {
@@ -453,11 +428,6 @@ export async function menuMealAction(
         )
       )
         throw new AppError("Nội dung hoặc phiên bản món chưa được duyệt.", 409);
-      if (
-        !(await db.query("SELECT 1 FROM inventory_days WHERE day=$1", [v.day]))
-          .rowCount
-      )
-        throw new AppError("Chốt thực nhập của ngày trước khi mở bán.", 409);
       const failures = await serviceFailures(
         db,
         [

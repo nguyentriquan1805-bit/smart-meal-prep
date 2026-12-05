@@ -169,6 +169,12 @@ test("Bộ lọc Planner xét tên nguyên liệu, gia vị và hạn chế Keto
   };
   assert.equal(
     recipeMatches(withCarrot, { ...profile, avoid: ["Hải sản"] }, known),
+    false,
+  );
+  assert.equal(
+    recipeMatches(withCarrot, { ...profile, avoid: ["Hải sản"] }, [...known, {
+      ...known[0], id: "carrot", name: "Cà rốt", dietary_class: "PLANT", allergens: [], constituents: [],
+    }]),
     true,
   );
 });

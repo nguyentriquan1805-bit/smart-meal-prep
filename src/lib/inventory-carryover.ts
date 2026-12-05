@@ -6,7 +6,6 @@ import { AppError } from "./errors";
 import { addDays, today } from "./domain";
 import {
   canonical,
-  invalidateStockSales,
   refreshShortageIssues,
   stockDay,
   stockRows,
@@ -155,8 +154,6 @@ export async function carryoverInventory(
           input.requestId,
         ],
       );
-      await invalidateStockSales(db, item.sourceDay, false);
-      await invalidateStockSales(db, input.day, false);
     } else {
       await db.query(
         "UPDATE inventory_stock SET disposed=disposed+$3 WHERE day=$1 AND ingredient_id=$2",
@@ -175,7 +172,6 @@ export async function carryoverInventory(
           input.requestId,
         ],
       );
-      await invalidateStockSales(db, item.sourceDay, false);
     }
   }
   const shortages = await refreshShortageIssues(db, s.user!.id);
@@ -330,8 +326,6 @@ export async function rolloverDayInventory(
         input.requestId,
       ],
     );
-    await invalidateStockSales(db, input.day, false);
-    await invalidateStockSales(db, nextDay, false);
   }
 
   const mergedMap = new Map<

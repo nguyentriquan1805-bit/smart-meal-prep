@@ -39,19 +39,24 @@ export function parseSourceIngredient(text: string): SourceIngredient {
     unit: ["ml", "l", "lit"].includes(unit) ? "ml" : "g",
   };
 }
+const exactNameCache = new Map<string, string>();
+function exactIngredientName(text: string) {
+  const cached = exactNameCache.get(text);
+  if (cached !== undefined) return cached;
+  const normalized = text.normalize("NFC").toLocaleLowerCase("vi")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  // Cache text transformations, never mutable ingredient records or matches.
+  if (exactNameCache.size >= 1024) exactNameCache.clear();
+  exactNameCache.set(text, normalized);
+  return normalized;
+}
 export function ingredientNamesMatch(
   sourceName: string,
   inventoryName: string,
 ) {
   // Search may fold accents; identity must keep bơ distinct from bò and cà from cá.
-  const exact = (text: string) =>
-    text
-      .normalize("NFC")
-      .toLocaleLowerCase("vi")
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
-      .trim();
-  const normalized = exact(sourceName);
-  return !!normalized && normalized === exact(inventoryName);
+  const normalized = exactIngredientName(sourceName);
+  return !!normalized && normalized === exactIngredientName(inventoryName);
 }
 export function sourceIngredientIssues(
   recipe: Recipe,

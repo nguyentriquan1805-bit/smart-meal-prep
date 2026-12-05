@@ -11,30 +11,22 @@ import {
   addDays,
   calculateMeal,
   dateLabel,
-  demands,
   energyEstimate,
   mealLabel,
   recipeMatches,
   today,
 } from "./domain";
 import { AppError } from "./errors";
-import { inventoryAllocations, inventoryRows } from "./inventory";
-import {
-  inventoryBudget,
-  type Allocation,
-  type InventoryRow,
-} from "./inventory-budget";
 import { offeredRecipes } from "./menu-meals";
-import { findSeasoningIngredient, recipePartRole, seasoningStockQuantity } from "./recipe-components";
+import { findSeasoningIngredient, quantizeIngredient, recipePartRole, seasoningStockQuantity } from "./recipe-components";
 import {
-  capMealPrice,
-  capPlanPrices,
+  planFitsBudget,
   loadPlannerPrices,
   plannerMealPrice,
   remainingMealBudget,
   type PlannerPrices,
 } from "./planner-pricing";
-import { DEMO_CONFIG } from "./delivery-config";
+import { hasOpenWindowForMeal } from "./delivery-config";
 import type {
   DraftData,
   Ingredient,
@@ -154,6 +146,8 @@ export function personalizedWeeklyMeal(
   | { reason: "DATA" | "FILTER" | "PORTION" } {
   const components = canonicalComponents(recipe, ingredients);
   if (!components) return { reason: "DATA" };
+  if (!Number.isFinite(target) || target <= 0) return { reason: "PORTION" };
+  if (![1, 2].includes(preferences.servings)) return { reason: "DATA" };
   const normalized = {
     ...recipe,
     data: { ...recipe.data, parts: components, seasonings: [] },
@@ -194,22 +188,28 @@ export function personalizedWeeklyMeal(
     )
       return { reason: "PORTION" };
     for (const part of components) {
-      part.quantity = Math.max(1, Math.round(part.quantity * portionFactor * portions));
+      part.quantity = quantizeIngredient(part.ingredient, part.quantity * portionFactor * portions).quantity;
     }
   } else {
     // Existing plans stored individual quantities before proportional scaling.
     if (portion.size !== components.length) return { reason: "PORTION" };
     for (const part of components) {
       const quantity = portion.get(part.ingredientId);
+      const measured = quantity === undefined ? undefined : quantizeIngredient(part.ingredient, quantity);
+      const nativeTolerance = measured?.displayQuantity
+        ? measured.quantity / measured.displayQuantity
+        : 1;
+      const minimum = measured?.displayUnit ? part.min * portions : Math.floor(part.min * portions);
+      const maximum = measured?.displayUnit ? part.max * portions : Math.ceil(part.max * portions);
       if (
         quantity === undefined ||
         !Number.isFinite(quantity) ||
         quantity <= 0 ||
-        quantity < Math.floor(part.min * portions) - 1 ||
-        quantity > Math.ceil(part.max * portions) + 1
+        quantity < minimum - nativeTolerance ||
+        quantity > maximum + nativeTolerance
       )
         return { reason: "PORTION" };
-      part.quantity = Math.max(1, Math.round(quantity));
+      part.quantity = quantizeIngredient(part.ingredient, quantity).quantity;
     }
   }
   const kcal = Math.round(totalEnergy(components) / portions);
@@ -218,10 +218,12 @@ export function personalizedWeeklyMeal(
   const snapshot = calculateMeal(recipe, ingredients, portions, slot);
   const parts = components.map(({ ingredient, quantity, prep, packet }) => ({
     ...ingredient,
-    quantity: Math.max(1, Math.round(quantity)),
+    ...quantizeIngredient(ingredient, quantity),
     prep,
     packet,
   }));
+  const price = plannerMealPrice(recipe, portions, parts, portionFactor, prices);
+  if (!Number.isSafeInteger(price) || price <= 0) return { reason: "DATA" };
   return {
     portionBounds,
     meal: {
@@ -245,68 +247,9 @@ export function personalizedWeeklyMeal(
         ),
       ),
       seasonings: undefined,
-      price: plannerMealPrice(recipe, portions, parts, portionFactor, prices),
+      price,
     },
   };
-}
-
-class PlannerStock {
-  private balances = new Map<string, Map<string, number>>();
-  private modes: Map<string, string | undefined>;
-  constructor(
-    private rows: InventoryRow[],
-    private allocations: Allocation[],
-    ingredients: Ingredient[],
-    private confirmedDays: Set<string>,
-  ) {
-    this.modes = new Map(
-      ingredients.map((ingredient) => [
-        ingredient.id,
-        ingredient.inventory_mode,
-      ]),
-    );
-  }
-  private budget(day: string, forecast: boolean) {
-    const key = day + String(forecast);
-    let balance = this.balances.get(key);
-    if (!balance) {
-      balance = inventoryBudget(
-        this.rows,
-        this.allocations,
-        day,
-        forecast ? "PLANNER" : false,
-      );
-      this.balances.set(key, balance);
-    }
-    return balance;
-  }
-  failures(meals: Meal[], forecast: boolean) {
-    const sharedUsed = new Map<string, number>();
-    const missing: string[] = [];
-    for (const need of demands(meals)) {
-      const isPantry = this.modes.get(need.ingredientId) === "PANTRY";
-      const usedKey =
-        forecast || isPantry ? need.ingredientId : `${need.day}|${need.ingredientId}`;
-      const balance = this.budget(need.day, forecast);
-      const used = sharedUsed.get(usedKey) ?? 0;
-      const remaining = (balance.get(need.ingredientId) ?? 0) - used;
-      if (need.quantity > remaining + epsilon) {
-        const name = meals
-          .flatMap((meal) => meal.parts)
-          .find((part) => part.id === need.ingredientId)?.name;
-        const reason = forecast
-          ? "dự kiến chưa đủ"
-          : !balance.has(need.ingredientId) && !this.confirmedDays.has(need.day)
-            ? "chưa có dữ liệu thực nhập cho"
-            : "thực nhập chưa đủ";
-        missing.push(
-          `${dateLabel(need.day)} ${reason} ${name ?? "nguyên liệu"}.`,
-        );
-      }
-      sharedUsed.set(usedKey, used + need.quantity);
-    }
-    return missing;
-  }
 }
 
 export async function loadWeeklyPlanner(
@@ -321,17 +264,11 @@ export async function loadWeeklyPlanner(
       "Gói nền đã thay đổi hoặc ngừng phục vụ. Chọn lại gói để tiếp tục.",
       409,
     );
-  const [reviewed, open, ingredientsResult, rows, allocations, days, prices] =
+  const [reviewed, open, ingredientsResult, prices] =
     await Promise.all([
       reviewedWeekMenu(db, pack.week_start),
       offeredRecipes(db),
       db.query("SELECT * FROM ingredients WHERE archived_at IS NULL"),
-      inventoryRows(db),
-      inventoryAllocations(db),
-      db.query("SELECT day FROM inventory_days WHERE day BETWEEN $1 AND $2", [
-        pack.week_start,
-        addDays(pack.week_start, 6),
-      ]),
       loadPlannerPrices(db),
     ]);
   const ingredients = ingredientsResult.rows as Ingredient[];
@@ -353,13 +290,7 @@ export async function loadWeeklyPlanner(
         : "PREVIEW",
     },
   }));
-  const stock = new PlannerStock(
-    rows,
-    allocations,
-    ingredients,
-    new Set(days.rows.map((row) => row.day)),
-  );
-  return { pack, recipes, ingredients, stock, prices };
+  return { pack, recipes, ingredients, prices };
 }
 type WeeklyContext = Awaited<ReturnType<typeof loadWeeklyPlanner>>;
 
@@ -404,12 +335,9 @@ function slotOptions(
   target: number,
   failEmpty: boolean,
   prices?: PlannerPrices,
-  requireStock = true,
-  useForecast = DEMO_CONFIG.bypassActualStockForPurchase,
 ) {
   assertSlot(context.pack, slot);
   const options: Candidate[] = [];
-  const shortages = new Set<string>();
   const rejected = new Set<string>();
   for (const recipe of context.recipes) {
     const result = personalizedWeeklyMeal(
@@ -425,11 +353,6 @@ function slotOptions(
       rejected.add(result.reason);
       continue;
     }
-    const failures = context.stock.failures([result.meal], useForecast);
-    if (requireStock && failures.length) {
-      for (const failure of failures) shortages.add(failure);
-      continue;
-    }
     options.push({
       meal: result.meal,
       portionBounds: result.portionBounds,
@@ -438,25 +361,10 @@ function slotOptions(
       style: styleScore(context, recipe, slot),
     });
   }
-  if (
-    !options.length &&
-    requireStock &&
-    DEMO_CONFIG.bypassActualStockForPurchase
-  ) {
-    return slotOptions(
-      context,
-      slot,
-      preferences,
-      target,
-      failEmpty,
-      prices,
-      false,
-      useForecast,
-    );
-  }
   if (failEmpty && !options.length) {
-    const reason = shortages.size
-      ? [...shortages].slice(0, 2).join(" ")
+    const fastest = Math.min(...context.recipes.map((r) => r.data.minutes).filter((minutes) => Number.isFinite(minutes) && minutes > 0));
+    const reason = fastest > preferences.minutes && Number.isFinite(fastest)
+      ? `Bếp chưa có món có tổng thời gian chuẩn bị và nấu ${preferences.minutes === 14 ? "dưới 15 phút" : `tối đa ${preferences.minutes} phút`}. Món nhanh nhất cần ${fastest} phút. Hãy chọn khoảng thời gian khác.`
       : !context.recipes.length
         ? "Bếp chưa công bố danh sách món dùng để cá nhân hóa."
         : rejected.size === 1 && rejected.has("DATA")
@@ -487,25 +395,10 @@ function rank(candidate: Candidate, chosen: Candidate[], target: number) {
   );
 }
 
-function validCombination(
-  context: WeeklyContext,
-  choices: Candidate[],
-  enforceStock = true,
-  useForecast = DEMO_CONFIG.bypassActualStockForPurchase,
-) {
-  if (!enforceStock) return true;
-  return !context.stock.failures(
-    choices.map((item) => item.meal),
-    useForecast,
-  ).length;
-}
-
 function arrange(
-  context: WeeklyContext,
   slots: SlotOptions[],
   target: number,
-  enforceStock = true,
-  useForecast = DEMO_CONFIG.bypassActualStockForPurchase,
+  preferences: PlanPreferences,
 ) {
   const ordered = [...slots].sort(
     (a, b) => a.options.length - b.options.length,
@@ -513,6 +406,13 @@ function arrange(
   let attempts = 0;
   function search(index: number, chosen: Candidate[]): Candidate[] | undefined {
     if (index === ordered.length) return chosen;
+    // A lower bound prunes impossible budgets before exploring combinations.
+    // Never alter the quoted price to make an otherwise unaffordable plan fit.
+    const cheapest = ordered.slice(index).map(({ options }) =>
+      options.reduce((best, item) => item.meal.price < best.meal.price ? item : best),
+    );
+    if (!planFitsBudget([...chosen, ...cheapest].map((item) => item.meal), preferences))
+      return;
     const repeats = new Map<string, number>();
     for (const item of chosen)
       repeats.set(item.recipe.id, (repeats.get(item.recipe.id) ?? 0) + 1);
@@ -528,7 +428,7 @@ function arrange(
           422,
         );
       const next = [...chosen, option];
-      if (!validCombination(context, next, enforceStock, useForecast)) continue;
+      if (!planFitsBudget(next.map((item) => item.meal), preferences)) continue;
       const result = search(index + 1, next);
       if (result) return result;
     }
@@ -536,9 +436,9 @@ function arrange(
   const result = search(0, []);
   if (!result)
     throw new AppError(
-      useForecast
-        ? "Các bữa dùng chung nguyên liệu và chưa có tổ hợp đủ theo dự kiến. Thử đổi ngày hoặc giảm số bữa."
-        : "Các bữa dùng chung nguyên liệu và chưa có tổ hợp đủ theo nguyên liệu thực nhập trong ngày. Thử đổi ngày hoặc giảm số bữa.",
+      preferences.mealBudget !== undefined
+        ? "Chưa có tổ hợp đáp ứng mức tiền mỗi bữa đã chọn. Hãy chọn mức tiền cao hơn hoặc đổi thời gian/lịch ăn."
+        : "Chưa có tổ hợp đáp ứng ngân sách ngày và tuần. Hãy tăng ngân sách, giảm số bữa hoặc đổi điều kiện.",
       422,
     );
   return result.sort(
@@ -566,10 +466,7 @@ export async function proposeWeeklyMeals(
   context: WeeklyContext,
   profile: Profile,
   choose = callAI,
-  options?: { useForecast?: boolean },
 ) {
-  const useForecast =
-    options?.useForecast ?? DEMO_CONFIG.bypassActualStockForPurchase;
   const target = weeklyCalorieTarget(profile);
   const proteinBoost = profile.goal === "gain";
   const prices = context.prices.dishes.size ? context.prices : undefined;
@@ -582,16 +479,9 @@ export async function proposeWeeklyMeals(
       target,
       true,
       prices,
-      true,
-      useForecast,
     ),
   }));
-  const enforceStock = useForecast
-    ? !slots.some((s) =>
-        s.options.every((opt) => context.stock.failures([opt.meal], true).length > 0),
-      )
-    : true;
-  let choices = arrange(context, slots, target, enforceStock, useForecast);
+  let choices = arrange(slots, target, profile);
   const holes = choices.filter((candidate) => !candidate.base);
   let status = holes.length
     ? "Đã thay món theo tiêu chí"
@@ -636,6 +526,7 @@ export async function proposeWeeklyMeals(
         preferredFactorForGain: proteinBoost ? 1.2 : undefined,
         totalFoodBudget: profile.budget,
         dailyFoodBudget: profile.dailyBudget,
+        foodBudgetPerMeal: profile.mealBudget,
         candidates: candidates.map(({ slotId, recipes }) => ({
           slotId,
           recipes: recipes.map((candidate) => ({
@@ -675,9 +566,9 @@ export async function proposeWeeklyMeals(
       });
       if (
         proposal.every((item) => item !== null) &&
+        planFitsBudget(proposal.map((item) => item.meal), profile) &&
         new Set(proposal.map((item) => item.recipe.id)).size >=
-          new Set(choices.map((item) => item.recipe.id)).size &&
-        validCombination(context, proposal, enforceStock, useForecast)
+          new Set(choices.map((item) => item.recipe.id)).size
       ) {
         choices = proposal;
         for (const selection of parsed)
@@ -692,7 +583,7 @@ export async function proposeWeeklyMeals(
     reason: reasons.get(meal.id) || "",
   }));
   return {
-    meals: capPlanPrices(meals, profile),
+    meals,
     target,
     status,
     settings: {
@@ -701,7 +592,7 @@ export async function proposeWeeklyMeals(
       revision: context.pack.revision,
       proteinBoost,
       costed: !!prices,
-      capBudget: true,
+      capBudget: false,
     },
   };
 }
@@ -710,10 +601,7 @@ export function refreshWeeklyMeals(
   context: WeeklyContext,
   data: DraftData,
   forecast: boolean,
-  options?: { bypassActualStock?: boolean },
 ) {
-  const bypassActual =
-    options?.bypassActualStock ?? DEMO_CONFIG.bypassActualStockForPurchase;
   const prices = data.weeklyPlan?.costed ? context.prices : undefined;
   const meals = data.meals.map((previous) => {
     const slot = { day: previous.day, meal: previous.meal };
@@ -755,15 +643,8 @@ export function refreshWeeklyMeals(
         `${previous.name} không còn đạt điều kiện đã chọn.`,
         409,
       );
-    const priced =
-      data.weeklyPlan?.capBudget && previous.budgetPriceCap !== undefined
-        ? capMealPrice(
-            { ...result.meal, budgetPriceCap: previous.budgetPriceCap },
-            previous.budgetPriceCap,
-          )
-        : result.meal;
     const meal = {
-      ...priced,
+      ...result.meal,
       reason: previous.reason,
       shift: previous.shift,
       deliveryWindow: previous.deliveryWindow ?? result.meal.deliveryWindow,
@@ -776,42 +657,19 @@ export function refreshWeeklyMeals(
     };
     return {
       ...meal,
-      ...weeklyMealAvailability(context, meal, { bypassActualStock: bypassActual }),
+      ...weeklyMealAvailability(context, meal),
     };
   });
-  const quoted = data.weeklyPlan?.capBudget
-    ? capPlanPrices(meals, data.preferences!)
-    : meals;
-  assertWeeklyCombination(
-    context,
-    quoted,
-    data.preferences!.budget,
-    forecast,
-    { bypassActualStock: bypassActual },
-  );
+  const quoted = meals;
+  if (!planFitsBudget(quoted, data.preferences!))
+    throw new AppError("Giá món hoặc tổng tiền vượt ngân sách đã chọn. Hãy tạo lại thực đơn hoặc điều chỉnh ngân sách.", 409);
   return quoted;
-}
-
-export function assertWeeklyCombination(
-  context: WeeklyContext,
-  meals: Meal[],
-  budget: number,
-  forecast: boolean,
-  options?: { bypassActualStock?: boolean },
-) {
-  if (meals.reduce((sum, meal) => sum + meal.price, 0) > budget)
-    throw new AppError("Tổng tiền món vượt ngân sách đã chọn.", 409);
-  const bypassActual =
-    options?.bypassActualStock ?? DEMO_CONFIG.bypassActualStockForPurchase;
-  if (!forecast && bypassActual) return;
-  const failures = context.stock.failures(meals, forecast);
-  if (failures.length) throw new AppError(failures.slice(0, 3).join(" "), 409);
 }
 
 export function weeklyMealAvailability(
   context: WeeklyContext,
   meal: Meal,
-  options?: { bypassActualStock?: boolean },
+  now?: number,
 ) {
   if (meal.day < today())
     return {
@@ -819,12 +677,7 @@ export function weeklyMealAvailability(
       menuState: "EXPIRED",
       availabilityReason: "Ngày ăn đã qua.",
     };
-  const bypassActual =
-    options?.bypassActualStock ?? DEMO_CONFIG.bypassActualStockForPurchase;
-  const deliveryAllowed =
-    meal.day === meal.deliveryDay ||
-    (bypassActual && meal.deliveryDay >= meal.day);
-  if (!deliveryAllowed || !baseEntry(context.pack, meal))
+  if (!baseEntry(context.pack, meal))
     return {
       orderable: false,
       menuState: "NEEDS_REVIEW",
@@ -841,21 +694,14 @@ export function weeklyMealAvailability(
         ? "Bếp chưa mở bán bữa này."
         : "Công thức của món này đã thay đổi.",
     };
-  if (bypassActual) {
+  if (meal.deliveryDay !== meal.day ||
+    (now !== undefined && !hasOpenWindowForMeal(meal.day, meal.meal, now)))
     return {
-      orderable: true,
-      menuState: "OPEN",
-      availabilityReason: "",
+      orderable: false,
+      menuState: "EXPIRED",
+      availabilityReason: "Bữa này đã hết khung giờ nhận trong ngày.",
     };
-  }
-  const actual = context.stock.failures([meal], false);
-  return {
-    orderable: !actual.length,
-    menuState: actual.length ? "PENDING_STOCK" : "OPEN",
-    availabilityReason: actual.length
-      ? "Bếp chưa thực nhập đủ cho phần này."
-      : "",
-  };
+  return { orderable: true, menuState: "OPEN", availabilityReason: "" };
 }
 
 export function weeklyReplacementOptions(
@@ -864,14 +710,11 @@ export function weeklyReplacementOptions(
   slot: Meal,
 ) {
   const others = data.meals.filter((item) => item.id !== slot.id);
-  const limit = data.weeklyPlan?.capBudget
-    ? remainingMealBudget(others, slot.day, data.preferences!)
-    : Infinity;
+  const limit = remainingMealBudget(others, slot.day, data.preferences!);
   const fixed = others.flatMap((meal) => {
     const recipe = context.recipes.find((item) => item.id === meal.recipeId);
     return recipe ? [{ meal, recipe, base: false, style: 0 }] : [];
   });
-  const useForecast = DEMO_CONFIG.bypassActualStockForPurchase;
   return slotOptions(
     context,
     slot,
@@ -879,14 +722,13 @@ export function weeklyReplacementOptions(
     data.target!,
     false,
     data.weeklyPlan?.costed ? context.prices : undefined,
-    !useForecast,
-    useForecast,
   )
     .filter((item) => item.recipe.id !== slot.recipeId)
+    .filter((item) => item.meal.price <= limit)
     .sort((a, b) => rank(b, fixed, data.target!) - rank(a, fixed, data.target!))
     .flatMap((item) => {
       const candidate = {
-        ...capMealPrice(item.meal, limit),
+        ...item.meal,
         shift: slot.shift,
         deliveryWindow: slot.deliveryWindow,
         deliveryAddress: slot.deliveryAddress,
@@ -898,12 +740,7 @@ export function weeklyReplacementOptions(
       };
       const combined = [...others, meal];
       const subtotal = combined.reduce((sum, choice) => sum + choice.price, 0);
-      if (
-        subtotal > data.preferences!.budget ||
-        (!useForecast &&
-          (!meal.orderable || context.stock.failures(combined, false).length > 0))
-      )
-        return [];
+      if (!planFitsBudget(combined, data.preferences!)) return [];
       return [{ meal, subtotal, delta: subtotal - data.subtotal }];
     });
 }

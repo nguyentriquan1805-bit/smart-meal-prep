@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addDays, normalizePlannerText, today } from "./domain";
 import type { Profile } from "./types";
+import { plannerMealBudgets, plannerTimeLimits } from "./planner-options";
 
 export const plannerSteps = [
   {
@@ -66,7 +67,7 @@ export const plannerSteps = [
   },
 ] as const;
 
-export const weeklyPlannerSteps = plannerSteps.map((step) => {
+export const weeklyPlannerSteps = [...plannerSteps.slice(0, 8), plannerSteps[9], plannerSteps[8]].map((step) => {
   switch (step.id) {
     case "diet":
       return {
@@ -89,6 +90,14 @@ export const weeklyPlannerSteps = plannerSteps.map((step) => {
         title: "Bạn muốn đặt mấy phần mỗi bữa?",
         help: "Ngân sách tiền món áp dụng cho tổng số phần đã chọn.",
       };
+    case "budget":
+      return {
+        ...step,
+        title: "Bạn muốn chi tối đa bao nhiêu cho mỗi bữa?",
+        help: "Chọn ngân sách cho tổng số phần trong một bữa. Tổng tiền cho lịch ăn sẽ được tính tự động.",
+      };
+    case "time":
+      return { ...step, title: "Bạn muốn chuẩn bị và nấu trong bao lâu?", help: "Tổng thời gian chuẩn bị và nấu phải nằm trong giới hạn bạn chọn." };
     default:
       return step;
   }
@@ -129,6 +138,7 @@ export const timeLimits = {
   FROM15: 30,
   FROM30: 45,
   OVER45: 120,
+  ...plannerTimeLimits,
 } as const;
 
 const optionalText = z.string().max(240).optional();
@@ -179,8 +189,8 @@ export const plannerAnswersSchema = z.object({
     .array(z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]))
     .max(4)
     .default([]),
-  time: z.enum(["UNDER15", "FROM15", "FROM30", "OVER45"]).optional(),
-  budgetUnit: z.enum(["DAY", "WEEK"]).default("WEEK"),
+  time: z.enum(["UNDER30", "UNDER45", "UNDER60", "UNDER15", "FROM15", "FROM30", "OVER45"]).optional(),
+  budgetUnit: z.enum(["MEAL", "DAY", "WEEK"]).default("WEEK"),
   amount: z.string().max(12).regex(/^\d*$/).default(""),
   skill: z.enum(["BEGINNER", "BASIC", "CONFIDENT"]).optional(),
   saveProfile: z.boolean().default(false),
@@ -216,7 +226,20 @@ export function plannerDays(days: string[], previousSlots?: Profile["slots"]) {
 }
 
 export function budgetForPlan(answers: PlannerAnswers, days: number) {
+  if (answers.budgetUnit === "MEAL")
+    return Number(answers.amount) * (answers.weeklyPackId
+      ? weeklyPlannerSlots(answers).length
+      : days * mealKitChoices(answers).length);
   return Number(answers.amount) * (answers.budgetUnit === "DAY" ? days : 1);
+}
+
+export function normalizeWeeklyPlannerAnswers(answers: PlannerAnswers): PlannerAnswers {
+  return {
+    ...answers,
+    time: answers.time && answers.time in plannerTimeLimits ? answers.time : undefined,
+    budgetUnit: "MEAL",
+    amount: answers.budgetUnit === "MEAL" && plannerMealBudgets.some((budget) => budget === Number(answers.amount)) ? answers.amount : "",
+  };
 }
 
 export function weeklyPlannerValidation(
@@ -228,7 +251,8 @@ export function weeklyPlannerValidation(
   const pack = packs.find((option) => option.id === answers.weeklyPackId);
   const days = pack ? packPlannerDays(pack, firstDay) : [];
   const selected = weeklyPlannerSlots(answers);
-  switch (plannerSteps[index].id) {
+  const id = weeklyPlannerSteps[index].id;
+  switch (id) {
     case "diet":
       return days.length ? "" : "Chọn một gói đang có lịch phục vụ.";
     case "meals":
@@ -237,9 +261,14 @@ export function weeklyPlannerValidation(
       return "";
     case "skill":
       return answers.servings ? "" : "Chọn số phần mỗi bữa.";
+    case "time":
+      return answers.time && answers.time in plannerTimeLimits ? "" : "Chọn dưới 30, 45 hoặc 60 phút.";
+    case "budget":
+      return answers.budgetUnit === "MEAL" && plannerMealBudgets.some((budget) => budget === Number(answers.amount))
+        ? "" : "Chọn một mức ngân sách cho mỗi bữa.";
     default:
       return plannerValidation(
-        index,
+        plannerSteps.findIndex((step) => step.id === id),
         answers,
         new Set(selected.map((slot) => slot.day)).size,
       );
@@ -267,7 +296,7 @@ export function restoreWeeklySchedule(
   const pack = packs.find((option) => option.id === answers.weeklyPackId);
   const days = pack ? packPlannerDays(pack, firstDay) : [];
   return {
-    ...answers,
+    ...normalizeWeeklyPlannerAnswers(answers),
     weeklyPackId: days.length ? answers.weeklyPackId : undefined,
     selectedSlots: answers.selectedSlots?.filter((slot) =>
       days.includes(slot.slice(0, 10)),
@@ -399,6 +428,7 @@ export function plannerProfile(
     minutes: timeLimits[answers.time!],
     budget: budgetForPlan(answers, days.length),
     ...(answers.budgetUnit === "DAY" ? { dailyBudget: Number(answers.amount) } : {}),
+    ...(answers.budgetUnit === "MEAL" ? { mealBudget: Number(answers.amount) } : {}),
     likes: [],
     dislikes: answers.dislikes,
     avoid: [...new Set(avoid)],
@@ -489,8 +519,8 @@ export function restorePlannerAnswers(profile?: Profile): PlannerAnswers {
           : profile.minutes <= 45
             ? "FROM30"
             : "OVER45",
-    budgetUnit: profile.dailyBudget === undefined ? "WEEK" : "DAY",
-    amount: String(profile.dailyBudget ?? profile.budget),
+    budgetUnit: profile.mealBudget !== undefined ? "MEAL" : profile.dailyBudget === undefined ? "WEEK" : "DAY",
+    amount: String(profile.mealBudget ?? profile.dailyBudget ?? profile.budget),
     skill: profile.cookingSkill ?? "CONFIDENT",
   });
 }

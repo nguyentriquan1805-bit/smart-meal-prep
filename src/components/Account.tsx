@@ -176,7 +176,7 @@ export function ReorderReviewDrawer({
           servings: selection.servings,
         })),
       });
-      location.href = `/checkout/${draft.id}`;
+      window.location.assign(`/checkout/${draft.id}`);
     } catch (err) {
       setError(errorText(err));
       setSubmitting(false);
@@ -199,7 +199,7 @@ export function ReorderReviewDrawer({
           <APointLoader
             size="md"
             tone="green"
-            label="Đang đối chiếu thực đơn tuần hiện tại và tồn kho bếp…"
+            label="Đang đối chiếu với thực đơn tuần hiện tại…"
           />
         </div>
       ) : preview ? (

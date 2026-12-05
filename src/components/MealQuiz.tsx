@@ -16,6 +16,7 @@ import {
   mealNames,
   plannerAnswersSchema,
   plannerProfile,
+  normalizeWeeklyPlannerAnswers,
   weeklyPlannerSteps as plannerSteps,
   weeklyPlannerValidation,
   weeklyPlannerSlots,
@@ -25,6 +26,7 @@ import {
   type PlannerAnswers,
 } from "@/lib/planner-questionnaire";
 import { toggleQuizValue } from "@/lib/quiz";
+import { plannerMealBudgets } from "@/lib/planner-options";
 import type { Profile, Session, Wallet } from "@/lib/types";
 import { profileSchema } from "@/lib/validation";
 import { api, APointLoader, Drawer, errorText } from "./ui";
@@ -74,10 +76,9 @@ const activities = [
   },
 ] as const;
 const preparation = [
-  { value: "UNDER15", label: "Dưới 15 phút", icon: "bolt" },
-  { value: "FROM15", label: "15–30 phút", icon: "schedule" },
-  { value: "FROM30", label: "30–45 phút", icon: "skillet" },
-  { value: "OVER45", label: "Trên 45 phút", icon: "soup_kitchen" },
+  { value: "UNDER30", label: "Dưới 30 phút", icon: "bolt" },
+  { value: "UNDER45", label: "Dưới 45 phút", icon: "schedule" },
+  { value: "UNDER60", label: "Dưới 60 phút", icon: "skillet" },
 ] as const;
 const sexes = [
   { value: "male", label: "Nam", icon: "male" },
@@ -254,7 +255,7 @@ export default function MealQuiz({
           const oldKey = `mealprep:quiz:v2:${user?.id ?? "guest"}`;
           const previous = JSON.parse(sessionStorage.getItem(oldKey) ?? "null");
           const old = profileSchema.safeParse(previous?.profile);
-          if (old.success) setAnswers(restorePlannerAnswers(old.data));
+          if (old.success) setAnswers(normalizeWeeklyPlannerAnswers(restorePlannerAnswers(old.data)));
         }
       } catch {
         // The form still works when browser storage is disabled.
@@ -723,81 +724,31 @@ export default function MealQuiz({
             onPick={(time) => update({ time })}
           />
         );
-      case "budget": {
-        const quick =
-          answers.budgetUnit === "DAY"
-            ? [100000, 150000, 200000, 300000]
-            : [700000, 1050000, 1400000, 2100000];
+      case "budget":
         return (
           <div className="quiz-fields">
-            <fieldset>
-              <legend>Đơn vị tính</legend>
-              <Options
-                options={
-                  [
-                    { value: "DAY", label: "VNĐ/ngày" },
-                    { value: "WEEK", label: "VNĐ/tuần" },
-                  ] as const
-                }
-                active={answers.budgetUnit}
-                variant="segments"
-                label="Đơn vị tính"
-                onPick={(budgetUnit) => {
-                  if (budgetUnit === answers.budgetUnit) return;
-                  const amount = Number(answers.amount);
-                  update({
-                    budgetUnit,
-                    amount: answers.amount
-                      ? String(
-                          budgetUnit === "WEEK"
-                            ? amount * Math.max(1, numberOfDays)
-                            : Math.round(amount / Math.max(1, numberOfDays)),
-                        )
-                      : "",
-                  });
-                }}
-              />
-            </fieldset>
-            <label>
-              <span className="quiz-label">Số tiền ngân sách</span>
-              <span className="quiz-input-unit">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="150.000"
-                  value={
-                    answers.amount
-                      ? numberFormat.format(Number(answers.amount))
-                      : ""
-                  }
-                  onChange={(event) =>
-                    update({
-                      amount: event.target.value.replace(/\D/g, "").slice(0, 9),
-                    })
-                  }
-                />
-                <span aria-hidden="true">₫</span>
-              </span>
-            </label>
             <Options
-              options={quick.map((amount) => ({
+              options={plannerMealBudgets.map((amount) => ({
                 value: String(amount),
-                label: currency(amount),
+                label: `${currency(amount)} / bữa`,
+                detail: "Mức tối đa cho tổng số phần của một bữa",
               }))}
               active={answers.amount}
-              label="Ngân sách gợi ý"
-              variant="pills"
-              onPick={(amount) => update({ amount })}
+              label="Ngân sách mỗi bữa"
+              onPick={(amount) => update({ budgetUnit: "MEAL", amount })}
             />
             <p className="quiz-hint">
-              {answers.budgetUnit === "DAY"
-                ? "Giới hạn tiền món áp dụng cho mỗi ngày đã chọn."
-                : `Giới hạn tiền món áp dụng cho cả lịch ${numberOfDays} ngày đã chọn.`}{" "}
-              Phí giao tính riêng.
+              Mỗi bữa gồm {answers.servings ?? "1"} phần. Mức tiền đã chọn áp dụng
+              cho cả bữa; phí giao tính riêng.
             </p>
+            {answers.amount && (
+              <div className="quiz-summary-line">
+                <span>Ngân sách tối đa cho {selectedSlots.length} bữa / {numberOfDays} ngày</span>
+                <strong>{currency(Number(answers.amount) * selectedSlots.length)}</strong>
+              </div>
+            )}
           </div>
         );
-      }
       case "skill":
         return (
           <Options
@@ -838,10 +789,10 @@ export default function MealQuiz({
       )
       .join(" / ") || "Chưa chọn bữa",
     labelFor(preparation, answers.time),
-    answers.amount
-      ? `${currency(Number(answers.amount))}/${answers.budgetUnit === "DAY" ? "ngày" : "tuần"}`
-      : "Chưa nhập",
     answers.servings ? `${answers.servings} phần/bữa` : "Chưa chọn",
+    answers.amount
+      ? `${currency(Number(answers.amount))}/bữa cho ${answers.servings ?? "1"} phần · tổng tối đa ${currency(Number(answers.amount) * selectedSlots.length)}`
+      : "Chưa chọn ngân sách",
   ];
 
   return (

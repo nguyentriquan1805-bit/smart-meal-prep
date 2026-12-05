@@ -317,13 +317,7 @@ export function DishQuantity({
   if (isExpired)
     return <p className={styles.closed}>Đã qua ngày phục vụ</p>;
   if (recipe.data.menuState !== "OPEN")
-    return (
-      <p className={styles.closed}>
-        {recipe.data.menuState === "PENDING_STOCK"
-          ? "Chưa đủ nguyên liệu"
-          : "Chưa mở bán"}
-      </p>
-    );
+    return <p className={styles.closed}>Chưa mở bán</p>;
   return (
     <div className={styles.quantityWrap}>
       {quantity === 0 ? (
@@ -461,8 +455,7 @@ export default function ShoppingCart({
 
   const publishedRecipes = recipes.filter(
     (recipe) =>
-      (recipe.data.menuState === "OPEN" ||
-        recipe.data.menuState === "PENDING_STOCK") &&
+      recipe.data.menuState === "OPEN" &&
       (DEMO_CONFIG.allowPastMenuItemsInDemo ||
         !recipe.data.menuSlot?.day ||
         recipe.data.menuSlot.day >= catalogDay),
@@ -808,7 +801,7 @@ export default function ShoppingCart({
                               </h2>
                               {row.confirmedOutOfStock && (
                                 <span className={styles.outOfStockBadge}>
-                                  Hết hàng cho ngày này
+                                  Chưa đặt được ngày này
                                 </span>
                               )}
                             </div>
@@ -853,7 +846,7 @@ export default function ShoppingCart({
                             {row.confirmedOutOfStock && (
                               <p className={styles.outOfStockAlert} role="alert">
                                 {row.stockNote ||
-                                  `Món này tạm hết nguyên liệu cho ngày ${dateLabel(row.cookDay)}. Vui lòng chọn món thay thế hoặc xóa món trước khi thanh toán.`}
+                                  `Món này chưa đặt được ngày ${dateLabel(row.cookDay)}. Chọn ngày nhận khác hoặc đổi món để tiếp tục.`}
                               </p>
                             )}
                           </div>
@@ -1280,7 +1273,7 @@ export default function ShoppingCart({
 
             {hasIssues && (
               <div className={styles.checkoutBlocker} role="alert">
-                Có món <strong>Hết hàng cho ngày này</strong> hoặc cần cập nhật.
+                Có món chưa có lịch nhận phù hợp hoặc cần cập nhật.
                 {previewCheckout
                   ? " Bạn vẫn có thể mở bản xem thử thanh toán trên local."
                   : " Vui lòng đổi món hoặc xóa món đó trước khi tiếp tục."}

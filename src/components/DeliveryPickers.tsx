@@ -6,7 +6,6 @@ import {
   DEMO_DELIVERY_WINDOWS,
   type DeliveryWindowId,
   type SlotStateView,
-  allowedWindowsForMeal,
   detectOutOfZoneMention,
   formatAddressLine,
   isSupportedDistrict,
@@ -550,6 +549,16 @@ export function AddressPickerDrawer({
   );
 }
 
+function windowsForDeliveryLeg(
+  mealTypes: ("LUNCH" | "DINNER")[],
+  keptWindow?: DeliveryWindowId,
+) {
+  const shift = mealTypes.includes("LUNCH") ? "LUNCH" : "EVENING";
+  return DEMO_DELIVERY_WINDOWS.filter(
+    (window) => window.shift === shift || window.id === keptWindow,
+  );
+}
+
 export function TimeWindowPickerDrawer({
   title,
   day,
@@ -576,14 +585,11 @@ export function TimeWindowPickerDrawer({
   ) => Promise<void>;
   onClose: () => void;
 }) {
-  const allowEarlyLunch =
-    !mealTypes.includes("LUNCH") && mealTypes.includes("DINNER");
-  const allowed = mealTypes.includes("LUNCH")
-    ? allowedWindowsForMeal("LUNCH")
-    : allowedWindowsForMeal("DINNER");
+  const allowed = windowsForDeliveryLeg(mealTypes);
 
-  const [selectedWindow, setSelectedWindow] =
-    useState<DeliveryWindowId>(currentWindow);
+  const [selectedWindow, setSelectedWindow] = useState<DeliveryWindowId>(() =>
+    allowed.find((window) => window.id === currentWindow)?.id ?? allowed[0].id,
+  );
   const [applyFollowing, setApplyFollowing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -603,19 +609,20 @@ export function TimeWindowPickerDrawer({
     }
   }
 
-  const lunchSlots = allowed.filter((w) => w.shift === "LUNCH");
-  const eveningSlots = allowed.filter((w) => w.shift === "EVENING");
-
-  const renderGroup = (
-    heading: string,
-    specs: (typeof DEMO_DELIVERY_WINDOWS)[number][],
-  ) => {
-    if (!specs.length) return null;
-    return (
+  return (
+    <DeliveryPickerPanel
+      title={title}
+      inline={inline}
+      busy={busy}
+      onClose={onClose}
+    >
+      {error && <Notice error>{error}</Notice>}
       <fieldset className="ap-slot-fieldset">
-        <legend>{heading}</legend>
+        <legend>
+          {mealTypes.includes("LUNCH") ? "Khung giờ ca trưa" : "Khung giờ ca tối"}
+        </legend>
         <div className="ap-slot-list">
-          {specs.map((spec) => {
+          {allowed.map((spec) => {
             const state = slotStates.find(
               (s) => s.day === day && s.deliveryWindow === spec.id,
             );
@@ -624,12 +631,10 @@ export function TimeWindowPickerDrawer({
             const disabled = expired || full;
             const checked = selectedWindow === spec.id;
             const statusText = expired
-              ? "Đã hết hạn"
+              ? "Đã qua giờ chốt"
               : full
-                ? "Đã hết chỗ"
-                : state
-                  ? `Còn ${state.remaining} chỗ`
-                  : "Còn chỗ";
+                ? "Đã kín lịch"
+                : checked ? "Đang chọn" : "";
             return (
               <label
                 key={spec.id}
@@ -644,40 +649,16 @@ export function TimeWindowPickerDrawer({
                   onChange={() => setSelectedWindow(spec.id)}
                 />
                 <span className="ap-slot-time">{spec.label}</span>
-                <span
-                  className={`ap-slot-status ${disabled ? "unavailable" : ""}`}
-                >
-                  {statusText}
-                  {checked && !disabled ? " · Đang chọn" : ""}
-                </span>
+                {statusText && (
+                  <span className={`ap-slot-status ${disabled ? "unavailable" : ""}`}>
+                    {statusText}
+                  </span>
+                )}
               </label>
             );
           })}
         </div>
       </fieldset>
-    );
-  };
-
-  return (
-    <DeliveryPickerPanel
-      title={title}
-      inline={inline}
-      busy={busy}
-      onClose={onClose}
-    >
-      <p className="small">
-        Ngày giao cố định {dateLabel(day)} (giờ Việt Nam Asia/Ho_Chi_Minh).
-        {allowEarlyLunch
-          ? " Bữa tối có thể nhận theo khung giờ tối hoặc nhận sớm cùng ca trưa."
-          : " Bữa trưa chỉ nhận trong các khung giờ ca trưa."}
-      </p>
-      {error && <Notice error>{error}</Notice>}
-
-      {renderGroup("Khung giờ ca tối", eveningSlots)}
-      {renderGroup(
-        allowEarlyLunch ? "Nhận sớm cùng ca trưa" : "Khung giờ ca trưa",
-        lunchSlots,
-      )}
 
       {canBatchApply && batchApplyLabel && (
         <label className="check-line ap-drawer-check">
@@ -709,88 +690,6 @@ export function TimeWindowPickerDrawer({
   );
 }
 
-export function SharedAddressDrawer({
-  day,
-  targetWindow,
-  candidates,
-  fee,
-  onConfirm,
-  onClose,
-}: {
-  day: string;
-  targetWindow: DeliveryWindowId;
-  candidates: DeliveryAddress[];
-  fee: number;
-  onConfirm: (chosen: DeliveryAddress) => Promise<void>;
-  onClose: () => void;
-}) {
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const win = resolveWindow(targetWindow);
-
-  async function confirm() {
-    setBusy(true);
-    setError("");
-    try {
-      await onConfirm(candidates[selectedIndex]);
-      onClose();
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Drawer
-      title={`Chọn địa chỉ chung · ${dateLabel(day)}`}
-      className="ap-sheet-drawer"
-      onClose={onClose}
-    >
-      <p>
-        Bữa trưa và bữa tối đang chọn hai địa chỉ khác nhau. Chọn một địa chỉ
-        chung để gộp cả hai bữa vào một lượt giao lúc{" "}
-        <strong>{win.label}</strong> với phí <strong>{currency(fee)}</strong>.
-      </p>
-      {error && <Notice error>{error}</Notice>}
-      <div className="ap-saved-address-list">
-        {candidates.map((addr, idx) => (
-          <div
-            key={idx}
-            className={`ap-saved-address-row ${selectedIndex === idx ? "selected" : ""}`}
-          >
-            <label className="ap-saved-address-radio">
-              <input
-                type="radio"
-                name="shared-addr"
-                checked={selectedIndex === idx}
-                onChange={() => setSelectedIndex(idx)}
-              />
-              <div>
-                <p className="ap-addr-title-line">
-                  <strong>{addr.label || `Địa chỉ ${idx + 1}`}</strong> ·{" "}
-                  {addr.name} · {addr.phone}
-                </p>
-                <p className="small">{formatAddressLine(addr)}</p>
-              </div>
-            </label>
-          </div>
-        ))}
-      </div>
-      <div className="ap-drawer-actions">
-        <button
-          type="button"
-          className="full"
-          disabled={busy}
-          onClick={() => void confirm()}
-        >
-          {busy ? "Đang gộp lượt…" : `Gộp nhận chung (${currency(fee)})`}
-        </button>
-      </div>
-    </Drawer>
-  );
-}
-
 export function RescheduleOrderDrawer({
   order,
   leg,
@@ -815,9 +714,7 @@ export function RescheduleOrderDrawer({
   );
   const currentSpec = resolveWindow(leg.delivery_window, leg.shift);
   const mealTypes = [...new Set(legMeals.map((m) => m.meal))];
-  const allowed = mealTypes.includes("LUNCH")
-    ? allowedWindowsForMeal("LUNCH")
-    : allowedWindowsForMeal("DINNER");
+  const allowed = windowsForDeliveryLeg(mealTypes, currentSpec.id);
 
   const [newWindow, setNewWindow] = useState<DeliveryWindowId>(currentSpec.id);
   const [addressMode, setAddressMode] = useState<"KEEP" | "SAVED" | "NEW">(
@@ -930,6 +827,11 @@ export function RescheduleOrderDrawer({
             const expired = state?.expired ?? false;
             const full = !isCurrent && (state?.full ?? false);
             const disabled = expired || full;
+            const statusText = expired
+              ? "Đã qua giờ chốt"
+              : full
+                ? "Đã kín lịch"
+                : isCurrent ? "Giờ hiện tại" : "";
             return (
               <label
                 key={spec.id}
@@ -946,15 +848,11 @@ export function RescheduleOrderDrawer({
                   }}
                 />
                 <span className="ap-slot-time">{spec.label}</span>
-                <span className={`ap-slot-status ${disabled ? "unavailable" : ""}`}>
-                  {expired
-                    ? "Đã hết hạn"
-                    : full
-                      ? "Đã hết chỗ"
-                      : isCurrent
-                        ? "Giờ hiện tại"
-                        : `Còn ${state?.remaining ?? spec.defaultCapacity} chỗ`}
-                </span>
+                {statusText && (
+                  <span className={`ap-slot-status ${disabled ? "unavailable" : ""}`}>
+                    {statusText}
+                  </span>
+                )}
               </label>
             );
           })}

@@ -1,0 +1,242 @@
+.board {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px 24px;
+}
+
+.filters :global(.field) {
+  min-width: min(220px, 100%);
+  margin: 0;
+}
+
+.totals > summary,
+.issue > summary {
+  cursor: pointer;
+  color: var(--color-green);
+  font-weight: 700;
+}
+
+.totals > ul,
+.issue {
+  margin-top: 12px;
+}
+
+.issue form {
+  margin-top: 12px;
+}
+
+.dayGroup > h2 {
+  margin: 0 0 12px;
+  font-size: clamp(1.18rem, 2.4vw, 1.5rem);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr));
+  gap: 12px;
+}
+
+.cards > article {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink-dark);
+  font: 500 0.95rem/1.4 var(--font-sans);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.card:hover {
+  border-color: var(--color-green);
+  background: color-mix(in srgb, var(--color-green) 7%, var(--surface));
+  color: var(--ink-dark);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--color-green);
+  outline-offset: 3px;
+}
+
+.cardTop,
+.metadata,
+.deliveryInfo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px 12px;
+}
+
+.cardTop {
+  min-height: 25px;
+  font-variant-numeric: tabular-nums;
+}
+
+.recipient {
+  font-weight: 650;
+}
+
+.badge {
+  width: fit-content;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface-low);
+  color: var(--ink-dark);
+  font: 700 0.75rem/1.4 var(--font-sans);
+}
+
+.badge[data-status="PACKED"],
+.badge[data-status="HANDED_OFF"],
+.badge[data-status="DELIVERED"] {
+  background: color-mix(in srgb, var(--color-green) 12%, var(--color-cream));
+  color: var(--color-green);
+}
+
+.badge[data-status="CANCELLED"] {
+  background: color-mix(in srgb, var(--color-red) 8%, var(--color-cream));
+  color: var(--color-red);
+}
+
+.metadata,
+.deliveryInfo p,
+.ingredients small,
+.empty {
+  color: var(--color-brown);
+  font-size: 0.875rem;
+}
+
+.prepDrawer {
+  width: min(42rem, calc(100% - 24px));
+}
+
+.deliveryInfo {
+  padding-block: 4px 16px;
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.deliveryInfo p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.packingList {
+  display: grid;
+  gap: 18px;
+  padding-block: 18px;
+}
+
+.packingList h3,
+.kit h4 {
+  margin: 0;
+  color: var(--ink-dark);
+  font: 700 1.1rem/1.4 var(--font-sans);
+}
+
+.kit h4 {
+  font-size: 1rem;
+}
+
+.kit + .kit {
+  padding-top: 14px;
+  border-top: 1px solid var(--outline-variant);
+}
+
+.ingredients {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 0;
+}
+
+.ingredients li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 14px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.ingredients small {
+  display: block;
+  margin-top: 2px;
+}
+
+.ingredients li > strong {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.issueList {
+  margin: 0 0 8px;
+  padding-inline-start: 18px;
+}
+
+.actions {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--outline-variant);
+}
+
+.actions > p {
+  margin: 0;
+}
+
+.actions > button {
+  width: 100%;
+  white-space: normal;
+}
+
+.secondaryActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+@media print {
+  .board:has(.prepDrawer) > :not(.prepDrawer) {
+    display: none;
+  }
+
+  .prepDrawer:global(.drawer) {
+    position: static;
+    width: 100%;
+    max-height: none;
+    margin: 0;
+    overflow: visible;
+  }
+
+  .prepDrawer::backdrop {
+    display: none;
+  }
+
+  .kit {
+    break-inside: avoid;
+  }
+}

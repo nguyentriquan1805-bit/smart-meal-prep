@@ -360,7 +360,7 @@ async function handle(
           selected.some((m) => !m.orderable)
         )
           throw new AppError(
-            "Chỉ mua các bữa đang mở bán và còn đủ hàng.",
+            "Chỉ mua các bữa đang mở bán và còn khung giờ nhận.",
             409,
           );
         const data = await refreshQuote(totals({ ...p.data, meals: selected }));

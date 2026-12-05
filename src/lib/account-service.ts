@@ -2,7 +2,6 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { pool, transaction } from "./db";
 import { AppError } from "./errors";
 import {
-  DEMO_CONFIG,
   DEMO_DELIVERY_WINDOWS,
   isWindowExpired,
   resolveWindow,
@@ -21,7 +20,6 @@ import {
   today,
   totals,
 } from "./domain";
-import { inventoryFailures } from "./inventory";
 import { recipePrice } from "./recipe-pricing";
 import { adjustServiceCapacity } from "./service-capacity";
 import { hashPassword, verifyPassword } from "./password";
@@ -416,23 +414,6 @@ export async function buildReorderPreview(
     return r.data.openDays.some((d) => d >= currentDay);
   });
 
-  const stockCheckCache = new Map<string, string[]>();
-  async function checkStock(r: Recipe, mealSlot: "LUNCH" | "DINNER", servings: 1 | 2) {
-    const slotDay =
-      r.data.menuSlot?.day && r.data.menuSlot.day >= currentDay
-        ? r.data.menuSlot.day
-        : r.data.openDays.find((d) => d >= currentDay) ?? currentDay;
-    const key = `${r.id}|${slotDay}|${servings}`;
-    if (stockCheckCache.has(key)) return stockCheckCache.get(key)!;
-    const computed = calculateMeal(r, c.ingredients, servings, {
-      day: slotDay,
-      meal: mealSlot,
-    });
-    const fails = await inventoryFailures(pool, [computed]);
-    stockCheckCache.set(key, fails);
-    return fails;
-  }
-
   const items: ReorderPreviewItem[] = [];
   let hasUnavailable = false;
   let hasPriceChange = false;
@@ -471,7 +452,6 @@ export async function buildReorderPreview(
         day: altDay,
         meal: oldMeal.meal,
       });
-      const altFails = await checkStock(alt, oldMeal.meal, servings);
       alternatives.push({
         recipeId: alt.id,
         name: alt.name,
@@ -481,11 +461,9 @@ export async function buildReorderPreview(
         kcal: altMeal.kcal,
         price: altMeal.price,
         pricesByServing: { 1: recipePrice(alt, 1), 2: recipePrice(alt, 2) },
-        canOrder: altFails.length === 0 || DEMO_CONFIG.bypassActualStockForPurchase,
+        canOrder: true,
         minutes: alt.data.minutes,
-        stockNote: altFails.length
-          ? "Tạm thiếu nguyên liệu"
-          : "Đủ nguyên liệu tươi trong bếp",
+        stockNote: "Đang mở bán",
       });
     }
 
@@ -518,29 +496,6 @@ export async function buildReorderPreview(
       day: matchDay,
       meal: oldMeal.meal,
     });
-    const fails = await checkStock(exactMatch, oldMeal.meal, servings);
-    const outByStock = fails.length > 0 && !DEMO_CONFIG.bypassActualStockForPurchase;
-
-    if (outByStock) {
-      hasUnavailable = true;
-      items.push({
-        originalMealId: oldMeal.id,
-        originalRecipeId: oldMeal.recipeId,
-        originalName: oldMeal.name,
-        image: exactMatch.data.image,
-        mealSlot: oldMeal.meal,
-        originalDay: oldMeal.day,
-        servings,
-        oldPrice: oldMeal.price,
-        status: "UNAVAILABLE",
-        statusReason: fails[0] ?? "Nguyên liệu trong bếp tạm hết.",
-        stockStatus: "OUT_OF_STOCK",
-        stockNote: fails.join(" "),
-        alternatives: alternatives.slice(0, 3),
-      });
-      continue;
-    }
-
     const delta = liveMeal.price - oldMeal.price;
     const priceChanged = delta !== 0;
     if (priceChanged) hasPriceChange = true;
@@ -559,11 +514,8 @@ export async function buildReorderPreview(
       statusReason: priceChanged
         ? `Giá cập nhật ${delta > 0 ? "+" : ""}${currency(delta)} (cũ ${currency(oldMeal.price)} → mới ${currency(liveMeal.price)}).`
         : `Đang mở bán cho ${dateLabel(matchDay)}.`,
-      stockStatus: fails.length > 0 ? "LOW_OR_ZERO_DEMO" : "IN_STOCK",
-      stockNote:
-        fails.length > 0
-          ? "Bếp mở bán chế độ demo (phiếu thực nhập hiện 0 / chưa đủ)."
-          : "Đủ nguyên liệu tươi trong kho bếp.",
+      stockStatus: "IN_STOCK",
+      stockNote: "Đang mở bán.",
       matchedRecipeId: exactMatch.id,
       matchedName: exactMatch.name,
       matchedDay: matchDay,

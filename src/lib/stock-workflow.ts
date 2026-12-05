@@ -153,24 +153,8 @@ export async function recordReceipt(
     );
   }
 }
-export async function invalidateStockSales(
-  db: DB,
-  day: string,
-  pantry: boolean,
-) {
-  await db.query(
-    "UPDATE kitchen_menu_meals SET sale_status='WAITING_RECONCILIATION',version=version+1 WHERE direct_sale=false AND (day=$1 OR ($2 AND day>$1)) AND sale_status NOT IN ('CLOSED','WAITING_STOCK')",
-    [day, pantry],
-  );
-  await db.query(
-    "DELETE FROM kitchen_menu_days WHERE day=$1 OR ($2 AND day>$1)",
-    [day, pantry],
-  );
-  await db.query(
-    "UPDATE meal_kits SET active=false WHERE COALESCE(data->>'directSale','false')!='true' AND (data->>'inventoryDay'=$1 OR ($2 AND data->>'inventoryDay'>$1))",
-    [day, pantry],
-  );
-}
+export const ISSUE_FROM_KITS_REASON = "Xuất để sơ chế theo phiếu kit";
+
 export async function stockWorkflowAction(
   db: DB,
   path: string,
@@ -258,8 +242,15 @@ export async function stockWorkflowAction(
         );
       const issued = (
         await db.query(
-          "SELECT COALESCE(SUM(quantity),0) quantity FROM inventory_allocations WHERE order_id=$1 AND ingredient_id=$2 AND day=$3 AND status='CONSUMED'",
-          [input.orderId, ingredientId, input.day],
+          `SELECT COALESCE(SUM(quantity) FILTER (WHERE reason=$4), 0)
+             + GREATEST(
+                 COALESCE(SUM(quantity) FILTER (WHERE reason<>$4), 0),
+                 (SELECT COALESCE(SUM(quantity), 0) FROM inventory_allocations
+                  WHERE order_id=$1 AND ingredient_id=$2 AND day=$3 AND status='CONSUMED')
+               ) AS quantity
+           FROM inventory_movements
+           WHERE order_id=$1 AND ingredient_id=$2 AND day=$3 AND kind='ISSUE_PREP'`,
+          [input.orderId, ingredientId, input.day, ISSUE_FROM_KITS_REASON],
         )
       ).rows[0];
       const returned = (
@@ -343,7 +334,6 @@ export async function stockWorkflowAction(
         input.requestId,
       ],
     );
-    await invalidateStockSales(db, input.day, i.inventory_mode === "PANTRY");
     return { ingredientId, freeBefore: free };
   }
   if (path === "kitchen/inventory-close") {

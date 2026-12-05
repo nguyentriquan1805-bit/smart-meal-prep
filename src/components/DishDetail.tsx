@@ -62,8 +62,8 @@ export default function DishDetail({
               <div key={part.id}>
                 <dt>{part.name}</dt>
                 <dd>
-                  {part.quantity > 0 ? Math.max(1, Math.round(part.quantity)) : 0}{" "}
-                  {part.unit}
+                  {part.displayQuantity ?? (part.quantity > 0 ? Math.max(1, Math.round(part.quantity)) : 0)}{" "}
+                  {part.displayUnit ?? part.unit}
                 </dd>
               </div>
             ))}

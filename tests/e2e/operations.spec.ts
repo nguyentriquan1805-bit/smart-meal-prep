@@ -427,24 +427,14 @@ test("Toàn flow: nháp tuần → duyệt bữa → thực nhập → mua phầ
   await page.getByLabel("Mật khẩu", { exact: true }).fill("Mealprep123!");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL("**/kitchen/prep");
-  const ticket = page
-    .locator(".prep-ticket")
-    .filter({ has: page.getByRole("heading", { name: new RegExp(order.id) }) });
+  await page.getByLabel("Ngày khả dụng / giao").selectOption("ALL");
+  const ticket = page.locator(".prep-ticket").filter({ hasText: order.id });
+  await ticket.getByRole("button").click();
+  const packingDrawer = page.getByRole("dialog");
+  await expect(packingDrawer.getByRole("checkbox")).toHaveCount(0);
+  await packingDrawer.getByRole("button", { name: "Đã chuẩn bị và đóng gói" }).click();
   await expect(
-    ticket.getByRole("button", { name: "Xác nhận đóng gói" }),
-  ).toBeDisabled();
-  const checks = ticket.locator('.prep-checks input[type="checkbox"]');
-  expect(await checks.count()).toBe(9);
-  for (let i = 0; i < 9; i++) {
-    await checks.nth(i).check();
-    await expect(page.getByText("Đã lưu thao tác trên server.")).toBeVisible();
-    await expect(checks.nth(i)).toBeEnabled();
-  }
-  await page.reload();
-  await expect(ticket.locator(".prep-checks input:checked")).toHaveCount(9);
-  await ticket.getByRole("button", { name: "Xác nhận đóng gói" }).click();
-  await expect(
-    ticket.getByRole("button", { name: "Bàn giao lượt này" }),
+    packingDrawer.getByRole("button", { name: "Bàn giao cho đơn vị vận chuyển" }),
   ).toBeVisible();
   expect(
     Number(
@@ -469,9 +459,9 @@ test("Toàn flow: nháp tuần → duyệt bữa → thực nhập → mua phầ
       ),
     ).toBe(true);
   }
-  await ticket.getByRole("button", { name: "Bàn giao lượt này" }).click();
+  await packingDrawer.getByRole("button", { name: "Bàn giao cho đơn vị vận chuyển" }).click();
   await expect(
-    ticket.getByRole("button", { name: "Đã giao · mô phỏng" }),
+    packingDrawer.getByRole("button", { name: "Xác nhận đã giao" }),
   ).toBeVisible();
   for (const route of ["ingredients", "recipes", "orders"]) {
     await page.goto("/kitchen/" + route);

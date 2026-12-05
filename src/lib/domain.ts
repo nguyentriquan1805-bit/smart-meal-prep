@@ -14,32 +14,44 @@ import type {
   Profile,
   DraftData,
   PlanPreferences,
+  Part,
 } from "./types";
 import { recipePrice } from "./recipe-pricing";
+import { findSeasoningIngredient, quantizeIngredient } from "./recipe-components";
 
+const plannerTextCache = new Map<string, string>();
 export function normalizePlannerText(value: string) {
-  return value
+  const cached = plannerTextCache.get(value);
+  if (cached !== undefined) return cached;
+  const normalized = value
     .toLocaleLowerCase("vi")
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .replace(/đ/g, "d")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+  if (plannerTextCache.size >= 2048) plannerTextCache.clear();
+  plannerTextCache.set(value, normalized);
+  return normalized;
 }
 
+const plannerWordsCache = new Map<string, string>();
+function plannerWords(value: string) {
+  const cached = plannerWordsCache.get(value);
+  if (cached !== undefined) return cached;
+  const normalized = value.toLocaleLowerCase("vi").normalize("NFC")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (plannerWordsCache.size >= 2048) plannerWordsCache.clear();
+  plannerWordsCache.set(value, normalized);
+  return normalized;
+}
 function includesPlannerTerm(text: string, term: string) {
-  const words = (value: string) =>
-    value
-      .toLocaleLowerCase("vi")
-      .normalize("NFC")
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
-      .trim();
-  const key = words(term);
+  const key = plannerWords(term);
   if (!key) return false;
   const source =
     key === normalizePlannerText(key)
       ? normalizePlannerText(text)
-      : words(text);
+      : plannerWords(text);
   return ` ${source} `.includes(` ${key} `);
 }
 
@@ -58,6 +70,8 @@ const allergyGroups: Record<string, { classes?: string[]; names?: string[] }> =
         "nghêu",
         "hàu",
         "bạch tuộc",
+        "nhuyễn thể",
+        "giáp xác",
       ],
     },
     "cac loai hat": {
@@ -92,6 +106,17 @@ function matchesRestriction(text: string, term: string, dietaryClass?: string) {
   );
 }
 
+const dislikeAliases: Record<string, string[]> = {
+  "ot cay": ["ớt tươi", "ớt hiểm", "ớt sừng", "bột ớt", "tương ớt", "sa tế"],
+  "muop dang": ["khổ qua"],
+  "ngo ri": ["rau mùi"],
+  "noi tang": ["gan", "lòng", "tim", "cật", "dạ dày", "phèo"],
+};
+function matchesDislike(text: string, term: string) {
+  return includesPlannerTerm(text, term) ||
+    !!dislikeAliases[normalizePlannerText(term)]?.some((alias) => includesPlannerTerm(text, alias));
+}
+
 const ketoStarches =
   /\b(com|gao|bun|pho|mi|mien|bot|banh|duong|mat ong|yen mach|ngo|bap|khoai|lua mi)\b/;
 export function recipeMatches(
@@ -99,19 +124,20 @@ export function recipeMatches(
   p: PlanPreferences,
   ingredients: Ingredient[],
 ) {
-  if (r.data.minutes > p.minutes) return false;
+  if (!Number.isFinite(r.data.minutes) || r.data.minutes < 1 || r.data.minutes > p.minutes)
+    return false;
   if (p.cookingSkill === "BEGINNER" && r.data.difficulty !== "EASY")
     return false;
   if (p.cookingSkill === "BASIC" && r.data.difficulty === "ADVANCED")
     return false;
   const recipeText = [r.name, ...r.data.tags].join(" ");
-  if (p.dislikes.some((x) => includesPlannerTerm(recipeText, x))) return false;
+  if (p.dislikes.some((x) => matchesDislike(recipeText, x))) return false;
   const seasonings = r.data.seasonings ?? [];
   if (
     seasonings.some(
       (s) =>
         p.avoid.some((x) => matchesRestriction(s.name, x)) ||
-        p.dislikes.some((x) => includesPlannerTerm(s.name, x)) ||
+        p.dislikes.some((x) => matchesDislike(s.name, x)) ||
         (p.diet === "KETO" && ketoStarches.test(normalizePlannerText(s.name))),
     )
   )
@@ -123,8 +149,14 @@ export function recipeMatches(
       : diet === "VEGETARIAN"
         ? ["PLANT", "EGG", "DAIRY"]
         : ["PLANT", "FISH", "SEAFOOD", "EGG", "DAIRY"];
-  return r.data.parts.every((part) => {
-    const i = ingredients.find((i) => i.id === part.ingredientId);
+  const seasoningIngredients = seasonings.map((seasoning) => findSeasoningIngredient(seasoning, ingredients));
+  if (seasoningIngredients.some((ingredient) => !ingredient)) return false;
+  const componentIds = new Set([
+    ...r.data.parts.map((part) => part.ingredientId),
+    ...seasoningIngredients.map((ingredient) => ingredient!.id),
+  ]);
+  return [...componentIds].every((id) => {
+    const i = ingredients.find((i) => i.id === id);
     const paleoExcluded = /gạo|bún|mì|đậu|sữa|lúa|ngô|bắp|yến mạch/i.test(
       [i?.name, ...(i?.constituents || [])].join(" "),
     );
@@ -153,7 +185,7 @@ export function recipeMatches(
       i &&
       i.data_status === "KNOWN" &&
       dietAllowed &&
-      !p.dislikes.some((a) => includesPlannerTerm(ingredientText, a)) &&
+      !p.dislikes.some((a) => matchesDislike(ingredientText, a)) &&
       !p.avoid.some((a) =>
         matchesRestriction(
           [ingredientText, ...i.allergens].join(" "),
@@ -168,13 +200,14 @@ export const currency = (n: number) =>
   new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(
     n,
   );
+const dayFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
+});
+const dayLabelFormatter = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "2-digit", month: "2-digit",
+});
 export function today() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+  return dayFormatter.format(new Date());
 }
 export function addDays(day: string, n: number) {
   const d = new Date(`${day}T12:00:00Z`);
@@ -186,12 +219,7 @@ export function weekStart(day: string) {
   return addDays(day, -(weekday === 0 ? 6 : weekday - 1));
 }
 export function dateLabel(day: string) {
-  return new Intl.DateTimeFormat("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    weekday: "long",
-    day: "2-digit",
-    month: "2-digit",
-  }).format(new Date(`${day}T12:00:00Z`));
+  return dayLabelFormatter.format(new Date(`${day}T12:00:00Z`));
 }
 export const shiftLabel = (s: string) => (s === "LUNCH" ? "Ca trưa" : "Ca tối");
 export const mealLabel = (s: string) =>
@@ -233,7 +261,7 @@ export function calculateMeal(
   slot: { day: string; meal: "LUNCH" | "DINNER" },
   target?: number,
 ): Meal {
-  const parts = recipe.data.parts.map((p) => {
+  const parts: Part[] = recipe.data.parts.map((p) => {
     const i = ingredients.find((i) => i.id === p.ingredientId);
     if (!i) throw new Error("Thiếu dữ liệu nguyên liệu");
     return {
@@ -296,6 +324,11 @@ export function calculateMeal(
   }
   for (const p of parts) {
     const raw = p.quantity * servings;
+    const measured = quantizeIngredient(p, raw);
+    if ("displayUnit" in measured) {
+      Object.assign(p, measured);
+      continue;
+    }
     const rounded = Math.round(raw / p.step) * p.step;
     const safe = raw > 0 && rounded <= 0 ? p.step : rounded;
     p.quantity = safe > 0 ? Math.max(1, Math.round(safe)) : 0;

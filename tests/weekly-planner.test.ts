@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DB } from "../src/lib/db";
-import { addDays, energyEstimate, today, weekStart } from "../src/lib/domain";
+import { addDays, energyEstimate, today } from "../src/lib/domain";
 import {
-  assertWeeklyCombination,
   loadWeeklyPlanner,
   personalizedWeeklyMeal,
   proposeWeeklyMeals,
@@ -18,198 +16,13 @@ import {
   weeklyPlannerSlots,
   weeklyPlannerValidation,
 } from "../src/lib/planner-questionnaire";
-import type { DraftData, Ingredient, Profile, Recipe } from "../src/lib/types";
-import { capPlanPrices, plannerMealPrice } from "../src/lib/planner-pricing";
+import type { DraftData } from "../src/lib/types";
+import { planFitsBudget, plannerMealPrice } from "../src/lib/planner-pricing";
 import { profileSchema } from "../src/lib/validation";
 
-const day = today();
-const week = weekStart(day);
-const lunch = { day, meal: "LUNCH" as const };
-const dinner = { day, meal: "DINNER" as const };
-const profile: Profile = {
-  age: 25,
-  sex: "male",
-  height: 170,
-  weight: 70,
-  activity: 1.2,
-  goal: "gain",
-  likes: [],
-  dislikes: [],
-  avoid: [],
-  servings: 1,
-  budget: 140000,
-  minutes: 30,
-  save: false,
-  weeklyPackId: "pack",
-  slots: [lunch, dinner],
-};
+import { day, week, lunch, profile, food, ingredients, localFixture } from "./helpers/weekly-planner-fixture";
 
-function ingredient(
-  id: string,
-  name: string,
-  kcal: number,
-  category: string,
-  extra: Partial<Ingredient> = {},
-): Ingredient {
-  return {
-    id,
-    name,
-    kcal_100: kcal,
-    category,
-    allergens: [],
-    constituents: [],
-    unit: "g",
-    step: 1,
-    data_status: "KNOWN",
-    source: "fixture",
-    inventory_mode: "DAILY",
-    ...extra,
-  };
-}
-const ingredients = [
-  ingredient("meat", "Gà", 200, "Gia cầm"),
-  ingredient("rice", "Gạo", 400, "Ngũ cốc và tinh bột"),
-  ingredient("veg", "Cải thìa", 30, "Rau"),
-  ingredient("soy", "Nước tương", 100, "Gia vị lỏng và chất nêm", {
-    unit: "ml",
-    allergens: ["Lúa mì", "Đậu nành"],
-    inventory_mode: "PANTRY",
-  }),
-];
-function food(id: string, extra: Partial<Recipe["data"]> = {}): Recipe {
-  return {
-    id,
-    name: id,
-    status: "SELLING",
-    version: 1,
-    reviewed_by: "chef",
-    reviewed_at: day,
-    data: {
-      minutes: 20,
-      price: 70000,
-      image: "",
-      tools: [],
-      steps: [],
-      tags: [],
-      openDays: [],
-      description: "",
-      parts: [
-        {
-          ingredientId: "meat",
-          quantity: 100,
-          min: 70,
-          max: 150,
-          prep: "",
-          role: "PROTEIN",
-        },
-        {
-          ingredientId: "rice",
-          quantity: 110,
-          min: 30,
-          max: 150,
-          prep: "",
-          role: "STARCH",
-        },
-        {
-          ingredientId: "veg",
-          quantity: 100,
-          min: 100,
-          max: 100,
-          prep: "",
-          role: "FIXED",
-        },
-      ],
-      ...extra,
-    },
-  };
-}
-
-function localFixture() {
-  const recipes = [
-    food("base"),
-    food("slow", { minutes: 45 }),
-    food("alternative"),
-    food("expensive", { price: 100000 }),
-  ];
-  const packEntries = Array.from({ length: 7 }, (_, dayIndex) => [
-    { dayIndex, meal: "LUNCH", recipeId: "base", version: 1 },
-    { dayIndex, meal: "DINNER", recipeId: "slow", version: 1 },
-  ]).flat();
-  const selections = {
-    week_start: week,
-    direct_sale: true,
-    reviewed_at: day,
-    reviewed_by: "chef",
-    entries: recipes.map((recipe, index) => ({
-      recipeId: recipe.id,
-      dayIndex: index % 2,
-      meal: index % 2 === 0 ? "LUNCH" : "DINNER",
-    })),
-    reviewed_recipes: recipes.map((recipe) => ({
-      recipeId: recipe.id,
-      version: recipe.version,
-    })),
-  };
-  const offerRows = selections.entries.map((entry) => ({
-    id: entry.recipeId,
-    day: addDays(week, entry.dayIndex),
-    meal: entry.meal,
-    cycle_id: "cycle",
-    sale_status: "OPEN",
-    direct_sale: true,
-    recipe_refs: [{ recipeId: entry.recipeId, version: 1, option: 1 }],
-  }));
-  const rows = ingredients.map((item) => ({
-    ingredient_id: item.id,
-    day,
-    inventory_mode: item.inventory_mode,
-    name: item.name,
-    unit: item.unit,
-    received: "2000",
-    planned: "2000",
-    consumed: "0",
-    actual_confirmed: true,
-  }));
-  const db = {
-    async query(sql: string, args: unknown[] = []) {
-      let result: unknown[];
-      if (sql.includes("kitchen_weekly_selections")) result = [selections];
-      else if (sql.includes("kitchen_weekly_packages"))
-        result = [
-          {
-            id: "pack",
-            week_start: week,
-            name: "Everyday Balance",
-            description: "",
-            active: true,
-            revision: 2,
-            entries: packEntries,
-          },
-        ];
-      else if (sql.includes("kitchen_menu_meals")) result = offerRows;
-      else if (sql.includes("FROM recipes"))
-        result = Array.isArray(args[0])
-          ? recipes.filter((recipe) =>
-              (args[0] as string[]).includes(recipe.id),
-            )
-          : recipes;
-      else if (sql.includes("inventory_stock")) result = rows;
-      else if (sql.includes("inventory_allocations")) result = [];
-      else if (
-        sql.includes("ingredient_prices") ||
-        sql.includes("planner_recipe_costing")
-      )
-        result = [];
-      else if (sql.includes("inventory_days")) result = [{ day }];
-      else if (sql.includes("FROM ingredients")) result = ingredients;
-      else throw Error(sql);
-      return { rows: result, rowCount: result.length };
-    },
-  } as unknown as DB;
-  return { db, rows };
-}
-
-test("Weekly questionnaire keeps independent lunch/dinner slots and per-day budget", () => {
+test("Weekly questionnaire keeps independent lunch/dinner slots and per-meal budget", () => {
   const pack = {
     id: "pack",
     name: "Everyday Balance",
@@ -227,9 +40,9 @@ test("Weekly questionnaire keeps independent lunch/dinner slots and per-day budg
     activity: "1.2",
     goal: "GAIN",
     allergies: ["NONE"],
-    time: "FROM15",
-    budgetUnit: "DAY",
-    amount: "150000",
+    time: "UNDER30",
+    budgetUnit: "MEAL",
+    amount: "75000",
   });
   for (let step = 0; step < 10; step++)
     assert.equal(weeklyPlannerValidation(step, answers, [pack], day), "");
@@ -240,7 +53,8 @@ test("Weekly questionnaire keeps independent lunch/dinner slots and per-day budg
   );
   assert.equal(result.servings, 2);
   assert.equal(result.budget, 150000);
-  assert.equal(result.dailyBudget, 150000);
+  assert.equal(result.dailyBudget, undefined);
+  assert.equal(result.mealBudget, 75000);
   const weightLoss = plannerProfile({ ...answers, goal: "LOSE" }, [day]);
   assert.equal(profileSchema.parse(weightLoss).goal, "lose");
   assert.ok(
@@ -328,7 +142,7 @@ test("Weekly portions scale the entire recipe including seasonings and preserve 
   );
 });
 
-test("Weekly planner keeps base meals and caps the price of AI selections to the food budget", async () => {
+test("Weekly planner rejects over-budget AI selections and keeps real meal prices", async () => {
   const fixture = localFixture();
   const ctx = await loadWeeklyPlanner(fixture.db, "pack");
   let calls = 0;
@@ -365,13 +179,13 @@ test("Weekly planner keeps base meals and caps the price of AI selections to the
   });
   assert.equal(calls, 1);
   assert.equal(plan.meals[0].recipeId, "base");
-  assert.equal(plan.meals[1].recipeId, "expensive");
+  assert.equal(plan.meals[1].recipeId, "alternative");
   assert.ok(plan.meals.every((meal) => meal.stockDay === day));
   assert.deepEqual(
     plan.meals.map((meal) => meal.price),
-    [57647, 82353],
+    [70000, 70000],
   );
-  assert.equal(plan.status, "Gợi ý bằng AI API");
+  assert.match(plan.status, /AI không hợp lệ/);
   const stay = await proposeWeeklyMeals(
     ctx,
     { ...profile, slots: [lunch] },
@@ -439,156 +253,51 @@ test("Weekly planner keeps base meals and caps the price of AI selections to the
     true,
   );
   assert.deepEqual(refreshed[0].parts, stay.meals[0].parts);
-  const lowBudget = await proposeWeeklyMeals(
-    ctx,
-    { ...profile, budget: 100000, dailyBudget: 100000 },
-    async () => ({ value: null, status: "Gợi ý theo tiêu chí" }),
-  );
-  const lowData: DraftData = {
-    source: "PERSONALIZED",
-    title: "Thực đơn",
-    servings: 1,
-    meals: lowBudget.meals,
-    weeklyPlan: lowBudget.settings,
-    preferences: { ...profile, budget: 100000, dailyBudget: 100000 },
-    target: lowBudget.target,
-    subtotal: 100000,
-    shipping: 30000,
-    total: 130000,
-  };
-  assert.deepEqual(
-    lowBudget.meals.map((meal) => meal.price),
-    [50000, 50000],
-  );
-  const partial = refreshWeeklyMeals(
-    ctx,
-    { ...lowData, meals: [lowData.meals[0]] },
-    false,
-  );
-  assert.equal(partial[0].price, 50000);
-  const swap = weeklyReplacementOptions(ctx, lowData, lowData.meals[1]).find(
-    (option) => option.meal.recipeId === "expensive",
-  );
-  assert.equal(swap?.meal.price, 50000);
-  assert.equal(swap?.subtotal, 100000);
-  const dateAfter = addDays(day, 1);
-  const daily = capPlanPrices(
-    [
-      { ...plan.meals[0], price: 90000, budgetPriceCap: undefined },
-      { ...plan.meals[1], price: 90000, budgetPriceCap: undefined },
-      {
-        ...plan.meals[0],
-        id: dateAfter + "-LUNCH",
-        day: dateAfter,
-        price: 40000,
-        budgetPriceCap: undefined,
-      },
-    ],
-    { dailyBudget: 100000, budget: 200000 },
-  );
-  assert.deepEqual(
-    daily.map((meal) => meal.price),
-    [50000, 50000, 40000],
-  );
-  const meatRow = fixture.rows.find((row) => row.ingredient_id === "meat")!;
-  meatRow.planned = "150";
-  meatRow.received = "150";
-  const scarce = await loadWeeklyPlanner(fixture.db, "pack");
   await assert.rejects(
-    () => proposeWeeklyMeals(scarce, profile),
-    /dùng chung nguyên liệu/,
-  );
-});
-
-test("A Monday delivery funds a later meal and swaps while checkout still checks actual stock", async () => {
-  const fixture = localFixture();
-  if (day !== week) {
-    fixture.rows.push(
-      ...fixture.rows.map((row) => ({
-        ...row,
-        day: week,
-        received: "0",
-      })),
-    );
-    for (const row of fixture.rows.filter((item) => item.day === day))
-      row.planned = "0";
-  }
-  fixture.rows.find((row) => row.ingredient_id === "meat")!.received = "80";
-  const ctx = await loadWeeklyPlanner(fixture.db, "pack");
-  // Real mode rejects when daily received stock is insufficient even if weekly planned stock is 2000
-  await assert.rejects(
-    () =>
-      proposeWeeklyMeals(
-        ctx,
-        { ...profile, slots: [lunch] },
-        async () => ({ value: null, status: "Gợi ý theo tiêu chí" }),
-      ),
-    /thực nhập chưa đủ/,
-  );
-
-  const plan = await proposeWeeklyMeals(
-    ctx,
-    { ...profile, slots: [lunch] },
-    async () => ({ value: null, status: "Gợi ý theo tiêu chí" }),
-    { useForecast: true },
+    () => proposeWeeklyMeals(ctx, { ...profile, budget: 100000, dailyBudget: 100000 },
+      async () => ({ value: null, status: "Gợi ý theo tiêu chí" })),
+    /ngân sách/,
   );
   const data: DraftData = {
-    source: "PERSONALIZED",
-    title: "Thực đơn",
-    servings: 1,
-    meals: plan.meals,
-    weeklyPlan: plan.settings,
-    target: plan.target,
-    preferences: profile,
-    subtotal: 70000,
-    shipping: 15000,
-    total: 85000,
+    source: "PERSONALIZED", title: "Thực đơn", servings: 1,
+    meals: plan.meals, weeklyPlan: plan.settings, preferences: profile,
+    target: plan.target, subtotal: 140000, shipping: 30000, total: 170000,
   };
-  // Demo bypass mode: even when actual stock is insufficient, open published meals remain orderable
-  const demoMeal = refreshWeeklyMeals(ctx, data, false, {
-    bypassActualStock: true,
-  })[0];
-  assert.equal(demoMeal.orderable, true);
-  assert.equal(demoMeal.menuState, "OPEN");
+  assert.ok(!weeklyReplacementOptions(ctx, data, data.meals[1]).some(
+    (option) => option.meal.recipeId === "expensive",
+  ));
+  assert.equal(planFitsBudget(plan.meals, { budget: 140000, dailyBudget: 140000 }), true);
+  assert.equal(planFitsBudget(plan.meals, { budget: 200000, dailyBudget: 100000 }), false);
+  assert.equal(planFitsBudget(plan.meals, { budget: 139999 }), false);
+  const legacy = { ...data, weeklyPlan: { ...plan.settings, capBudget: true },
+    preferences: { ...profile, budget: 100000 },
+    meals: plan.meals.map((meal) => ({ ...meal, price: 50000, budgetPriceCap: 50000 })),
+  };
+  assert.throws(() => refreshWeeklyMeals(ctx, legacy, true), /ngân sách/);
+  for (const row of fixture.rows) { row.planned = "0"; row.received = "0"; }
+  const noStock = await loadWeeklyPlanner(fixture.db, "pack");
+  const withoutStock = await proposeWeeklyMeals(noStock, profile, async () => ({ value: null, status: "Gợi ý theo tiêu chí" }));
+  assert.equal(withoutStock.meals.length, profile.slots.length);
+});
 
-  // Strict real stock mode flags PENDING_STOCK
-  const pendingMeal = refreshWeeklyMeals(ctx, data, true, {
-    bypassActualStock: false,
-  })[0];
-  assert.equal(pendingMeal.orderable, false);
-  assert.equal(pendingMeal.menuState, "PENDING_STOCK");
-  assert.match(pendingMeal.availabilityReason ?? "", /chưa thực nhập đủ/);
-  const yesterday = addDays(day, -1);
-  assert.deepEqual(
-    weeklyMealAvailability(ctx, {
-      ...pendingMeal,
-      day: yesterday,
-      deliveryDay: yesterday,
-    }),
-    {
-      orderable: false,
-      menuState: "EXPIRED",
-      availabilityReason: "Ngày ăn đã qua.",
-    },
-  );
-  assert.throws(
-    () =>
-      refreshWeeklyMeals(ctx, data, false, {
-        bypassActualStock: false,
-      }),
-    /chưa đủ/,
-  );
-  assert.equal(weeklyReplacementOptions(ctx, data, plan.meals[0]).length, 0);
-  fixture.rows.find((row) => row.ingredient_id === "meat")!.received = "2000";
-  const ctxWithStock = await loadWeeklyPlanner(fixture.db, "pack");
-  assert.ok(
-    weeklyReplacementOptions(ctxWithStock, data, plan.meals[0]).some(
-      (item) =>
-        item.meal.recipeId === "alternative" &&
-        item.meal.menuState === "OPEN" &&
-        item.meal.orderable,
-    ),
-  );
+test("Published meals can be purchased and swapped without stock, and expired dates are excluded", async () => {
+  const fixture = localFixture();
+  fixture.rows.length = 0;
+  const ctx = await loadWeeklyPlanner(fixture.db, "pack");
+  const plan = await proposeWeeklyMeals(ctx, { ...profile, slots: [lunch] },
+    async () => ({ value: null, status: "Gợi ý theo tiêu chí" }));
+  const data: DraftData = {
+    source: "PERSONALIZED", title: "Thực đơn", servings: 1, meals: plan.meals,
+    weeklyPlan: plan.settings, target: plan.target, preferences: profile,
+    subtotal: 70000, shipping: 15000, total: 85000,
+  };
+  const [meal] = refreshWeeklyMeals(ctx, data, false);
+  assert.equal(meal.orderable, true);
+  assert.equal(meal.menuState, "OPEN");
+  assert.equal(weeklyMealAvailability(ctx, { ...meal, deliveryDay: addDays(meal.day, 1) }).orderable, false);
+  const yesterday = addDays(today(), -1);
+  assert.equal(weeklyMealAvailability(ctx, { ...meal, day: yesterday, deliveryDay: yesterday }).menuState, "EXPIRED");
+  assert.ok(weeklyReplacementOptions(ctx, data, meal).some((option) => option.meal.orderable));
 });
 
 test("Weekly planner rounds scaled part quantities to whole integers", () => {
@@ -605,33 +314,6 @@ test("Weekly planner rounds scaled part quantities to whole integers", () => {
     assert.equal(Number.isInteger(part.quantity), true);
     assert.ok(part.quantity >= 1);
   }
-});
-
-test("Weekly planning counts portions on different days against one delivery", async () => {
-  const fixture = localFixture();
-  for (const row of fixture.rows) {
-    row.day = week;
-    if (row.ingredient_id === "meat") row.planned = "150";
-  }
-  const ctx = await loadWeeklyPlanner(fixture.db, "pack");
-  const target = weeklyCalorieTarget(profile);
-  const meals = [2, 4].map((index) => {
-    const deliveryDay = addDays(week, index);
-    const result = personalizedWeeklyMeal(
-      ctx.recipes.find((recipe) => recipe.id === "base")!,
-      ctx.ingredients,
-      profile,
-      { day: deliveryDay, meal: "LUNCH" },
-      target,
-    );
-    assert.ok("meal" in result);
-    assertWeeklyCombination(ctx, [result.meal], profile.budget, true);
-    return result.meal;
-  });
-  assert.throws(
-    () => assertWeeklyCombination(ctx, meals, profile.budget, true),
-    /dự kiến chưa đủ/,
-  );
 });
 
 test("Planner price applies the dish margin to variable ingredient cost and fixed cost once", () => {

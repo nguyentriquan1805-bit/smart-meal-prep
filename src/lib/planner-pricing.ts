@@ -65,57 +65,36 @@ export function plannerMealPrice(
   return Math.max(1, price);
 }
 
-export function capMealPrice(meal: Meal, limit: number): Meal {
-  const ceiling = Math.min(meal.budgetPriceCap ?? Infinity, Math.max(0, limit));
-  return meal.price > ceiling || meal.budgetPriceCap !== undefined
-    ? { ...meal, price: Math.min(meal.price, ceiling), budgetPriceCap: ceiling }
-    : meal;
-}
-
-function capMealGroup(meals: Meal[], limit: number) {
-  const subtotal = meals.reduce((sum, meal) => sum + meal.price, 0);
-  if (subtotal <= limit) return meals;
-  // Divide the cap proportionally, assigning whole đồng without losing any
-  // of the agreed total. The order is the saved lunch/dinner schedule.
-  let cumulative = 0;
-  let charged = 0;
-  return meals.map((meal, index) => {
-    cumulative += meal.price;
-    const next =
-      index === meals.length - 1
-        ? limit
-        : Math.floor((cumulative * limit) / subtotal);
-    const result = capMealPrice(meal, next - charged);
-    charged = next;
-    return result;
-  });
-}
-
-export function capPlanPrices(
+export function planFitsBudget(
   meals: Meal[],
-  { budget, dailyBudget }: Pick<PlanPreferences, "budget" | "dailyBudget">,
+  { budget, dailyBudget, mealBudget }: Pick<PlanPreferences, "budget" | "dailyBudget" | "mealBudget">,
 ) {
-  if (dailyBudget === undefined) return capMealGroup(meals, budget);
-  const capped = new Map<string, Meal>();
-  for (const day of new Set(meals.map((meal) => meal.day))) {
-    for (const meal of capMealGroup(
-      meals.filter((m) => m.day === day),
-      dailyBudget,
-    ))
-      capped.set(meal.id, meal);
+  if (
+    !Number.isSafeInteger(budget) || budget <= 0 ||
+    meals.some((meal) => !Number.isSafeInteger(meal.price) || meal.price <= 0) ||
+    meals.reduce((sum, meal) => sum + meal.price, 0) > budget
+  ) return false;
+  if (mealBudget !== undefined &&
+      (!Number.isSafeInteger(mealBudget) || mealBudget <= 0 || meals.some((meal) => meal.price > mealBudget)))
+    return false;
+  if (dailyBudget !== undefined) {
+    if (!Number.isSafeInteger(dailyBudget) || dailyBudget <= 0) return false;
+    const totals = new Map<string, number>();
+    for (const meal of meals) {
+      const total = (totals.get(meal.day) ?? 0) + meal.price;
+      if (total > dailyBudget) return false;
+      totals.set(meal.day, total);
+    }
   }
-  return capMealGroup(
-    meals.map((meal) => capped.get(meal.id)!),
-    budget,
-  );
+  return true;
 }
 
 export function remainingMealBudget(
   meals: Meal[],
   day: string,
-  { budget, dailyBudget }: Pick<PlanPreferences, "budget" | "dailyBudget">,
+  { budget, dailyBudget, mealBudget }: Pick<PlanPreferences, "budget" | "dailyBudget" | "mealBudget">,
 ) {
-  const remaining = budget - meals.reduce((sum, meal) => sum + meal.price, 0);
+  const remaining = Math.min(mealBudget ?? Infinity, budget - meals.reduce((sum, meal) => sum + meal.price, 0));
   if (dailyBudget === undefined) return remaining;
   const daySubtotal = meals.reduce(
     (sum, meal) => sum + (meal.day === day ? meal.price : 0),

@@ -1,7 +1,6 @@
 import {
   recordReceipt,
   refreshShortageIssues,
-  invalidateStockSales,
 } from "./stock-workflow";
 import { z } from "zod";
 import type { DB } from "./db";
@@ -194,23 +193,6 @@ export async function reconcileInventory(
   const changed = changedIds.size > 0 || !wasConfirmed;
   const pricedRows = input.rows.filter((row) => row.prices);
   await saveIngredientPrices(db, pricedRows);
-  if (changed) {
-    const pantry = ingredients.some(
-      (i) => changedIds.has(i.id) && i.inventory_mode === "PANTRY",
-    );
-    await invalidateStockSales(db, input.day, pantry);
-    await db.query(
-      "DELETE FROM kitchen_menu_days WHERE day=$1 OR ($2 AND day>$1)",
-      [input.day, pantry],
-    );
-    await db.query(
-      "UPDATE meal_kits SET active=false WHERE COALESCE(data->>'directSale','false')!='true' AND (data->>'inventoryDay'=$1 OR ($2 AND data->>'inventoryDay'>$1))",
-      [input.day, pantry],
-    );
-    await db.query(
-      "UPDATE kitchen_menu_cycles c SET status=CASE WHEN (SELECT count(*) FROM kitchen_menu_days d WHERE d.cycle_id=c.id)=7 THEN 'PUBLISHED' ELSE 'DRAFT' END WHERE status!='ARCHIVED'",
-    );
-  }
   if (changed || pricedRows.length)
     await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
   await refreshShortageIssues(db, actor);

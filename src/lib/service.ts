@@ -41,7 +41,6 @@ import {
   addDays,
   today,
   calculateMeal,
-  demands,
   totals,
   tdee,
   sameQuote,
@@ -50,13 +49,6 @@ import {
   weekStart,
 } from "./domain";
 import {
-  inventoryAllocations,
-  inventoryBudget,
-  inventoryFailures,
-  inventoryFailuresFromSnapshot,
-  inventoryRows,
-  lockInventory,
-  reserveInventory,
   inventorySnapshot,
   menuStock,
 } from "./inventory";
@@ -65,7 +57,6 @@ import { sourceIngredientIssues } from "./ingredient-match";
 import { callAI, validSelections, planOutputSchema } from "./ai";
 import { mealEnergyShare, quizPlanNotes } from "./quiz";
 import {
-  assertWeeklyCombination,
   loadWeeklyPlanner,
   proposeWeeklyMeals,
   rankWeeklyReplacements,
@@ -73,6 +64,7 @@ import {
   weeklyMealAvailability,
   weeklyReplacementOptions,
 } from "./weekly-planner";
+import { planFitsBudget } from "./planner-pricing";
 import type {
   Ingredient,
   Recipe,
@@ -190,24 +182,12 @@ export async function catalog(
     publishedSlots,
   };
 }
-async function hasInventoryStockTable(db: DB) {
-  try {
-    const res = await db.query(
-      "SELECT to_regclass('public.inventory_stock') AS tbl",
-    );
-    return Boolean(res.rows[0]?.tbl);
-  } catch {
-    return false;
-  }
-}
-
 export async function availability(
   db: DB,
   meals: Meal[],
   lock = false,
   weeklyPlan?: DraftData["weeklyPlan"],
 ) {
-  if (lock) await lockInventory(db);
   if (weeklyPlan) {
     try {
       const context = await loadWeeklyPlanner(
@@ -215,13 +195,10 @@ export async function availability(
         weeklyPlan.packId,
         weeklyPlan.revision,
       );
-      const failures = meals.flatMap((meal) => {
-        const { availabilityReason } = weeklyMealAvailability(context, meal);
+      return meals.flatMap((meal) => {
+        const { availabilityReason } = weeklyMealAvailability(context, meal, Date.now());
         return availabilityReason ? [availabilityReason] : [];
       });
-      if (failures.length) return failures;
-      assertWeeklyCombination(context, meals, Infinity, false);
-      return [];
     } catch (error) {
       if (error instanceof AppError) return [error.message];
       throw error;
@@ -233,30 +210,12 @@ export async function availability(
   const offers = await offeredRecipes(db);
   const regularMeals = meals.filter((m) => m.originKind !== "WEEKLY_PACK");
   const packMeals = meals.filter((m) => m.originKind === "WEEKLY_PACK");
-  const allPurchasable = [...regularMeals, ...packMeals];
-  const checkRealStock =
-    !DEMO_CONFIG.bypassActualStockForPurchase &&
-    (await hasInventoryStockTable(db));
-  const nonDirectMeals = !checkRealStock
-    ? []
-    : regularMeals.filter(
-        (meal) =>
-          !offers.some(
-            (recipe) =>
-              recipe.id === meal.recipeId &&
-              recipe.version === meal.version &&
-              recipe.data.directSale &&
-              (meal.originKind === "DISH" ||
-                (recipe.data.menuSlot?.day === meal.day &&
-                  recipe.data.menuSlot?.meal === meal.meal)),
-          ),
-      );
-  const failures = [
-    ...(checkRealStock && allPurchasable.length
-      ? await inventoryFailures(db, allPurchasable)
-      : []),
-    ...(nonDirectMeals.length ? await serviceFailures(db, nonDirectMeals, lock) : []),
-  ];
+  const nonDirectMeals = regularMeals.filter((meal) =>
+    offers.some((recipe) => recipe.id === meal.recipeId && !recipe.data.directSale),
+  );
+  const failures = nonDirectMeals.length
+    ? await serviceFailures(db, nonDirectMeals, lock)
+    : [];
   for (const meal of packMeals) {
     if (meal.day < today()) {
       failures.push(`${meal.name} (${dateLabel(meal.day)}): ngày ăn đã qua.`);
@@ -298,16 +257,8 @@ export async function availability(
         `${meal.name} (${dateLabel(meal.day)}): bữa chưa mở bán hoặc phiên bản món đã thay đổi.`,
       );
   }
-  for (const meal of nonDirectMeals) {
-    const scheduled = meal.stockDay;
-    if (scheduled && scheduled !== meal.deliveryDay)
-      failures.push(
-        `${meal.name}: món chỉ dùng nguyên liệu của ngày ${scheduled}.`,
-      );
-  }
-  const shiftCheckMeals = checkRealStock ? allPurchasable : [];
   for (const key of [
-    ...new Set(shiftCheckMeals.map((m) => m.deliveryDay + "|" + m.shift)),
+    ...new Set(meals.map((m) => m.deliveryDay + "|" + m.shift)),
   ].sort()) {
     const [day, shift] = key.split("|");
     const r = await db.query(
@@ -617,15 +568,15 @@ export async function cartQuote(
   });
 }
 export async function getCartAvailability(
-  { recipes, ingredients, catalogDay }: Pick<
+  { recipes, catalogDay }: Pick<
     Awaited<ReturnType<typeof publicCatalog>>,
-    "recipes" | "ingredients" | "catalogDay"
+    "recipes" | "catalogDay"
   >,
   db: DB = pool,
 ): Promise<Required<Pick<ViewData, "cartStockMap" | "slotStates">>> {
   const cartRecipes = recipes.filter(
     ({ data }) =>
-      (data.menuState === "OPEN" || data.menuState === "PENDING_STOCK") &&
+      data.menuState === "OPEN" &&
       (DEMO_CONFIG.allowPastMenuItemsInDemo ||
         !data.menuSlot ||
         data.menuSlot.day >= catalogDay),
@@ -640,15 +591,7 @@ export async function getCartAvailability(
     days.add(scheduledDay);
     days.add(resolveBookableSlot(scheduledDay, meal).day);
   }
-  const checkRealStock =
-    cartRecipes.length > 0 &&
-    !DEMO_CONFIG.bypassActualStockForPurchase &&
-    (await hasInventoryStockTable(db));
-  const [slotStates, stockRows, allocations] = await Promise.all([
-    getDeliverySlotStates(db, [...days]),
-    checkRealStock ? inventoryRows(db) : [],
-    checkRealStock ? inventoryAllocations(db) : [],
-  ]);
+  const slotStates = await getDeliverySlotStates(db, [...days]);
   const capacityByDay = new Map<string, number>();
   for (const slot of slotStates) {
     if (!slot.available) continue;
@@ -657,38 +600,13 @@ export async function getCartAvailability(
       (capacityByDay.get(slot.day) ?? 0) + slot.remaining,
     );
   }
-  const budgetCache = new Map<string, Map<string, number>>();
-  const receiptDays = new Set(
-    stockRows.filter((row) => row.actual_confirmed).map((row) => row.day),
-  );
   const cartStockMap: NonNullable<ViewData["cartStockMap"]> = {};
   for (const recipe of cartRecipes) {
     for (const day of days) {
-      const lowStock =
-        checkRealStock &&
-        inventoryFailuresFromSnapshot(
-          stockRows,
-          allocations,
-          [
-            calculateMeal(recipe, ingredients, 1, {
-              day,
-              meal: recipe.data.menuSlot?.meal ?? "DINNER",
-            }),
-          ],
-          budgetCache,
-        ).length > 0;
       const capacityRemaining = capacityByDay.get(day) ?? 0;
       cartStockMap[`${recipe.id}|${day}`] = {
-        stockStatus: lowStock ? "LOW_OR_ZERO_DEMO" : "IN_STOCK",
-        note: lowStock
-          ? receiptDays.has(day)
-            ? `Nguyên liệu thực nhập chưa đủ cho ngày ${dateLabel(day)}`
-            : `Bếp chưa xác nhận thực nhập cho ngày ${dateLabel(day)}`
-          : capacityRemaining === 0
-            ? "Không còn khung giao khả dụng trong ngày"
-            : checkRealStock
-              ? "Đủ nguyên liệu tươi trong bếp"
-              : "",
+        stockStatus: "IN_STOCK",
+        note: capacityRemaining === 0 ? "Không còn khung giao khả dụng trong ngày" : "",
         capacityRemaining,
       };
     }
@@ -698,35 +616,11 @@ export async function getCartAvailability(
 
 export async function publicCatalog(db: DB = pool) {
   const c = await catalog(db);
-  const checkRealStock =
-    !DEMO_CONFIG.bypassActualStockForPurchase &&
-    (await hasInventoryStockTable(db));
-  const [planning, curated, previews, stockRows, allocations, shiftRows] =
-    await Promise.all([
-      offeredRecipes(db, true),
-      curationData(db, true),
-      reviewedWeekMenu(db),
-      checkRealStock ? inventoryRows(db) : Promise.resolve([]),
-      checkRealStock ? inventoryAllocations(db) : Promise.resolve([]),
-      checkRealStock
-        ? db.query(
-            "SELECT day, shift, booked, capacity FROM delivery_shifts WHERE day >= $1",
-            [today()],
-          )
-        : Promise.resolve({ rows: [] as { day: string; shift: string; booked: number; capacity: number }[] }),
-    ]);
-  const budgetCache = new Map<string, Map<string, number>>();
-  const budgetForDay = (day: string) => {
-    let b = budgetCache.get(day);
-    if (!b) {
-      b = inventoryBudget(stockRows, allocations, day, false);
-      budgetCache.set(day, b);
-    }
-    return b;
-  };
-  const shiftMap = new Map(
-    shiftRows.rows.map((s) => [`${s.day}|${s.shift}`, s]),
-  );
+  const [planning, curated, previews] = await Promise.all([
+    offeredRecipes(db, true),
+    curationData(db, true),
+    reviewedWeekMenu(db),
+  ]);
   const kits = await Promise.all(
     c.kits.map(async (k) => ({
       ...k,
@@ -748,23 +642,7 @@ export async function publicCatalog(db: DB = pool) {
                     },
                   ),
                 );
-                let failures: string[] = [];
-                if (!k.data.directSale) {
-                  failures = await availability(db, meals);
-                } else if (checkRealStock) {
-                  failures = inventoryFailuresFromSnapshot(
-                    stockRows,
-                    allocations,
-                    meals,
-                    budgetCache,
-                  );
-                  for (const m of meals) {
-                    const sh = shiftMap.get(`${m.deliveryDay}|${m.shift}`);
-                    if (m.deliveryDay < today() || (sh && sh.booked >= sh.capacity)) {
-                      failures.push(`${dateLabel(m.deliveryDay)}: ca giao đã hết chỗ.`);
-                    }
-                  }
-                }
+                const failures = await availability(db, meals);
                 return {
                   day,
                   available: !failures.length,
@@ -776,29 +654,6 @@ export async function publicCatalog(db: DB = pool) {
       ),
     })),
   );
-  const applyActualDailyStock = (list: Recipe[]) => {
-    if (!checkRealStock) return list;
-    return list.map((r) => {
-      if (r.data.menuState !== "OPEN") return r;
-      const rawDay = r.data.menuSlot?.day ?? r.data.openDays[0] ?? today();
-      const checkDay =
-        rawDay < today() && DEMO_CONFIG.allowPastMenuItemsInDemo
-          ? nextWeekdayOccurrence(rawDay)
-          : rawDay;
-      if (checkDay < today()) return r;
-      const meal = calculateMeal(r, c.ingredients, 1, {
-        day: checkDay,
-        meal: r.data.menuSlot?.meal ?? "DINNER",
-      });
-      const budget = budgetForDay(checkDay);
-      const short = demands([meal]).some(
-        (need) => (budget.get(need.ingredientId) ?? 0) + 1e-8 < need.quantity,
-      );
-      return short
-        ? { ...r, data: { ...r.data, menuState: "PENDING_STOCK" } }
-        : r;
-    });
-  };
   const offerKey = (recipe: Recipe) =>
     `${recipe.data.sourceRecipeId ?? recipe.id}|${recipe.data.menuSlot?.day}|${recipe.data.menuSlot?.meal}`;
   const rawMenuRecipes = [...c.recipes];
@@ -812,12 +667,10 @@ export async function publicCatalog(db: DB = pool) {
     )
       rawMenuRecipes.push(recipe);
   }
-  const stockedRecipes = applyActualDailyStock(c.recipes);
-  const menuRecipes = applyActualDailyStock(rawMenuRecipes);
   return {
     catalogDay: today(),
-    recipes: stockedRecipes,
-    menuRecipes,
+    recipes: c.recipes,
+    menuRecipes: rawMenuRecipes,
     ingredients: c.ingredients,
     kits,
     weeklyPackages: curated.packages,
@@ -861,7 +714,7 @@ export async function getOwned(
         );
         data.meals = data.meals.map((meal) => ({
           ...meal,
-          ...weeklyMealAvailability(context, meal),
+          ...weeklyMealAvailability(context, meal, Date.now()),
         }));
       } catch (error) {
         if (!(error instanceof AppError)) throw error;
@@ -1018,6 +871,9 @@ export async function refreshQuote(
           `${m.name} ngày ${dateLabel(m.day)} đã ngừng bán. Quay lại thực đơn để đổi bữa này.`,
           409,
         );
+      const preferences = data.preferences || data.profile;
+      if (preferences && !fitsProfile(r, preferences, c.ingredients))
+        throw new AppError(`${m.name} không còn đạt điều kiện đã chọn.`, 409);
       const meal = calculateMeal(
         r,
         c.ingredients,
@@ -1036,6 +892,9 @@ export async function refreshQuote(
       };
     });
     fresh = totals({ ...data, meals });
+    const preferences = data.preferences || data.profile;
+    if (preferences && !planFitsBudget(meals, preferences))
+      throw new AppError("Giá mới vượt ngân sách đã chọn.", 409);
   }
   if (data.deliverySpeed) fresh.deliverySpeed = data.deliverySpeed;
   if (data.deliveryNote !== undefined) fresh.deliveryNote = data.deliveryNote;
@@ -1122,6 +981,7 @@ export async function createPlan(
         minutes: p.minutes,
         budget: p.budget,
         dailyBudget: p.dailyBudget,
+        mealBudget: p.mealBudget,
         diet: p.diet,
       },
       ...(p.save ? { profile: p } : {}),
@@ -1212,7 +1072,7 @@ export async function createPlan(
       };
     }) || null;
   let aiStatus = ai.status;
-  if (meals && meals.reduce((n, m) => n + m.price, 0) > p.budget) meals = null;
+  if (meals && !planFitsBudget(meals, p)) meals = null;
   if (!meals) {
     if (ai.value) aiStatus = "Gợi ý theo tiêu chí · kết quả AI không hợp lệ";
     let attempts = 0;
@@ -1227,7 +1087,7 @@ export async function createPlan(
           chosen.filter((m) => m.recipeId === b.recipeId).length * 35,
       );
       for (const m of options) {
-        if (cost + m.price > p.budget) continue;
+        if (cost + m.price > p.budget || !planFitsBudget([...chosen, m], p)) continue;
         const next = [
           ...chosen,
           { ...m, reason: "Phù hợp lịch, khẩu vị và ngân sách đã chọn." },
@@ -1266,6 +1126,8 @@ export async function createPlan(
       avoid: p.avoid,
       minutes: p.minutes,
       budget: p.budget,
+      dailyBudget: p.dailyBudget,
+      mealBudget: p.mealBudget,
     },
     planNotes: quizPlanNotes(p),
     target,
@@ -1379,7 +1241,7 @@ export async function replacementOptions(
     };
     const meals = data.meals.map((x) => (x.id === slotId ? m : x));
     const total = meals.reduce((n, m) => n + m.price, 0);
-    if (p && total > p.budget) continue;
+    if (p && !planFitsBudget(meals, p)) continue;
     options.push({ meal: m, subtotal: total, delta: total - data.subtotal });
   }
   options.sort(
@@ -1438,7 +1300,6 @@ export async function replaceMeal(
     const slot = data.meals.find((m) => m.id === slotId);
     if (!slot) throw new AppError("Không tìm thấy bữa ăn.");
     if (data.weeklyPlan) {
-      await lockInventory(db);
       const context = await loadWeeklyPlanner(
         db,
         data.weeklyPlan.packId,
@@ -1505,8 +1366,8 @@ export async function replaceMeal(
     };
     data.meals = data.meals.map((m) => (m.id === slotId ? replacement : m));
     totals(data);
-    if (preferences && data.subtotal > preferences.budget)
-      throw new AppError("Giá mới vượt ngân sách tiền kit.", 409);
+    if (preferences && !planFitsBudget(data.meals, preferences))
+      throw new AppError("Giá mới vượt ngân sách đã chọn.", 409);
     await db.query("UPDATE plans SET data=$1,revision=revision+1 WHERE id=$2", [
       data,
       id,
@@ -1519,9 +1380,9 @@ export async function replaceMeal(
   };
   return providedDb ? execute(providedDb) : transaction(execute);
 }
-export async function confirmOrder(s: Session, id: string, rawAddress: unknown) {
+export async function confirmOrder(s: Session, id: string, rawAddress: unknown, testDb?: DB) {
   if (!s.user) throw new AppError("Vui lòng đăng nhập.", 401);
-  return transaction(async (db) => {
+  const execute = async (db: DB) => {
     const existing = await db.query(
       "SELECT id FROM orders WHERE draft_id=$1 AND user_id=$2",
       [id, s.user!.id],
@@ -1548,7 +1409,6 @@ export async function confirmOrder(s: Session, id: string, rawAddress: unknown) 
         ? addressSchema.parse(data.defaultAddress)
         : addressSchema.parse(rawPrimary);
 
-    await lockInventory(db);
     const fresh = await refreshQuote(data, db, true);
     const failures = await availability(
       db,
@@ -1614,8 +1474,7 @@ export async function confirmOrder(s: Session, id: string, rawAddress: unknown) 
     });
 
     const primaryOrderAddress = deliveryEntries[0]?.legAddress ?? defaultAddr;
-    const isDemoOrder = DEMO_CONFIG.demoOrdersWithoutStockHold;
-    const snapshot = { ...fresh, demoMode: isDemoOrder };
+    const snapshot = { ...fresh };
     delete snapshot.profile;
     delete snapshot.preferences;
 
@@ -1636,9 +1495,6 @@ export async function confirmOrder(s: Session, id: string, rawAddress: unknown) 
       db,
       legs.map((leg) => ({ day: leg.day, shift: leg.shift })),
     );
-    if (!isDemoOrder) {
-      await reserveInventory(db, orderId, fresh.meals);
-    }
     await adjustServiceCapacity(db, fresh.meals, 1);
     for (const { deliveryId, leg, legAddress } of deliveryEntries) {
       await db.query(
@@ -1672,7 +1528,8 @@ export async function confirmOrder(s: Session, id: string, rawAddress: unknown) 
       fresh.meals.length,
     );
     return { id: orderId, bonusCode };
-  });
+  };
+  return testDb ? execute(testDb) : transaction(execute);
 }
 export async function getOrders(s: Session, kitchen = false) {
   const r = await pool.query(

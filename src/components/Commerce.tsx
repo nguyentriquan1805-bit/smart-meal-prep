@@ -18,7 +18,6 @@ import {
   groupDeliveryLegs,
   isWindowExpired,
   resolveWindow,
-  sameDeliveryAddress,
   windowLabel,
 } from "@/lib/delivery-config";
 import type { FlaggedSlot } from "@/lib/delivery-service";
@@ -55,7 +54,6 @@ import AuthForm from "./AuthForm";
 import {
   AddressPickerDrawer,
   RescheduleOrderDrawer,
-  SharedAddressDrawer,
   TimeWindowPickerDrawer,
 } from "./DeliveryPickers";
 import {
@@ -68,10 +66,9 @@ import {
 } from "./CheckoutPaymentModals";
 
 const planMealStatusLabels: Record<string, string> = {
-  EXPIRED: "Đã qua ngày",
+  EXPIRED: "Đã hết lịch nhận",
   PREVIEW: "Chưa mở bán",
   NEEDS_REVIEW: "Bếp đang kiểm tra",
-  PENDING_STOCK: "Chưa đủ nguyên liệu",
 };
 
 export function Plan({
@@ -348,7 +345,7 @@ export function Plan({
                 tone="green"
                 label={
                   data.weeklyPlan
-                    ? "Đang tìm món phù hợp với nguyên liệu dự kiến…"
+                    ? "Đang tìm món phù hợp trong thực đơn tuần…"
                     : "Đang tìm món và kiểm tra nguyên liệu của cả thực đơn…"
                 }
               />
@@ -478,14 +475,8 @@ export function Checkout({
     mealTypes: ("LUNCH" | "DINNER")[];
     currentWindow: DeliveryWindowId;
   } | null>(null);
-  const [sharedPrompt, setSharedPrompt] = useState<{
-    day: string;
-    targetWindow: DeliveryWindowId;
-    candidates: DeliveryAddress[];
-    pendingInput: Record<string, unknown>;
-  } | null>(null);
-
   const defaultAddr = data.defaultAddress ?? null;
+  const defaultAddressLine = formatAddressLine(defaultAddr);
   const legs = groupDeliveryLegs(data.meals, defaultAddr);
   const hasAddress = Boolean(
     defaultAddr || legs.some((l) => Boolean(l.address)),
@@ -546,13 +537,7 @@ export function Checkout({
     try {
       const r = await api(`drafts/${initial.id}/deliveries`, payload);
       if (r.needsSharedAddress) {
-        setSharedPrompt({
-          day: r.needsSharedAddress.day,
-          targetWindow: r.needsSharedAddress.targetWindow,
-          candidates: r.needsSharedAddress.candidates,
-          pendingInput: payload,
-        });
-        return false;
+        throw new Error("Chọn khung giờ riêng cho bữa tối để tiếp tục.");
       }
       setData(r.data);
       if (r.slotStates) setSlotStates(r.slotStates);
@@ -910,6 +895,7 @@ export function Checkout({
 
   const slotPicker = slotDrawer && (
     <TimeWindowPickerDrawer
+      key={slotDrawer.legKey}
       inline
       title={`Chọn khung giờ · ${dateLabel(slotDrawer.day)}`}
       day={slotDrawer.day}
@@ -1030,7 +1016,7 @@ export function Checkout({
                     </span>
                     <div className="ap-grab-addr-info">
                       <p className="ap-addr-street">
-                        {formatAddressLine(defaultAddr)}
+                        {defaultAddressLine}
                       </p>
                       <p className="ap-addr-title-line">
                         <span className="ap-addr-badge">
@@ -1076,17 +1062,6 @@ export function Checkout({
             <h2 id="checkout-schedule-heading">
               {user ? "Lịch nhận hàng" : "Lịch nhận hàng dự kiến"}
             </h2>
-            <p className={checkoutStyles.scheduleHelp}>
-              Các món cùng ngày, cùng khung giờ và cùng địa chỉ được gộp vào một
-              lượt giao.{" "}
-              {user && (
-                <>
-                  Phí mỗi lượt theo lựa chọn hiện tại là{" "}
-                  <strong>{currency(speedSpec.fee)}</strong>.
-                </>
-              )}
-            </p>
-
             {user && (
               <div
                 className="ap-speed-grid"
@@ -1124,14 +1099,6 @@ export function Checkout({
               {daysOrdered.map((day) => {
                 const dayLegs = legs.filter((l) => l.day === day);
                 const dayFlags = flaggedSlots.filter((f) => f.day === day);
-                const dayHasSeparateLunchAndDinner =
-                  dayLegs.length > 1 &&
-                  dayLegs.some((l) =>
-                    l.meals.some((m) => m.meal === "LUNCH"),
-                  ) &&
-                  dayLegs.some((l) =>
-                    l.meals.every((m) => m.meal === "DINNER"),
-                  );
                 return (
                   <section className="ap-schedule-day" key={day}>
                     <div className="ap-schedule-day-head">
@@ -1155,13 +1122,7 @@ export function Checkout({
                         ...new Set(leg.meals.map((m) => m.meal)),
                       ];
                       const legAddr = leg.address ?? defaultAddr;
-                      const onlyDinner = leg.meals.every(
-                        (m) => m.meal === "DINNER",
-                      );
-                      const isDiffFromDefault =
-                        legAddr &&
-                        defaultAddr &&
-                        !sameDeliveryAddress(legAddr, defaultAddr);
+                      const legAddressLine = formatAddressLine(leg.address);
 
                       return (
                         <div className="ap-delivery-leg" key={leg.key}>
@@ -1182,6 +1143,7 @@ export function Checkout({
                                   type="button"
                                   className="secondary ap-compact-btn"
                                   disabled={busy}
+                                  aria-label={`Đổi giờ · ${dateLabel(leg.day)} · ${windowLabel(leg.deliveryWindow, leg.shift)}`}
                                   aria-expanded={slotDrawer?.legKey === leg.key}
                                   onClick={() => {
                                     setAddressDrawer(null);
@@ -1199,6 +1161,7 @@ export function Checkout({
                                   type="button"
                                   className="secondary ap-compact-btn"
                                   disabled={busy}
+                                  aria-label={`Đổi địa chỉ · ${dateLabel(leg.day)} · ${windowLabel(leg.deliveryWindow, leg.shift)}`}
                                   aria-expanded={
                                     addressDrawer?.legKey === leg.key
                                   }
@@ -1212,23 +1175,8 @@ export function Checkout({
                                     });
                                   }}
                                 >
-                                  Đổi địa chỉ lượt này
+                                  Đổi địa chỉ
                                 </button>
-                                {onlyDinner && dayHasSeparateLunchAndDinner && (
-                                  <button
-                                    type="button"
-                                    className="text-button"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      void mutateDeliveries({
-                                        day: leg.day,
-                                        mergeDinnerToLunch: true,
-                                      })
-                                    }
-                                  >
-                                    Nhận chung bữa trưa
-                                  </button>
-                                )}
                                 {leg.isMergedLunchDinner && (
                                   <button
                                     type="button"
@@ -1241,29 +1189,19 @@ export function Checkout({
                                       })
                                     }
                                   >
-                                    Tách nhận riêng ca tối
+                                    Tách bữa tối
                                   </button>
                                 )}
                               </div>
                             )}
                           </div>
 
-                          {legAddr && (
+                          {legAddressLine && legAddressLine !== defaultAddressLine && (
                             <p className="ap-leg-address">
-                              <span className="ap-addr-badge subtle">
-                                {legAddr.label || "Địa chỉ"}
-                              </span>{" "}
-                              {legAddr.name} · {formatAddressLine(legAddr)}
-                              {isDiffFromDefault && " (riêng lượt này)"}
+                              Địa chỉ riêng · {legAddressLine}
                             </p>
                           )}
 
-                          {leg.isMergedLunchDinner && (
-                            <p className="ap-merged-note">
-                              Hai bữa trưa và tối được giao chung trong một lượt
-                              này.
-                            </p>
-                          )}
                           {slotDrawer?.legKey === leg.key && slotPicker}
                           {addressDrawer?.legKey === leg.key && addressPicker}
                           <ul
@@ -1276,9 +1214,10 @@ export function Checkout({
                                 <div>
                                   <strong>{meal.name}</strong>
                                   <p className="small">
-                                    Dự kiến nấu {dateLabel(meal.day)} ·{" "}
                                     {mealLabel(meal.meal)} ·{" "}
                                     {meal.servings * (meal.quantity ?? 1)} phần
+                                    {meal.day !== leg.day &&
+                                      ` · Dự kiến nấu ${dateLabel(meal.day)}`}
                                   </p>
                                 </div>
                               </li>
@@ -1536,25 +1475,6 @@ export function Checkout({
         )}
       </div>
 
-      {sharedPrompt && (
-        <SharedAddressDrawer
-          day={sharedPrompt.day}
-          targetWindow={sharedPrompt.targetWindow}
-          candidates={sharedPrompt.candidates}
-          fee={speedSpec.fee}
-          onConfirm={async (chosen) => {
-            await mutateDeliveries(
-              {
-                ...sharedPrompt.pendingInput,
-                sharedAddress: chosen,
-              },
-              true,
-            );
-          }}
-          onClose={() => setSharedPrompt(null)}
-        />
-      )}
-
       <VoucherPickerModal
         open={voucherModalOpen}
         activeCode={data.promoCode}
@@ -1660,7 +1580,6 @@ export function Orders({
   const [reorderOrderId, setReorderOrderId] = useState<string | null>(null);
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderError, setOrderError] = useState("");
-  const [orderMessage, setOrderMessage] = useState("");
   const order = orderId ? orders.find((o) => o.id === orderId) : null;
   if (order) {
     const activeLegs = order.deliveries.filter((d) => d.status !== "CANCELLED");
@@ -1678,6 +1597,7 @@ export function Orders({
       activeLegs.length > 0 &&
       editableLegs.length === activeLegs.length;
     const orderTickets = supportTickets.filter((t) => t.order_id === order.id);
+    const primaryAddressLine = formatAddressLine(order.address);
 
     return (
       <div className={`container page ${accountStyles.orderDetail}`}>
@@ -1693,39 +1613,8 @@ export function Orders({
                 : "Thực đơn cá nhân hóa"}
             </p>
           </div>
-          <span className="status">
-            {statusLabels[order.status] ?? order.status}
-          </span>
         </header>
-        <dl className={accountStyles.orderFacts}>
-          <div>
-            <dt>Ngày đặt</dt>
-            <dd>
-              {new Date(order.created_at).toLocaleDateString("vi-VN", {
-                timeZone: "Asia/Ho_Chi_Minh",
-              })}
-            </dd>
-          </div>
-          <div>
-            <dt>Số món</dt>
-            <dd>{order.snapshot.meals.length} món</dd>
-          </div>
-          <div>
-            <dt>Lịch nhận hàng</dt>
-            <dd>{order.deliveries.length} đợt giao</dd>
-          </div>
-          <div>
-            <dt>Tổng đơn hàng</dt>
-            <dd>{currency(order.total)}</dd>
-          </div>
-        </dl>
         {orderError && <Notice error>{orderError}</Notice>}
-        {orderMessage && <Notice>{orderMessage}</Notice>}
-        <Notice>
-          {order.status === "CANCELLED"
-            ? "Đơn hàng đã được hủy theo yêu cầu trước giờ chốt đơn."
-            : `Đã xác nhận đơn mô phỏng (${statusLabels[order.status] ?? order.status}). Đối chiếu mã đơn, ngày giao và ngày dự kiến nấu theo từng đợt bên dưới.`}
-        </Notice>
         {codes
           .filter((c) => c.source === "MEAL_KIT" && c.source_id === order.id)
           .map((c) => (
@@ -1745,7 +1634,7 @@ export function Orders({
             <h2 id="order-deliveries-title">Lịch nhận hàng &amp; món ăn</h2>
             {order.deliveries.map((d) => {
               const win = resolveWindow(d.delivery_window, d.shift);
-              const legAddress = d.address ?? order.address;
+              const legAddressLine = formatAddressLine(d.address);
               const legMeals = order.snapshot.meals.filter((m) =>
                 m.deliveryId
                   ? m.deliveryId === d.id
@@ -1763,14 +1652,8 @@ export function Orders({
                     <div>
                       <h3>{dateLabel(d.day)}</h3>
                       <p className="ap-order-leg-window">
-                        <strong>Ngày giao hàng: {dateLabel(d.day)}</strong> (
-                        {win.label} ·{" "}
-                        {win.shift === "LUNCH" ? "Ca trưa" : "Ca tối"})
-                        <br />
-                        <span className="small">
-                          Ngày dự kiến nấu: <strong>{dateLabel(d.day)}</strong>
-                          {d.issued_at ? " · Bếp đã xuất nguyên liệu" : ""}
-                        </span>
+                        {windowLabel(win.id, d.shift)}
+                        {d.issued_at && " · Bếp đã xuất nguyên liệu"}
                       </p>
                     </div>
                     <div className="ap-order-leg-actions">
@@ -1786,11 +1669,11 @@ export function Orders({
                       )}
                     </div>
                   </div>
-                  <p className="small">
-                    Giao đến: <strong>{legAddress.label || "Địa chỉ"}</strong> ·{" "}
-                    {legAddress.name} ({legAddress.phone}) —{" "}
-                    {formatAddressLine(legAddress)}
-                  </p>
+                  {legAddressLine && legAddressLine !== primaryAddressLine && (
+                    <p className="small">
+                      Địa chỉ riêng · {legAddressLine}
+                    </p>
+                  )}
                   {legMeals.map((m) => (
                     <article className="meal-row" key={m.id}>
                       <img
@@ -1806,6 +1689,7 @@ export function Orders({
                         <p>
                           {m.servings} phần · {m.totalWeight} g / kit · {m.kcal}{" "}
                           kcal / phần ước tính
+                          {m.day !== d.day && ` · Dự kiến nấu ${dateLabel(m.day)}`}
                         </p>
                         <button
                           type="button"
@@ -1823,25 +1707,66 @@ export function Orders({
             })}
           </section>
           <aside className={accountStyles.stack}>
+            <section className={`ap-account-card ${accountStyles.orderInfo}`}>
+              <h2>Thông tin đơn</h2>
+              <dl className={accountStyles.summaryLines}>
+                <div>
+                  <dt>Mã đơn</dt>
+                  <dd className="num">{order.id}</dd>
+                </div>
+                <div>
+                  <dt>Trạng thái</dt>
+                  <dd>{statusLabels[order.status] ?? order.status}</dd>
+                </div>
+                <div>
+                  <dt>Ngày đặt</dt>
+                  <dd>
+                    {new Date(order.created_at).toLocaleDateString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Số món</dt>
+                  <dd>{order.snapshot.meals.length} món</dd>
+                </div>
+                <div>
+                  <dt>Lịch nhận hàng</dt>
+                  <dd>{order.deliveries.length} đợt giao</dd>
+                </div>
+                <div>
+                  <dt>Tiền món</dt>
+                  <dd>{currency(order.total - order.shipping)}</dd>
+                </div>
+                <div>
+                  <dt>Phí giao</dt>
+                  <dd>{currency(order.shipping)}</dd>
+                </div>
+                <div className={accountStyles.orderTotal}>
+                  <dt>Tổng đơn hàng</dt>
+                  <dd>{currency(order.total)}</dd>
+                </div>
+              </dl>
+              <div className={accountStyles.orderAddress}>
+                <h3>Địa chỉ chính</h3>
+                <p>
+                  <strong>{order.address.name}</strong> · {order.address.phone}
+                </p>
+                <p>{primaryAddressLine}</p>
+                {order.address.note && (
+                  <p className="small">Ghi chú · {order.address.note}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => location.reload()}
+              >
+                Tải lại trạng thái
+              </button>
+            </section>
             <section className={`ap-account-card ${accountStyles.tinted}`}>
               <h2>Thao tác đơn hàng</h2>
-              {editableLegs.length > 1 ? (
-                <a
-                  className="btn secondary full"
-                  href={`#delivery-${editableLegs[0].id}`}
-                >
-                  Chọn đợt giao để đổi lịch
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  className="secondary full"
-                  disabled={!editableLegs.length}
-                  onClick={() => setReschedulingLeg(editableLegs[0] ?? null)}
-                >
-                  Đổi lịch nhận hàng
-                </button>
-              )}
               <button
                 type="button"
                 className={`secondary full ${accountStyles.cancelAction}`}
@@ -1897,54 +1822,6 @@ export function Orders({
                   ))}
                 </ul>
               )}
-            </section>
-            <section className="ap-account-card">
-              <h2>Thông tin đơn</h2>
-              <dl className={accountStyles.summaryLines}>
-                <div>
-                  <dt>Mã đơn</dt>
-                  <dd className="num">{order.id}</dd>
-                </div>
-                <div>
-                  <dt>Trạng thái</dt>
-                  <dd>{statusLabels[order.status]}</dd>
-                </div>
-                <div>
-                  <dt>Tiền món</dt>
-                  <dd>{currency(order.total - order.shipping)}</dd>
-                </div>
-                <div>
-                  <dt>Phí giao · {order.deliveries.length} lượt</dt>
-                  <dd>{currency(order.shipping)}</dd>
-                </div>
-                <div className="total">
-                  <dt>Tổng cộng</dt>
-                  <dd>{currency(order.total)}</dd>
-                </div>
-              </dl>
-              <h3>Địa chỉ chính</h3>
-              <p>
-                <strong>{order.address.label || "Nhà"}</strong> ·{" "}
-                {order.address.name}
-                <br />
-                {order.address.phone}
-                <br />
-                {formatAddressLine(order.address)}
-              </p>
-              {order.address.note && (
-                <p className="small">Ghi chú: {order.address.note}</p>
-              )}
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => location.reload()}
-              >
-                Tải lại trạng thái
-              </button>
-              <p className="small">
-                Bản sao địa chỉ, công thức và giá được lưu cố định theo từng
-                lượt của đơn.
-              </p>
             </section>
           </aside>
         </div>

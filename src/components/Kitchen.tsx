@@ -74,13 +74,13 @@ export default function Kitchen({
     "/kitchen/ingredients": "Nguyên liệu & tồn kho",
     "/kitchen/recipes": "Công thức & gói có sẵn",
     "/kitchen/orders": "Đơn hàng của bếp",
-    "/kitchen/prep": "Sơ chế & cân chia",
+    "/kitchen/prep": "Sơ chế & giao",
   };
   const deliveries = state.orders
     .flatMap((o) => o.deliveries.map((d) => ({ ...d, order: o })))
-    .filter((d) => d.day === day && (shift === "ALL" || d.shift === shift))
+    .filter((d) => (day === "ALL" || d.day === day) && (shift === "ALL" || d.shift === shift))
     .sort((a, b) =>
-      resolveWindow(a.delivery_window, a.shift).startTime.localeCompare(
+      a.day.localeCompare(b.day) || resolveWindow(a.delivery_window, a.shift).startTime.localeCompare(
         resolveWindow(b.delivery_window, b.shift).startTime,
       ),
     );
@@ -91,23 +91,18 @@ export default function Kitchen({
         : m.deliveryDay === d.day && m.shift === d.shift,
     ),
   );
-  const shortage = (state.inventoryShortages ?? [])
-    .filter((s) => s.day === day)
-    .map((s) => ({
-      ...s,
-      ingredient_id: s.ingredientId,
-      actual: String(s.usable),
-      expected: "0",
-      reserved: String(s.reserved),
-    }));
+  const shortage = (state.inventoryShortages ?? []).filter(
+    (s) => day === "ALL" || s.day === day,
+  );
   async function refresh() {
     setState(await api("kitchen/state"));
   }
-  async function act(path: string, body: unknown, success: string) {
+  async function act(path: string, body: unknown, success = "") {
     setBusy(true);
     setError("");
+    setMessage("");
     try {
-      await api(path, body);
+      if (path !== "kitchen/state") await api(path, body);
       await refresh();
       setMessage(success);
       return true;
@@ -156,6 +151,7 @@ export default function Kitchen({
                   </small>
                 </td>
                 <td data-label="Khung giờ nhận">
+                  {day === "ALL" && <small>{dateLabel(d.day)}</small>}
                   {windowLabel(d.delivery_window, d.shift)}
                 </td>
                 <td data-label="Số phần / Kit">
@@ -229,6 +225,7 @@ export default function Kitchen({
             <div className="kitchen-toolbar">
               <Field label="Ngày khả dụng / giao">
                 <select value={day} onChange={(e) => setDay(e.target.value)}>
+                  <option value="ALL">Tất cả ngày</option>
                   {dates.map((d) => (
                     <option key={d} value={d}>
                       {dateLabel(d)}
@@ -249,7 +246,7 @@ export default function Kitchen({
               <button
                 className="secondary"
                 disabled={busy}
-                onClick={() => act("kitchen/state", {}, "Đã tải dữ liệu mới.")}
+                onClick={() => act("kitchen/state", {})}
               >
                 Tải lại dữ liệu
               </button>
@@ -257,13 +254,13 @@ export default function Kitchen({
           )}
         {message && <Notice>{message}</Notice>}
         {error && <Notice error>{error}</Notice>}
-        {shortage.length > 0 && (
+        {route === "/kitchen" && shortage.length > 0 && (
           <Notice error>
             Thiếu nguyên liệu cho đơn đã xác nhận:{" "}
             {shortage
               .map(
                 (s) =>
-                  `${s.name} thiếu ${Number(s.reserved) - Number(s.actual ?? s.expected)} ${s.unit}`,
+                  `${day === "ALL" ? `${dateLabel(s.day)} · ` : ""}${s.name} thiếu ${s.shortage} ${s.unit}`,
               )
               .join("; ")}
             . Kiểm tra và bổ sung trước khi sơ chế.
@@ -285,7 +282,7 @@ export default function Kitchen({
             <div className="section-head compact">
               <h2>Công việc theo ca</h2>
               <Link className="text-link" href="/kitchen/prep">
-                Xem tổng nguyên liệu
+                Xem lượt giao
               </Link>
             </div>
             {rows}
@@ -297,12 +294,12 @@ export default function Kitchen({
                     {
                       (state.inventory ?? []).filter(
                         (r) =>
-                          r.day === day &&
+                          (day === "ALL" || r.day === day) &&
                           Number(r.planned) > 0 &&
                           !r.actual_confirmed,
                       ).length
                     }{" "}
-                    nguyên liệu dự kiến hôm nay cần xác nhận nhận hàng
+                    nguyên liệu dự kiến cần xác nhận nhận hàng
                   </Link>
                 </li>
                 <li>
@@ -310,7 +307,7 @@ export default function Kitchen({
                     {
                       (state.menuMeals ?? []).filter(
                         (m) =>
-                          m.day === day &&
+                          (day === "ALL" || m.day === day) &&
                           (m.content_status !== "APPROVED" ||
                             m.sale_status !== "OPEN"),
                       ).length
@@ -323,7 +320,7 @@ export default function Kitchen({
                     {
                       (state.kitchenKits ?? []).filter(
                         (k) =>
-                          k.meal_data.day === day &&
+                          (day === "ALL" || k.meal_data.deliveryDay === day) &&
                           ![
                             "PACKED",
                             "HANDED_OFF",
@@ -361,11 +358,6 @@ export default function Kitchen({
                   <Link href="/kitchen/recipes">
                     {state.recipes.filter((r) => r.status === "DRAFT").length}{" "}
                     công thức nháp đang chờ duyệt
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/kitchen/ingredients">
-                    Đối chiếu lượng thực tế với lượng đã dành trước mỗi ca
                   </Link>
                 </li>
               </ul>

@@ -117,6 +117,8 @@ export type KitData = {
 export type Kit = { id: string; name: string; active: boolean; data: KitData };
 export type Part = Ingredient & {
   quantity: number;
+  displayQuantity?: number;
+  displayUnit?: "g" | "ml";
   prep: string;
   packet?: string;
 };
@@ -261,6 +263,7 @@ export type Profile = {
   minutes: number;
   budget: number;
   dailyBudget?: number;
+  mealBudget?: number;
   save: boolean;
   diet?:
     | "TRADITIONAL"
@@ -305,6 +308,7 @@ export type PlanPreferences = Pick<
   | "minutes"
   | "budget"
   | "dailyBudget"
+  | "mealBudget"
   | "diet"
   | "cookingSkill"
   | "workSchedule"

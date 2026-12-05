@@ -100,12 +100,12 @@ test("Ghi đè thực nhập ngày thay cho dự kiến; thêm/bỏ/sửa, chố
     assert.equal(inventoryBudget(rows, [], day, true).get("chicken"), 300);
     assert.equal(
       (await db.query("SELECT * FROM kitchen_menu_days")).rowCount,
-      0,
+      1,
     );
     assert.equal(
       (await db.query("SELECT active FROM meal_kits WHERE id='qa-kit'")).rows[0]
         .active,
-      false,
+      true,
     );
     await assert.rejects(
       act({ ...payload, requestId: crypto.randomUUID() }),

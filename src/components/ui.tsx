@@ -338,7 +338,7 @@ export function MealDetail({ meal }: { meal: Meal }) {
                   {p.packet && <small>Gói {p.packet}</small>}
                 </td>
                 <td className="num">
-                  {p.quantity > 0 ? Math.max(1, Math.round(p.quantity)) : 0} {p.unit}
+                  {p.displayQuantity ?? (p.quantity > 0 ? Math.max(1, Math.round(p.quantity)) : 0)} {p.displayUnit ?? p.unit}
                 </td>
                 <td>{p.prep}</td>
               </tr>

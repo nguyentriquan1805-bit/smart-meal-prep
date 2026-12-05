@@ -2,7 +2,6 @@ import {
   stockWorkflowAction,
   stockShortages,
   recordReceipt,
-  invalidateStockSales,
   refreshShortageIssues,
 } from "./stock-workflow";
 import { requireKitchenPermission } from "./kitchen-permissions";
@@ -121,34 +120,6 @@ export async function inventoryFailures(db: DB, meals: Meal[]) {
   ]);
   return inventoryFailuresFromSnapshot(rows, allocations, meals);
 }
-export async function reserveInventory(db: DB, orderId: string, meals: Meal[]) {
-  const entries = [
-    ...new Set(meals.map((m) => m.deliveryDay + "|" + m.shift)),
-  ].flatMap((key) => {
-    const [day, shift] = key.split("|");
-    return demands(
-      meals.filter((m) => m.deliveryDay === day && m.shift === shift),
-    ).map((d) => ({
-      order_id: orderId,
-      day,
-      shift,
-      ingredient_id: d.ingredientId,
-      quantity: d.quantity,
-    }));
-  });
-  if (entries.length) {
-    await db.query(
-      `INSERT INTO inventory_allocations(order_id,day,shift,ingredient_id,quantity)
-       SELECT r->>'order_id', r->>'day', r->>'shift', r->>'ingredient_id', (r->>'quantity')::numeric
-       FROM jsonb_array_elements($1::jsonb) r
-       ON CONFLICT(order_id,day,shift,ingredient_id) DO UPDATE
-       SET quantity=EXCLUDED.quantity,status='RESERVED'
-       WHERE inventory_allocations.status='RELEASED'`,
-      [JSON.stringify(entries)],
-    );
-  }
-  await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
-}
 async function consume(
   db: DB,
   ingredientId: string,
@@ -219,6 +190,30 @@ export async function consumeDelivery(
   }
   if (rows.length)
     await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
+}
+
+// The kitchen transaction has locked the inventory and this delivery.
+export async function issueDeliveryIngredients(
+  db: DB,
+  orderId: string,
+  day: string,
+  shift: string,
+  meals: Meal[],
+) {
+  const deliveryMeals = meals.map((meal) => ({ ...meal, deliveryDay: day }));
+  const requirements = demands(deliveryMeals).filter((item) => item.quantity > 0);
+  // Older orders may still have one reservation shared by several delivery windows.
+  await db.query(
+    "UPDATE inventory_allocations SET status='RELEASED' WHERE order_id=$1 AND day=$2 AND shift=$3 AND status='RESERVED'",
+    [orderId, day, shift],
+  );
+  const failures = await inventoryFailures(db, deliveryMeals);
+  if (failures.length) throw new AppError(failures.join(" "), 409);
+  for (const item of requirements)
+    await consume(db, item.ingredientId, day, item.quantity);
+  if (requirements.length)
+    await db.query("UPDATE inventory_state SET revision=revision+1 WHERE id=1");
+  return requirements;
 }
 const daySchema = z
   .string()
@@ -342,11 +337,6 @@ export async function inventoryAction(
         );
       }
       if (input.target !== "PLANS") {
-        await invalidateStockSales(
-          db,
-          input.scope === "ALL" ? "0000-01-01" : from,
-          true,
-        );
         const losses = (await inventoryRows(db)).filter(
           (r) =>
             (input.scope === "ALL" || (r.day >= from && r.day <= to)) &&
@@ -375,7 +365,9 @@ export async function inventoryAction(
           "UPDATE inventory_stock SET disposed=received+adjustment-consumed,blocked=0 WHERE ($1='ALL' OR day BETWEEN $2 AND $3)",
           [input.scope, from, to],
         );
-        // Pantry changes can affect later days. Withdraw publications conservatively.
+      }
+      if (input.target === "CATALOG") {
+        // This action also archives the ingredient definitions used by recipes.
         await db.query("DELETE FROM kitchen_menu_days WHERE day>=$1", [
           input.scope === "ALL" ? "0000-01-01" : from,
         ]);

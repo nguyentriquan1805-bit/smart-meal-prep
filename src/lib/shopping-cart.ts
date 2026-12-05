@@ -65,12 +65,8 @@ export function cartRecipeAvailable(
   if (!recipe) return false;
   const daily = stock?.[`${recipe.id}|${cookDay}`];
   const entry = daily ?? stock?.[recipe.id];
-  const eligible =
-    recipe.data.menuState === "OPEN" ||
-    (recipe.data.menuState === "PENDING_STOCK" && daily?.stockStatus === "IN_STOCK");
   return (
-    eligible &&
-    entry?.stockStatus !== "LOW_OR_ZERO_DEMO" &&
+    recipe.data.menuState === "OPEN" &&
     entry?.capacityRemaining !== 0
   );
 }

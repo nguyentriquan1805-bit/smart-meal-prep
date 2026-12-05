@@ -1,24 +1,44 @@
 "use client";
 import Link from "next/link";
-import { ServiceForm } from "./MenuMealPanel";
 import { useState } from "react";
 import type { ViewData } from "@/lib/view";
-import type { Order } from "@/lib/types";
-import { kitChecks } from "@/lib/kitchen-checks";
-import {
-  currency,
-  dateLabel,
-  shiftLabel,
-  statusLabels,
-  demands,
-} from "@/lib/domain";
+import type { Meal, Order } from "@/lib/types";
+import { currency, dateLabel, demands, statusLabels } from "@/lib/domain";
 import {
   formatAddressLine,
   resolveWindow,
   windowLabel,
 } from "@/lib/delivery-config";
 import { api, errorText, Notice, Field, Drawer } from "./ui";
+import styles from "./KitchenOperations.module.css";
+
 type Leg = Order["deliveries"][number] & { order: Order };
+
+const nextStatus: Partial<
+  Record<string, "PACKED" | "HANDED_OFF" | "DELIVERED">
+> = {
+  CONFIRMED: "PACKED",
+  PREPARING: "PACKED",
+  PACKED: "HANDED_OFF",
+  HANDED_OFF: "DELIVERED",
+};
+const actionLabels = {
+  PACKED: "Đã chuẩn bị và đóng gói",
+  HANDED_OFF: "Bàn giao cho đơn vị vận chuyển",
+  DELIVERED: "Xác nhận đã giao",
+};
+const quantityFormat = new Intl.NumberFormat("vi-VN", {
+  maximumFractionDigits: 3,
+});
+
+function getLegMeals(leg: Leg) {
+  return leg.order.snapshot.meals.filter((meal) =>
+    meal.deliveryId
+      ? meal.deliveryId === leg.id
+      : meal.deliveryDay === leg.day && meal.shift === leg.shift,
+  );
+}
+
 export default function KitchenOperations({
   data,
   day,
@@ -32,59 +52,72 @@ export default function KitchenOperations({
   refresh: () => Promise<void>;
   orders?: boolean;
 }) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [message, setMessage] = useState(""),
-    [status, setStatus] = useState("ALL"),
-    [source, setSource] = useState("ALL"),
-    [issueOnly, setIssueOnly] = useState(false),
-    [issueConfirm, setIssueConfirm] = useState<Record<string, boolean>>({}),
-    [change, setChange] = useState<{
-      leg: Leg;
-      mode: "CANCEL" | "SWAP";
-    } | null>(null);
-  const [serviceShift, setServiceShift] = useState<"LUNCH" | "EVENING" | null>(
-    null,
-  );
-  const [checkNotes, setCheckNotes] = useState<Record<string, string>>({});
-  const [pendingChecks, setPendingChecks] = useState<Record<string, boolean>>(
-    {},
-  );
-  const legs = data.orders
-    .flatMap((order) => order.deliveries.map((d) => ({ ...d, order })))
-    .filter(
-      (d) =>
-        d.day === day &&
-        (shift === "ALL" || d.shift === shift) &&
-        (status === "ALL" || d.status === status) &&
-        (source === "ALL" || d.order.source === source) &&
-        (!issueOnly ||
-          data.kitchenIssues?.some(
-            (i) => i.order_id === d.order.id && (!i.day || i.day === day),
-          )),
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("ALL");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mode, setMode] = useState<"CANCEL" | "SWAP" | null>(null);
+  const isManager = data.permissions?.includes("MANAGE");
+  const allLegs = data.orders
+    .flatMap((order) =>
+      order.deliveries.map((delivery) => ({ ...delivery, order })),
     )
-    .sort((a, b) =>
-      resolveWindow(a.delivery_window, a.shift).startTime.localeCompare(
-        resolveWindow(b.delivery_window, b.shift).startTime,
-      ),
+    .sort(
+      (a, b) =>
+        a.day.localeCompare(b.day) ||
+        resolveWindow(a.delivery_window, a.shift).startTime.localeCompare(
+          resolveWindow(b.delivery_window, b.shift).startTime,
+        ),
     );
-  const meals = legs
-    .filter((d) => d.status !== "CANCELLED")
-    .flatMap((d) =>
-      d.order.snapshot.meals.filter((m) =>
-        m.deliveryId
-          ? m.deliveryId === d.id
-          : m.deliveryDay === d.day && m.shift === d.shift,
-      ),
-    );
+  const byDay = new Map<string, Leg[]>();
+  for (const leg of allLegs) {
+    if (
+      (day !== "ALL" && day !== leg.day) ||
+      (shift !== "ALL" && shift !== leg.shift) ||
+      (status !== "ALL" && status !== leg.status)
+    )
+      continue;
+    const group = byDay.get(leg.day) ?? [];
+    group.push(leg);
+    byDay.set(leg.day, group);
+  }
+  const selected = allLegs.find((leg) => leg.id === selectedId);
+  const selectedKits = selected
+    ? (data.kitchenKits ?? []).filter((kit) => kit.delivery_id === selected.id)
+    : [];
+  const selectedIssues = selected
+    ? (data.kitchenIssues ?? []).filter(
+        (issue) =>
+          issue.order_id === selected.order.id &&
+          (!issue.day || issue.day === selected.day),
+      )
+    : [];
+  const managementIssues = (data.kitchenIssues ?? []).filter(
+    (issue) =>
+      issue.kind !== "SHORTAGE" &&
+      (day === "ALL" || !issue.day || issue.day === day),
+  );
+  const selectedAddress = selected?.address ?? selected?.order.address;
+  const next = selected ? nextStatus[selected.status] : undefined;
+  const canAdvance =
+    isManager ||
+    data.permissions?.includes(next === "PACKED" ? "PREP" : "DISPATCH");
+  const pendingDemand = orders
+    ? []
+    : [...byDay.values()]
+        .flat()
+        .filter((leg) => !leg.issued_at && leg.status === "CONFIRMED")
+        .flatMap(getLegMeals);
+  const demandParts = new Map(
+    pendingDemand.flatMap((meal) => meal.parts.map((part) => [part.id, part])),
+  );
+
   async function act(path: string, body: object) {
     setBusy(true);
     setError("");
-    setMessage("");
     try {
       await api(path, { ...body, requestId: crypto.randomUUID() });
       await refresh();
-      setMessage("Đã lưu thao tác trên server.");
       return true;
     } catch (e) {
       setError(errorText(e));
@@ -93,18 +126,20 @@ export default function KitchenOperations({
       setBusy(false);
     }
   }
-  const labels: Record<string, string> = {
-    PREPARING: "Xác nhận xuất để sơ chế",
-    PACKED: "Xác nhận đóng gói",
-    HANDED_OFF: "Bàn giao lượt này",
-    DELIVERED: "Đã giao · mô phỏng",
-  };
+
+  function close() {
+    if (busy) return;
+    setError("");
+    setMode(null);
+    setSelectedId(null);
+  }
+
   return (
-    <section className="kitchen-operations">
-      <div className="button-row no-print">
+    <section className={styles.board} aria-label="Lượt giao của bếp">
+      <div className={`${styles.filters} no-print`}>
         <Field label="Trạng thái">
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="ALL">Tất cả</option>
+            <option value="ALL">Tất cả trạng thái</option>
             {Object.entries(statusLabels).map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -112,69 +147,38 @@ export default function KitchenOperations({
             ))}
           </select>
         </Field>
-        <Field label="Nguồn đơn">
-          <select value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="ALL">Tất cả</option>
-            <option value="STANDARD">Gói có sẵn</option>
-            <option value="PERSONALIZED">Cá nhân hóa</option>
-          </select>
-        </Field>
-        <label className="check-line">
-          <input
-            type="checkbox"
-            checked={issueOnly}
-            onChange={(e) => setIssueOnly(e.target.checked)}
-          />
-          Chỉ đơn có vấn đề
-        </label>
-        <button className="secondary" onClick={() => window.print()}>
-          In {orders ? "danh sách đơn" : "phiếu ca, nhãn kit và hướng dẫn"}
-        </button>
+        {pendingDemand.length > 0 && (
+          <details className={styles.totals}>
+            <summary>Tổng nguyên liệu chờ soạn</summary>
+            <ul className={styles.ingredients}>
+              {demands(pendingDemand).map((item) => {
+                const part = demandParts.get(item.ingredientId)!;
+                return (
+                  <li key={item.day + item.ingredientId}>
+                    <span>
+                      <strong>{part.name}</strong>
+                      {day === "ALL" && <small>{dateLabel(item.day)}</small>}
+                    </span>
+                    <strong>
+                      {quantityFormat.format(item.quantity)} {part.unit}
+                    </strong>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        )}
       </div>
-      {data.permissions?.includes("MANAGE") && (
-        <div className="button-row no-print">
-          <button
-            className="secondary"
-            onClick={() => setServiceShift("LUNCH")}
-          >
-            Cấu hình ca trưa
-          </button>
-          <button
-            className="secondary"
-            onClick={() => setServiceShift("EVENING")}
-          >
-            Cấu hình ca tối
-          </button>
-        </div>
-      )}
-      {serviceShift && (
-        <Drawer
-          title={`Cấu hình ${shiftLabel(serviceShift)} · ${dateLabel(day)}`}
-          onClose={() => setServiceShift(null)}
-        >
-          <ServiceForm
-            day={day}
-            shift={serviceShift}
-            service={data.shifts.find(
-              (s) => s.day === day && s.shift === serviceShift,
-            )}
-            save={async (body) => {
-              await api("kitchen/service-configure", body);
-              await refresh();
-              setServiceShift(null);
-            }}
-          />
-        </Drawer>
-      )}
-      {error && <Notice error>{error}</Notice>}
-      {message && <Notice>{message}</Notice>}
-      {data.permissions?.includes("MANAGE") &&
-        (data.kitchenIssues ?? [])
-          .filter((i) => i.kind !== "SHORTAGE" && (!i.day || i.day === day))
-          .map((issue) => (
-            <details key={issue.id} className="no-print">
+      {!selected && error && <Notice error>{error}</Notice>}
+      {isManager && managementIssues.length > 0 && (
+        <details className={`${styles.totals} no-print`}>
+          <summary>
+            Vấn đề cần quản lý xử lý ({managementIssues.length})
+          </summary>
+          {managementIssues.map((issue) => (
+            <details className={styles.issue} key={issue.id}>
               <summary>
-                Quản lý xử lý vấn đề · {issue.order_id} ·{" "}
+                {issue.order_id} ·{" "}
                 {issue.kind === "ISSUED_CANCEL"
                   ? "Hàng đã xuất của lượt bị hủy"
                   : "Thông tin nguyên liệu đã đổi"}
@@ -182,25 +186,23 @@ export default function KitchenOperations({
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  const f = new FormData(e.currentTarget);
+                  const form = new FormData(e.currentTarget);
                   await act("kitchen/resolve-issue", {
                     issueId: issue.id,
                     version: 0,
-                    note: String(f.get("note")),
+                    note: String(form.get("note")),
                     confirmed: true,
                     ...(issue.kind === "ISSUED_CANCEL"
-                      ? { disposition: String(f.get("disposition")) }
+                      ? { disposition: String(form.get("disposition")) }
                       : {}),
                   });
                 }}
               >
                 {issue.kind === "ISSUED_CANCEL" && (
                   <Field label="Kết quả hàng đã xuất">
-                    <select required name="disposition">
+                    <select required name="disposition" defaultValue="">
                       <option value="">Chọn kết quả thực tế</option>
-                      <option value="DISCARDED">
-                        Đã loại bỏ toàn bộ, không hoàn kho
-                      </option>
+                      <option value="DISCARDED">Đã loại bỏ toàn bộ</option>
                       <option value="RETURNED">
                         Đã ghi phiếu hoàn phần thu hồi
                       </option>
@@ -213,406 +215,292 @@ export default function KitchenOperations({
                 <Field label="Kết quả kiểm tra và cách xử lý">
                   <textarea name="note" required minLength={5} />
                 </Field>
-                <label className="check-line">
-                  <input type="checkbox" required />
-                  Tôi đã kiểm tra thực tế và chịu trách nhiệm xác nhận kết quả.
-                </label>
-                <button disabled={busy}>Lưu kết quả xử lý</button>
+                <button type="submit" disabled={busy}>
+                  Xác nhận xử lý
+                </button>
               </form>
             </details>
           ))}
-      {!orders && (
-        <>
-          <h2>
-            Phiếu chuẩn bị · {dateLabel(day)} ·{" "}
-            {shift === "ALL" ? "Cả ngày" : shiftLabel(shift)}
-          </h2>
-          <p>
-            {legs.length} lượt giao · {meals.length} kit ·{" "}
-            {meals.reduce((n, m) => n + m.servings, 0)} phần. Định lượng lấy từ
-            phiên bản khách đã xác nhận.
-          </p>
-          <div className="table-wrap">
-            <table className="work-table">
-              <thead>
-                <tr>
-                  <th>Nguyên liệu</th>
-                  <th>Tổng cần cân</th>
-                  <th>Cơ sở cân</th>
-                  <th>Món sử dụng</th>
-                </tr>
-              </thead>
-              <tbody>
-                {demands(meals).map((d) => {
-                  const p = meals
-                    .flatMap((m) => m.parts)
-                    .find((p) => p.id === d.ingredientId)!;
-                  return (
-                    <tr key={d.day + d.ingredientId}>
-                      <td data-label="Nguyên liệu">{p.name}</td>
-                      <td data-label="Tổng cần cân">
-                        {d.quantity} {p.unit}
-                      </td>
-                      <td data-label="Cơ sở cân">
-                        {p.weight_basis === "RAW"
-                          ? "Trước sơ chế"
-                          : p.weight_basis === "PREPPED"
-                            ? "Sau sơ chế"
-                            : "Chưa xác nhận"}
-                      </td>
-                      <td data-label="Món sử dụng">{d.names.join(", ")}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+        </details>
       )}
-      {!legs.length && <Notice>Không có lượt giao khớp bộ lọc.</Notice>}
-      {legs.map((leg) => {
-        const legMeals = leg.order.snapshot.meals.filter((m) =>
-          m.deliveryId
-            ? m.deliveryId === leg.id
-            : m.deliveryDay === leg.day && m.shift === leg.shift,
-        );
-        const legPortions = legMeals.reduce((sum, m) => sum + m.servings, 0);
-        const legAddr = leg.address ?? leg.order.address;
-        const isDemoOrder = !!leg.order.snapshot.demoMode;
-        const kits =
-          data.kitchenKits?.filter((k) => k.delivery_id === leg.id) ?? [];
-        const issues =
-          data.kitchenIssues?.filter(
-            (i) => i.order_id === leg.order.id && (!i.day || i.day === leg.day),
-          ) ?? [];
-        const completed = kits.reduce(
-            (n, k) =>
-              n +
-              Object.keys(kitChecks).filter(
-                (check) => k.checklist[check]?.checked,
-              ).length,
-            0,
-          ),
-          total = kits.length * Object.keys(kitChecks).length;
-        const readyToPack = !!leg.issued_at && total > 0 && completed === total;
-        const next = {
-          CONFIRMED: "PREPARING",
-          PREPARING: "PACKED",
-          PACKED: "HANDED_OFF",
-          HANDED_OFF: "DELIVERED",
-        }[leg.status] as string | undefined;
-        return (
-          <article className="prep-ticket" key={leg.id}>
-            <div className="section-head">
-              <div>
-                <h2>
-                  {leg.order.id} · {windowLabel(leg.delivery_window, leg.shift)}
-                </h2>
-                <p>
-                  <strong>{legAddr.label || "Địa chỉ"}</strong> · {legAddr.name}{" "}
-                  · {legAddr.phone} ·{" "}
-                  <span className="status">
-                    {statusLabels[leg.status] ?? leg.status}
-                  </span>
-                </p>
-                <p className="small">
-                  {legPortions} phần ({legMeals.length} kit) ·{" "}
-                  {leg.order.source === "STANDARD"
-                    ? "Gói & thực đơn"
-                    : "Cá nhân hóa"} ·{" "}
-                  {formatAddressLine(legAddr)}
-                  {legAddr.note ? ` · Ghi chú: ${legAddr.note}` : ""}
-                </p>
-              </div>
-              <div className="button-row no-print">
-                {next && (
+      {byDay.size === 0 && (
+        <p className={styles.empty}>Không có lượt giao khớp bộ lọc.</p>
+      )}
+      {[...byDay].map(([deliveryDay, legs]) => (
+        <section className={styles.dayGroup} key={deliveryDay}>
+          <h2>{dateLabel(deliveryDay)}</h2>
+          <div className={styles.cards}>
+            {legs.map((leg) => {
+              const meals = getLegMeals(leg);
+              const recipient = leg.address ?? leg.order.address;
+              return (
+                <article className="prep-ticket" key={leg.id}>
                   <button
+                    type="button"
+                    className={styles.card}
+                    onClick={() => {
+                      setError("");
+                      setSelectedId(leg.id);
+                    }}
+                    aria-haspopup="dialog"
+                  >
+                    <span className={styles.cardTop}>
+                      <strong>
+                        {windowLabel(leg.delivery_window, leg.shift)}
+                      </strong>
+                      <span className={styles.badge} data-status={leg.status}>
+                        {statusLabels[leg.status] ?? leg.status}
+                      </span>
+                    </span>
+                    <span className={styles.recipient}>{recipient.name}</span>
+                    <span className={styles.metadata}>
+                      <span>{leg.order.id}</span>
+                      <span>
+                        {meals.reduce((sum, meal) => sum + meal.servings, 0)}{" "}
+                        phần
+                      </span>
+                    </span>
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+      {selected && selectedAddress && (
+        <Drawer
+          title={
+            mode === "CANCEL"
+              ? "Hủy lượt giao"
+              : mode === "SWAP"
+                ? "Đổi món"
+                : `Lượt giao ${selected.order.id}`
+          }
+          className={styles.prepDrawer}
+          onClose={close}
+        >
+          {error && <Notice error>{error}</Notice>}
+          {mode ? (
+            <>
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setMode(null);
+                }}
+              >
+                Quay về phiếu soạn
+              </button>
+              <OrderChange
+                key={mode + selected.id}
+                leg={selected}
+                mode={mode}
+                data={data}
+                save={async (body) => {
+                  if (
+                    await act(
+                      mode === "CANCEL"
+                        ? "kitchen/delivery-status"
+                        : "kitchen/order-swap",
+                      {
+                        deliveryId: selected.id,
+                        version: selected.version,
+                        ...body,
+                      },
+                    )
+                  )
+                    setMode(null);
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <div className={styles.deliveryInfo}>
+                <div>
+                  <strong>
+                    {dateLabel(selected.day)} ·{" "}
+                    {windowLabel(selected.delivery_window, selected.shift)}
+                  </strong>
+                  <p>
+                    {selectedAddress.name} · {selectedAddress.phone}
+                  </p>
+                  <p>{formatAddressLine(selectedAddress)}</p>
+                  {selectedAddress.note && (
+                    <p>Ghi chú · {selectedAddress.note}</p>
+                  )}
+                </div>
+                <span
+                  role="status"
+                  className={styles.badge}
+                  data-status={selected.status}
+                >
+                  {statusLabels[selected.status] ?? selected.status}
+                </span>
+              </div>
+              {selectedIssues.length > 0 && (
+                <Notice error>
+                  <ul className={styles.issueList}>
+                    {selectedIssues.map((issue) => (
+                      <li key={issue.id}>
+                        {issue.kind === "SHORTAGE"
+                          ? `Thiếu ${String(issue.details.name ?? issue.details.ingredientId)}: ${String(issue.details.shortage)} ${String(issue.details.unit ?? "")}`
+                          : issue.kind === "ISSUED_CANCEL"
+                            ? "Cần xử lý hàng đã xuất của lượt bị hủy"
+                            : "Cần kiểm tra thông tin nguyên liệu đã thay đổi"}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link href="/kitchen/ingredients">Mở kho nguyên liệu</Link>
+                </Notice>
+              )}
+              {selectedKits.length === 0 ? (
+                <Notice error>Lượt giao chưa có phiếu soạn.</Notice>
+              ) : (
+                <section className={styles.packingList}>
+                  <h3>Danh sách cần chuẩn bị</h3>
+                  {selectedKits.map((kit) => (
+                    <PrepMeal
+                      key={kit.id}
+                      meal={kit.meal_data}
+                      code={kit.code}
+                    />
+                  ))}
+                </section>
+              )}
+              <div className={`${styles.actions} no-print`}>
+                {next === "PACKED" && canAdvance && (
+                  <p className="small">
+                    Kiểm tra món, định lượng, dị ứng và nhãn trước khi xác nhận.
+                    {!selected.issued_at && " Xác nhận sẽ trừ kho một lần."}
+                  </p>
+                )}
+                {next && canAdvance && (
+                  <button
+                    type="button"
                     disabled={
                       busy ||
-                      (!isDemoOrder && !!issues.length) ||
-                      (next === "PREPARING" && !issueConfirm[leg.id]) ||
-                      (next === "PACKED" && !readyToPack) ||
-                      (next === "HANDED_OFF" &&
-                        kits.some((k) => k.status !== "PACKED"))
+                      selectedIssues.length > 0 ||
+                      selectedKits.length === 0
                     }
                     onClick={() =>
                       void act("kitchen/delivery-status", {
-                        deliveryId: leg.id,
-                        version: leg.version,
+                        deliveryId: selected.id,
+                        version: selected.version,
                         status: next,
-                        confirmed: !!issueConfirm[leg.id],
+                        ...(next === "PACKED" ? { confirmed: true } : {}),
                       })
                     }
                   >
-                    {labels[next]}
+                    {busy ? "Đang cập nhật…" : actionLabels[next]}
                   </button>
                 )}
-                {leg.status === "CONFIRMED" && (
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => setChange({ leg, mode: "SWAP" })}
-                  >
-                    Đổi món theo cung ứng
-                  </button>
-                )}
-                {data.permissions?.includes("MANAGE") &&
-                  !["HANDED_OFF", "DELIVERED", "CANCELLED"].includes(
-                    leg.status,
-                  ) && (
+                <div className={styles.secondaryActions}>
+                  {selectedKits.length > 0 && (
                     <button
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() => setChange({ leg, mode: "CANCEL" })}
+                      type="button"
+                      className="text-button"
+                      onClick={() => window.print()}
                     >
-                      Hủy lượt giao
+                      In phiếu
                     </button>
                   )}
+                  {selected.status === "CONFIRMED" &&
+                    (isManager || data.permissions?.includes("PREP")) && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        disabled={busy}
+                        onClick={() => setMode("SWAP")}
+                      >
+                        Đổi món
+                      </button>
+                    )}
+                  {isManager &&
+                    ["CONFIRMED", "PREPARING", "PACKED"].includes(
+                      selected.status,
+                    ) && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        disabled={busy}
+                        onClick={() => setMode("CANCEL")}
+                      >
+                        Hủy lượt giao
+                      </button>
+                    )}
+                </div>
               </div>
-            </div>
-            <p className="small">
-              Đã kiểm tra {completed}/{total} mục · còn{" "}
-              {Math.max(0, total - completed)} mục.{" "}
-              {leg.issued_at
-                ? "Đã xuất nguyên liệu."
-                : "Chưa xuất nguyên liệu."}
-            </p>
-            {!!issues.length && (
-              <Notice error>
-                <strong>Còn {issues.length} vấn đề cần xử lý</strong>
-                <ul>
-                  {issues.map((i) => (
-                    <li key={i.id}>
-                      {i.kind === "SHORTAGE"
-                        ? `Thiếu ${String(i.details.name ?? i.details.ingredientId)}: ${String(i.details.shortage)} ${String(i.details.unit ?? "")}`
-                        : i.kind === "ISSUED_CANCEL"
-                          ? "Nguyên liệu đã xuất cần xác nhận thu hồi hoặc loại bỏ"
-                          : "Thay đổi thông tin nguyên liệu cần kiểm tra"}{" "}
-                      · <Link href="/kitchen/ingredients">Mở kho</Link>
-                    </li>
-                  ))}
-                </ul>
-              </Notice>
-            )}
-            {leg.status === "CONFIRMED" && (
-              <label className="check-line no-print">
-                <input
-                  type="checkbox"
-                  checked={!!issueConfirm[leg.id]}
-                  disabled={busy}
-                  onChange={(e) =>
-                    setIssueConfirm({
-                      ...issueConfirm,
-                      [leg.id]: e.target.checked,
-                    })
-                  }
-                />
-                Tôi đã đối chiếu phiếu và lấy đúng nguyên liệu thực tế để sơ chế. Xác nhận sẽ trừ kho một lần.
-              </label>
-            )}
-            {leg.issued_at && (
-              <p className="small">
-                Đã xuất:{" "}
-                {new Date(leg.issued_at).toLocaleString("vi-VN", {
-                  timeZone: "Asia/Ho_Chi_Minh",
-                })}{" "}
-                · {leg.issued_by ?? "chuyển đổi từ lịch sử"}
-              </p>
-            )}
-            {kits.map((kit) => (
-              <section className="prep-kit" key={kit.id}>
-                <h3>
-                  {kit.meal_data.name} · {kit.meal_data.servings} phần
-                </h3>
-                <p>
-                  <strong>{kit.code}</strong>
-                </p>
-                <p className="small">
-                  {dateLabel(leg.day)} · {shiftLabel(leg.shift)} ·{" "}
-                  {kit.recipient.name} ·{" "}
-                  <strong>{kit.meal_data.kcal} kcal / phần</strong> · Công
-                  thức v{kit.meal_data.version}
-                </p>
-                <div className="table-wrap">
-                  <table className="work-table">
-                    <thead>
-                      <tr>
-                        <th>Thành phần</th>
-                        <th>Một phần</th>
-                        <th>Cả kit</th>
-                        <th>Sơ chế / gói</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {kit.meal_data.parts.map((p) => (
-                        <tr key={p.id}>
-                          <td data-label="Thành phần">
-                            {p.name}
-                            <small>
-                              {p.weight_basis === "RAW"
-                                ? " · cân trước sơ chế"
-                                : p.weight_basis === "PREPPED"
-                                  ? " · cân sau sơ chế"
-                                  : " · cơ sở cân chưa xác nhận"}
-                            </small>
-                          </td>
-                          <td data-label="Một phần">
-                            {Math.max(
-                              1,
-                              Math.round(p.quantity / kit.meal_data.servings),
-                            )}{" "}
-                            {p.unit}
-                          </td>
-                          <td data-label="Cả kit">
-                            <strong>
-                              {Math.max(1, Math.round(p.quantity))} {p.unit}
-                            </strong>
-                          </td>
-                          <td data-label="Sơ chế / gói">
-                            {p.prep}
-                            {p.packet ? ` · GÓI ${p.packet}` : ""}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {!!kit.meal_data.seasonings?.length && (
-                  <p className="small">
-                    <strong>Gia vị &amp; chi tiết đã quy đổi theo Kcal:</strong>{" "}
-                    {kit.meal_data.seasonings
-                      .map(
-                        (s) =>
-                          `${s.name}: ${Math.max(1, Math.round(s.quantity))}${s.unit}${s.note ? ` (${s.note})` : ""}`,
-                      )
-                      .join(", ")}
-                  </p>
-                )}
-                <p>
-                  <strong>Dị ứng:</strong>{" "}
-                  {[
-                    ...new Set(kit.meal_data.parts.flatMap((p) => p.allergens)),
-                  ].join(", ") ||
-                    "Không có theo dữ liệu nguyên liệu đã xác nhận"}
-                </p>
-                {leg.status === "PREPARING" && (
-                  <div className="no-print">
-                    <Field label={"Ghi chú kiểm tra kit " + kit.code}>
-                      <input
-                        value={checkNotes[kit.id] ?? ""}
-                        maxLength={1000}
-                        onChange={(e) =>
-                          setCheckNotes({
-                            ...checkNotes,
-                            [kit.id]: e.target.value,
-                          })
-                        }
-                      />
-                    </Field>
-                  </div>
-                )}
-                <div className="prep-checks">
-                  {Object.entries(kitChecks).map(([key, label]) => (
-                    <label className="check-line" key={key}>
-                      <input
-                        type="checkbox"
-                        checked={
-                          pendingChecks[kit.id + "|" + key] ??
-                          kit.checklist[key]?.checked ??
-                          false
-                        }
-                        disabled={busy || leg.status !== "PREPARING"}
-                        onChange={async (e) => {
-                          const pendingKey = kit.id + "|" + key,
-                            checked = e.target.checked;
-                          setPendingChecks((previous) => ({
-                            ...previous,
-                            [pendingKey]: checked,
-                          }));
-                          await act("kitchen/kit-check", {
-                            kitId: kit.id,
-                            version: kit.version,
-                            check: key,
-                            checked,
-                            note: checkNotes[kit.id] ?? "",
-                          });
-                          setPendingChecks((previous) => {
-                            const next = { ...previous };
-                            delete next[pendingKey];
-                            return next;
-                          });
-                        }}
-                      />
-                      <span>
-                        {label}
-                        {kit.checklist[key] && (
-                          <small>
-                            {kit.checklist[key].note} {kit.checklist[key].actor}{" "}
-                            ·{" "}
-                            {new Date(kit.checklist[key].at).toLocaleTimeString(
-                              "vi-VN",
-                              { timeZone: "Asia/Ho_Chi_Minh" },
-                            )}
-                          </small>
-                        )}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                <details className="kit-instructions">
-                  <summary>
-                    Hướng dẫn khách hoàn thiện tại nhà · v
-                    {kit.meal_data.version}
-                  </summary>
-                  <p>
-                    Dụng cụ: {kit.meal_data.tools.join(", ")} · Tổng chuẩn bị +
-                    nấu: {kit.meal_data.minutes} phút
-                  </p>
-                  <ol>
-                    {kit.meal_data.steps.map((step, i) => (
-                      <li key={i}>{step}</li>
-                    ))}
-                  </ol>
-                </details>
-              </section>
-            ))}
-          </article>
-        );
-      })}
-      {change && (
-        <Drawer
-          title={
-            change.mode === "CANCEL"
-              ? "Hủy lượt giao"
-              : "Đổi món đã thống nhất với khách"
-          }
-          onClose={() => setChange(null)}
-        >
-          <OrderChange
-            leg={change.leg}
-            mode={change.mode}
-            data={data}
-            save={async (body) => {
-              if (
-                await act(
-                  change.mode === "CANCEL"
-                    ? "kitchen/delivery-status"
-                    : "kitchen/order-swap",
-                  {
-                    deliveryId: change.leg.id,
-                    version: change.leg.version,
-                    ...body,
-                  },
-                )
-              )
-                setChange(null);
-            }}
-          />
+            </>
+          )}
         </Drawer>
       )}
     </section>
   );
 }
+
+function PrepMeal({ meal, code }: { meal: Meal; code: string }) {
+  const allergens = [...new Set(meal.parts.flatMap((part) => part.allergens))];
+  return (
+    <section className={styles.kit}>
+      <header>
+        <h4>
+          {meal.name} · {meal.servings} phần
+        </h4>
+        <span className={styles.metadata}>{code}</span>
+      </header>
+      <ul className={styles.ingredients}>
+        {meal.parts.map((part, index) => (
+          <li key={part.id + index}>
+            <span>
+              <strong>{part.name}</strong>
+              <small>
+                {part.weight_basis === "RAW"
+                  ? "Cân trước sơ chế"
+                  : part.weight_basis === "PREPPED"
+                    ? "Cân sau sơ chế"
+                    : "Chưa xác nhận cách cân"}
+                {part.prep && ` · ${part.prep}`}
+                {part.packet && ` · Gói ${part.packet}`}
+              </small>
+            </span>
+            <strong>
+              {quantityFormat.format(part.displayQuantity ?? part.quantity)}{" "}
+              {part.displayUnit ?? part.unit}
+            </strong>
+          </li>
+        ))}
+      </ul>
+      {meal.seasonings && meal.seasonings.length > 0 && (
+        <p className="small">
+          <strong>Gia vị · </strong>
+          {meal.seasonings
+            .map(
+              (part) =>
+                `${part.name} ${quantityFormat.format(part.quantity)} ${part.unit}${part.note ? ` (${part.note})` : ""}`,
+            )
+            .join(", ")}
+        </p>
+      )}
+      <p className="small">
+        <strong>Dị ứng · </strong>
+        {allergens.join(", ") || "Chưa ghi nhận trong công thức"}
+      </p>
+      {meal.steps.length > 0 && (
+        <details className="kit-instructions">
+          <summary>Hướng dẫn nấu · phiên bản {meal.version}</summary>
+          <ol>
+            {meal.steps.map((step, index) => (
+              <li key={index}>{step}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </section>
+  );
+}
+
 function OrderChange({
   leg,
   mode,
@@ -624,9 +512,7 @@ function OrderChange({
   data: ViewData;
   save: (body: object) => Promise<void>;
 }) {
-  const meals = leg.order.snapshot.meals.filter(
-    (m) => m.deliveryDay === leg.day && m.shift === leg.shift,
-  );
+  const meals = getLegMeals(leg);
   const [mealId, setMealId] = useState(meals[0]?.id ?? ""),
     [recipeId, setRecipeId] = useState(""),
     [note, setNote] = useState(""),
@@ -661,7 +547,7 @@ function OrderChange({
         <Notice>
           {leg.issued_at
             ? "Hàng đã xuất không tự hoàn kho. Quản lý cần xác nhận lượng thu hồi thực tế hoặc phần loại bỏ sau khi hủy."
-            : "Hủy trước sơ chế sẽ trả lượng đang giữ và năng lực ca."}
+            : "Hủy trước sơ chế sẽ giải phóng chỗ trong ca giao."}
         </Notice>
       ) : (
         <>

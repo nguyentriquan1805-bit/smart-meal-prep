@@ -16,15 +16,10 @@
   text-transform: none;
 }
 
-.intro p,
-.scheduleHelp {
+.intro p {
   max-width: 65ch;
   margin: 8px 0 0;
   color: var(--color-brown);
-}
-
-.scheduleHelp {
-  margin-bottom: 20px;
 }
 
 .page :global(.ap-grab-checkout-grid) {
@@ -76,8 +71,20 @@
   font: 700 1.125rem/1.3 var(--font-sans);
 }
 
-.page :global(.ap-leg-controls) {
+.page :global(.ap-leg-header) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.page :global(.ap-leg-primary) {
   flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.page :global(.ap-leg-controls) {
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -100,6 +107,7 @@
 }
 
 .legMeals {
+  display: grid;
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
@@ -111,8 +119,11 @@
   align-items: center;
   gap: 10px;
   padding-top: 10px;
-  margin-top: 10px;
   border-top: 1px solid var(--outline-variant);
+}
+
+.legMeals li + li {
+  margin-top: 10px;
 }
 
 .legMeals img,
@@ -236,6 +247,14 @@
 }
 
 @media (max-width: 500px) {
+  .page :global(.ap-leg-header) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page :global(.ap-leg-controls) {
+    justify-content: flex-start;
+  }
+
   .page :global(.ap-speed-grid) {
     grid-template-columns: minmax(0, 1fr);
   }

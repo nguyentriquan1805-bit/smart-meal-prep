@@ -191,12 +191,6 @@ test("Duyệt nội dung từng bữa, thực nhập và cấu hình ca trước
     await act("LUNCH", "APPROVE");
     assert.equal((await offeredRecipes(db, true)).length, 3);
     assert.equal((await offeredRecipes(db)).length, 0);
-    await assert.rejects(act("LUNCH", "OPEN"), /Thực nhập/);
-    await db.query("UPDATE inventory_stock SET received=planned");
-    await db.query(
-      "INSERT INTO inventory_days(day,confirmed_by) VALUES($1,'qa')",
-      [day],
-    );
     await assert.rejects(act("LUNCH", "OPEN"), /cấu hình/);
     const config = {
       day,

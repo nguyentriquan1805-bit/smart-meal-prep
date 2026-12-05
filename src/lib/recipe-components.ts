@@ -32,3 +32,22 @@ export function seasoningStockQuantity(seasoning: Seasoning, ingredient: Ingredi
   const conversion = ingredient.conversions?.find((item) => item.unit === unit);
   return conversion?.factor ? quantity * conversion.factor : undefined;
 }
+
+// Fractional bottles/packets are stock units, not amounts to round up to one.
+// Show whole g/ml for cooking while keeping the native fraction for stock/cost.
+export function quantizeIngredient(ingredient: Ingredient, raw: number): {
+  quantity: number; displayQuantity?: number; displayUnit?: "g" | "ml";
+} {
+  if (["chai", "lọ", "hũ", "túi", "bao", "hộp", "gói"].includes(ingredient.unit)) {
+    const conversion = ingredient.conversions?.find((c) =>
+      ["g", "ml"].includes(c.unit) && Number.isFinite(c.factor) && c.factor > 0,
+    );
+    const unit = conversion?.unit ?? ingredient.pack_unit;
+    const factor = conversion?.factor ?? 1 / Number(ingredient.pack_size);
+    if ((unit === "g" || unit === "ml") && Number.isFinite(factor) && factor > 0) {
+      const displayQuantity = raw > 0 ? Math.max(1, Math.round(raw / factor)) : 0;
+      return { quantity: displayQuantity * factor, displayQuantity, displayUnit: unit };
+    }
+  }
+  return { quantity: raw > 0 ? Math.max(1, Math.round(raw)) : 0 };
+}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 z.config(z.locales.vi());
 import { today, addDays } from "./domain";
+import { plannerMealBudgets } from "./planner-options";
 import {
   SUPPORTED_DISTRICTS,
   detectOutOfZoneMention,
@@ -36,6 +37,7 @@ export const profileSchema = z
     minutes: z.number().int().min(5).max(120),
     budget: z.number().int().min(50000).max(3000000),
     dailyBudget: z.number().int().positive().max(3000000).optional(),
+    mealBudget: z.number().refine((value) => plannerMealBudgets.some((budget) => budget === value), "Chọn mức 55, 65, 75, 85 hoặc 90 nghìn đồng mỗi bữa.").optional(),
     save: z.boolean(),
     diet: z
       .enum([
@@ -83,6 +85,8 @@ export const profileSchema = z
   })
   .superRefine((p, ctx) => {
     const days = new Set(p.slots.map((s) => s.day));
+    if (p.mealBudget !== undefined && p.mealBudget * p.slots.length !== p.budget)
+      ctx.addIssue({ code: "custom", path: ["mealBudget"], message: "Tổng ngân sách phải bằng ngân sách mỗi bữa nhân số bữa đã chọn." });
     if (p.dailyBudget !== undefined && p.dailyBudget * days.size !== p.budget)
       ctx.addIssue({
         code: "custom",
