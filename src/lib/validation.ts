@@ -69,8 +69,9 @@ export const profileSchema = z
           .record(
             z.string().max(40),
             z.union([
-              z.string().max(80),
+              z.string().max(200),
               z.number().finite().min(0).max(1000),
+              z.boolean(),
               z.array(z.string().max(80)).max(18),
             ]),
           )

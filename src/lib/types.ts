@@ -285,7 +285,7 @@ export type Profile = {
   survey?: {
     version: 1;
     units: "METRIC" | "IMPERIAL";
-    answers: Record<string, string | number | string[]>;
+    answers: Record<string, string | number | boolean | string[]>;
     resumeStep?: string;
   };
   slots: { day: string; meal: "LUNCH" | "DINNER" }[];

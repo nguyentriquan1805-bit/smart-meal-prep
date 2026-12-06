@@ -5,7 +5,7 @@ import { dishRecipeDetail } from "../src/lib/dish-recipe-detail";
 import { mealAllergenSources, quantizeIngredient, recipeAllergenSources } from "../src/lib/recipe-components";
 import { planFitsBudget } from "../src/lib/planner-pricing";
 import { loadWeeklyPlanner, personalizedWeeklyMeal, proposeWeeklyMeals, refreshWeeklyMeals, weeklyReplacementOptions } from "../src/lib/weekly-planner";
-import { lastPlannerStep, timeLimits, normalizeWeeklyPlannerAnswers, plannerAnswersSchema, plannerProfile, weeklyPlannerSteps, weeklyPlannerValidation } from "../src/lib/planner-questionnaire";
+import { lastPlannerStep, timeLimits, normalizeWeeklyPlannerAnswers, plannerAnswersSchema, plannerProfile, restorePlannerAnswers, weeklyPlannerSteps, weeklyPlannerValidation } from "../src/lib/planner-questionnaire";
 import { plannerMealBudgets, plannerTimeLimits } from "../src/lib/planner-options";
 import { profileSchema } from "../src/lib/validation";
 import type { DraftData } from "../src/lib/types";
@@ -37,6 +37,23 @@ test("Nine survey steps quote a single portion, even when resuming a two-portion
   assert.equal(old.amount, "");
   assert.equal(old.budgetUnit, "MEAL");
   assert.equal(profileSchema.safeParse({ ...profile, mealBudget: 60000 }).success, false);
+  const packAnswers = plannerAnswersSchema.parse({
+    menuWeek: week, weeklyPackId: pack.id, individualMeals: false,
+    selectedSlots: [day + "-LUNCH"], age: "25", sex: "male", height: "170", weight: "70",
+    activity: "1.2", goal: "BALANCED", allergies: ["NONE"], time: "UNDER30", budgetUnit: "MEAL", amount: "65000",
+  });
+  assert.equal(profileSchema.safeParse(plannerProfile(packAnswers, [day])).success, true);
+  const individualAnswers = plannerAnswersSchema.parse({
+    menuWeek: week, individualMeals: true,
+    selectedSlots: [day + "-LUNCH", day + "-DINNER"], age: "25", sex: "male", height: "170", weight: "70",
+    activity: "1.2", goal: "BALANCED", allergies: ["NONE"], time: "UNDER30", budgetUnit: "MEAL", amount: "75000",
+  });
+  for (let step = 0; step < weeklyPlannerSteps.length; step++)
+    assert.equal(weeklyPlannerValidation(step, individualAnswers, [pack], day, Date.parse(day + "T08:00:00+07:00"), [day + "-LUNCH", day + "-DINNER"]), "");
+  const individualProfile = profileSchema.parse(plannerProfile(individualAnswers, [day]));
+  assert.equal(individualProfile.budget, 150000);
+  assert.equal(individualProfile.mealBudget, 75000);
+  assert.equal(restorePlannerAnswers(individualProfile).individualMeals, true);
 });
 
 test("A cheaper meal cannot subsidize another meal over its selected cap", async () => {

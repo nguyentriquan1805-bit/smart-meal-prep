@@ -227,7 +227,7 @@ export function plannerDays(days: string[], previousSlots?: Profile["slots"]) {
 
 export function budgetForPlan(answers: PlannerAnswers, days: number) {
   if (answers.budgetUnit === "MEAL")
-    return Number(answers.amount) * (answers.weeklyPackId
+    return Number(answers.amount) * (answers.weeklyPackId || answers.individualMeals
       ? weeklyPlannerSlots(answers).length
       : days * mealKitChoices(answers).length);
   return Number(answers.amount) * (answers.budgetUnit === "DAY" ? days : 1);
