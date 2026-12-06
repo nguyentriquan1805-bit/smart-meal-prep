@@ -76,14 +76,15 @@ export async function storeKnowledgeImage(
   actor: string,
   db: DB = pool,
 ) {
-  if (file.name.length > 180 || !knowledgeImagePattern.test(file.name))
+  const fileName = file.name.split(/[\\/]/).pop() ?? file.name;
+  if (fileName.length > 180 || !knowledgeImagePattern.test(fileName))
     throw new AppError(
       "Chỉ nhận ảnh JPG, JPEG, PNG hoặc WebP với tên tối đa 180 ký tự.",
       415,
     );
   const bytes = Buffer.from(await file.arrayBuffer());
   const type = packageImageType(bytes);
-  const extension = file.name
+  const extension = fileName
     .split(".")
     .pop()!
     .toLowerCase()
@@ -96,9 +97,9 @@ export async function storeKnowledgeImage(
   );
   await db.query(
     "INSERT INTO knowledge_images(id,file_name,content_type,content,uploaded_by) VALUES($1,$2,$3,$4,$5)",
-    [id, file.name, type, bytes, actor],
+    [id, fileName, type, bytes, actor],
   );
-  return { id, name: file.name };
+  return { id, name: fileName };
 }
 
 export async function saveKnowledge(
@@ -185,6 +186,67 @@ export async function saveKnowledge(
     );
   }
   return findKnowledge(articleCode, db, true);
+}
+
+export async function publishAllKnowledge(
+  db: DB,
+  items: { id: string; revision: number }[],
+) {
+  if (!items.length)
+    throw new AppError("Không có bài viết nháp nào để xuất bản.", 422);
+  const expected = new Map(items.map((item) => [item.id, item.revision]));
+  if (expected.size !== items.length)
+    throw new AppError("Danh sách bài viết bị trùng.", 422);
+  const ids = [...expected.keys()];
+  const { rows } = await db.query<{
+    id: string;
+    article_code: string;
+    title: string;
+    content: string;
+    status: string;
+    revision: number;
+    has_cover: boolean;
+  }>(
+    "SELECT a.id,a.article_code,a.title,a.content,a.status,a.revision," +
+      "EXISTS(SELECT 1 FROM knowledge_images i WHERE i.article_id=a.id AND i.position=0) AS has_cover " +
+      "FROM knowledge_articles a WHERE a.id=ANY($1::uuid[]) ORDER BY a.id FOR UPDATE",
+    [ids],
+  );
+  if (
+    rows.length !== ids.length ||
+    rows.some(
+      (row) =>
+        row.revision !== expected.get(row.id) || row.status !== "DRAFT",
+    )
+  )
+    throw new AppError(
+      "Danh sách bài viết đã thay đổi. Tải lại trước khi xuất bản.",
+      409,
+    );
+  const incomplete = rows
+    .filter(
+      (row) =>
+        !row.title.trim() || !hasArticleContent(row.content) || !row.has_cover,
+    )
+    .map((row) => row.article_code);
+  if (incomplete.length)
+    throw new AppError(
+      "Có bài chưa đủ tiêu đề, nội dung hoặc ảnh cover: " +
+        incomplete.slice(0, 10).join(", ") +
+        (incomplete.length > 10
+          ? ` (+${incomplete.length - 10} bài khác)`
+          : "") +
+        ".",
+      422,
+    );
+  await db.query(
+    "UPDATE knowledge_articles SET status='PUBLISHED',published_at=COALESCE(published_at,now()),updated_at=now(),revision=revision+1 WHERE id=ANY($1::uuid[]) AND status='DRAFT'",
+    [ids],
+  );
+  return {
+    published: rows.length,
+    articles: await listKnowledge(db, true),
+  };
 }
 
 export async function deleteKnowledge(db: DB, id: string, revision: number) {

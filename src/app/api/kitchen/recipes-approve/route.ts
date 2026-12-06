@@ -5,6 +5,7 @@ import { pool, transaction } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { sourceIngredientIssues } from "@/lib/ingredient-match";
 import { requireKitchenPermission } from "@/lib/kitchen-permissions";
+import { assertRequestOrigin } from "@/lib/request-origin";
 import { saveRecipeVersion } from "@/lib/recipe-versions";
 import type { Ingredient, Recipe } from "@/lib/types";
 
@@ -19,14 +20,7 @@ export async function POST(req: NextRequest) {
   try {
     const s = await requireUser("KITCHEN");
     await requireKitchenPermission(pool, s, "RECIPE");
-    if (
-      req.headers.get("origin") &&
-      req.headers.get("origin") !==
-        (process.env.APP_ORIGIN ||
-          new URL(req.url).protocol + "//" + req.headers.get("host"))
-    ) {
-      throw new AppError("Nguồn gửi yêu cầu không hợp lệ.", 403);
-    }
+    assertRequestOrigin(req);
     await rateLimit("recipes-approve:" + s.user!.id, 40);
 
     const body = approveSchema.parse(await req.json());

@@ -29,7 +29,10 @@ export async function createSession(
     httpOnly: true,
     secure:
       process.env.SESSION_SECURE === "true" ||
-      (process.env.SESSION_SECURE !== "false" && isCloudflareWorkers()),
+      (process.env.SESSION_SECURE !== "false" &&
+        (isCloudflareWorkers() ||
+          Boolean(process.env.URL?.startsWith("https://")) ||
+          Boolean(process.env.DEPLOY_PRIME_URL?.startsWith("https://")))),
     sameSite: "lax",
     path: "/",
     maxAge: userId ? 604800 : 7200,

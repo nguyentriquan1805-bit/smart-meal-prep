@@ -1,0 +1,34 @@
+{
+  "executedAt": "2026-12-05T09:36:28.606Z",
+  "capturedAt": "2026-12-05T08:51:40.029Z",
+  "simulationMonday": "2026-11-30",
+  "scope": "Production planner functions; read-only live recipe/ingredient/pricing snapshot; simulated ample forecast stock and a full Monday-Sunday calendar; AI stubbed, no paid calls, no source-database writes. All 16,383 nonempty schedules and all 128 subsets of each 7-item restriction list. Numeric fields/budgets are continuous: sampled boundaries, not all possible cross-products.",
+  "recipes": 42,
+  "ingredients": 45,
+  "packages": 1,
+  "minMinutes": 18,
+  "maxMinutes": 30,
+  "checks": {
+    "source-total-time": 42,
+    "personal-time-serving": 20160,
+    "all-allergy-subsets": 43008,
+    "all-dislike-subsets": 43008,
+    "combined-restrictions": 43008,
+    "all-16383-schedules": 32766,
+    "full-plans": 3008,
+    "replacements": 4680
+  },
+  "totalChecks": 189680,
+  "failures": 0,
+  "examples": [],
+  "outcomes": {
+    "meal:FILTER": 114264,
+    "meal:ACCEPTED": 34518,
+    "meal:PORTION": 402,
+    "plan:NO_UNDER15_MEAL": 752,
+    "plan:NO_FEASIBLE_COMBINATION": 669,
+    "plan:ACCEPTED": 1587
+  },
+  "problemData": [],
+  "elapsedSeconds": 57.8
+}

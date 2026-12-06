@@ -32,17 +32,51 @@ export function isCloudflareWorkers(): boolean {
   return false;
 }
 
-function resolveConnectionString(): string {
-  const cfEnv = getCloudflareEnv();
-  const hyperdriveUrl = cfEnv?.HYPERDRIVE?.connectionString;
-  if (hyperdriveUrl) return hyperdriveUrl;
+function withNormalizedSslMode(connectionString: string): string {
+  let url: URL;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    return connectionString;
+  }
+  const compat = url.searchParams.getAll("uselibpqcompat").at(-1);
+  if (compat === "true") return connectionString;
+  const sslMode = url.searchParams.getAll("sslmode").at(-1);
+  if (sslMode === "prefer" || sslMode === "require" || sslMode === "verify-ca") {
+    url.searchParams.set("sslmode", "verify-full");
+    return url.toString();
+  }
+  return connectionString;
+}
 
-  const envUrl = cfEnv?.DATABASE_URL || process.env.DATABASE_URL;
-  if (envUrl) return envUrl;
+export function configuredDatabaseUrl(): string | undefined {
+  const cfEnv = getCloudflareEnv();
+  const netlifyGlobal = (
+    globalThis as { Netlify?: { env?: { get?(key: string): string | undefined } } }
+  ).Netlify;
+  return (
+    cfEnv?.HYPERDRIVE?.connectionString ||
+    cfEnv?.DATABASE_URL ||
+    process.env.DATABASE_URL ||
+    process.env.NETLIFY_DB_URL ||
+    netlifyGlobal?.env?.get?.("NETLIFY_DB_URL") ||
+    process.env.NETLIFY_DATABASE_URL ||
+    undefined
+  );
+}
+
+function resolveConnectionString(): string {
+  const envUrl = configuredDatabaseUrl();
+  if (envUrl) return withNormalizedSslMode(envUrl);
 
   if (isCloudflareWorkers()) {
     throw new Error(
       "DATABASE_URL chưa được cấu hình trên Cloudflare Workers (cần đặt Secret DATABASE_URL hoặc binding HYPERDRIVE).",
+    );
+  }
+  if (process.env.NETLIFY === "true") {
+    throw new Error(
+      "DATABASE_URL hoặc NETLIFY_DB_URL chưa được cấu hình trên Netlify.",
     );
   }
   return LOCAL_FALLBACK_URL;
@@ -54,11 +88,11 @@ const globalDb = globalThis as unknown as { mealPool?: Pool };
 
 function getNodePool(): Pool {
   if (!globalDb.mealPool) {
-    // Route and page bundles share one pool in Node.js (including local PGlite).
-    // The local PGlite socket has ten connections total; leave room for migrations and QA.
+    // Route and page bundles share one pool in Node.js (including local PGlite and serverless Lambdas).
+    // Keep connections conservative so Netlify Functions and PGlite don't exhaust Postgres pool slots.
     globalDb.mealPool = new Pool({
       connectionString: resolveConnectionString(),
-      max: 5,
+      max: process.env.NETLIFY === "true" ? 3 : 5,
     });
   }
   return globalDb.mealPool;

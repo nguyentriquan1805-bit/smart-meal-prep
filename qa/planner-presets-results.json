@@ -1,0 +1,85 @@
+{
+  "passed": 16,
+  "failed": 0,
+  "results": [
+    {
+      "name": "All preset controls, serving order, computed total, review and real API submit on mobile",
+      "result": "PASS"
+    },
+    {
+      "name": "Under 30 minutes / 55000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 30 minutes / 65000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 30 minutes / 75000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 30 minutes / 85000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 30 minutes / 90000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 45 minutes / 55000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 45 minutes / 65000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 45 minutes / 75000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 45 minutes / 85000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 45 minutes / 90000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 60 minutes / 55000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 60 minutes / 65000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 60 minutes / 75000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 60 minutes / 85000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    },
+    {
+      "name": "Under 60 minutes / 90000 per meal",
+      "result": "PASS",
+      "outcome": "FEASIBLE"
+    }
+  ]
+}

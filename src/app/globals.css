@@ -4523,20 +4523,17 @@ input[type="radio"]:checked::after {
 }
 @media (min-width: 768px) {
   .ap-footer-grid {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ap-footer-brand-col {
-    grid-column: span 5 / span 5;
-  }
-  .ap-footer-nav-col {
-    grid-column: span 3 / span 3;
-  }
-  .ap-footer-contact-col {
-    grid-column: span 4 / span 4;
+}
+@media (min-width: 1024px) {
+  .ap-footer-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr) minmax(0, 1.05fr) minmax(0, 1.25fr);
   }
 }
 .ap-footer-brand-col,
 .ap-footer-nav-col,
+.ap-footer-help-col,
 .ap-footer-contact-col {
   display: flex;
   flex-direction: column;
@@ -4597,26 +4594,6 @@ input[type="radio"]:checked::after {
 .ap-footer-link:hover {
   color: var(--color-cream);
   text-decoration: underline;
-}
-.ap-footer-socials {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding-top: 4px;
-}
-.ap-footer-social-link {
-  font-family: var(--font-ui);
-  font-size: 14px;
-  line-height: 16px;
-  letter-spacing: 0.75px;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--color-cream);
-  text-decoration: underline;
-}
-.ap-footer-social-link:hover {
-  color: var(--color-cream);
-  opacity: 0.85;
 }
 .ap-footer-bottom {
   border-top: 1px solid rgba(241, 224, 196, 0.3);

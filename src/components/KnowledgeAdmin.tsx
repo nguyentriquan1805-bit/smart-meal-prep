@@ -397,6 +397,7 @@ export default function KnowledgeAdmin({
   const [preview, setPreview] = useState<KnowledgeArticle>();
   const [deleting, setDeleting] = useState<KnowledgeSummary>();
   const [publishing, setPublishing] = useState<KnowledgeSummary>();
+  const [publishingAll, setPublishingAll] = useState<KnowledgeSummary[]>();
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -410,6 +411,7 @@ export default function KnowledgeAdmin({
         [article.articleCode, article.title, ...article.tags].join(" "),
       ).includes(needle),
   );
+  const visibleDrafts = visible.filter((article) => article.status === "DRAFT");
 
   function update(article: KnowledgeArticle) {
     const {
@@ -473,6 +475,28 @@ export default function KnowledgeAdmin({
       setBusy(false);
     }
   }
+  async function publishAll() {
+    if (!publishingAll?.length) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await knowledgeRequest<{
+        published: number;
+        articles: KnowledgeSummary[];
+      }>("publish-all", {
+        items: publishingAll.map(({ id, revision }) => ({ id, revision })),
+      });
+      setArticles(result.articles);
+      setPublishingAll(undefined);
+      if (status === "DRAFT") setStatus("PUBLISHED");
+      setMessage("Đã xuất bản " + result.published + " bài viết.");
+    } catch (failure) {
+      setError(knowledgeError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className={styles.admin}>
       <header className={styles.toolbar}>
@@ -481,6 +505,20 @@ export default function KnowledgeAdmin({
           <p>Tạo, biên tập và xuất bản bài viết cho trang Kiến thức.</p>
         </div>
         <div className={styles.filters}>
+          {visibleDrafts.length > 0 && (
+            <button
+              type="button"
+              className={styles.pill}
+              disabled={busy}
+              onClick={() => {
+                setError("");
+                setMessage("");
+                setPublishingAll(visibleDrafts);
+              }}
+            >
+              Xuất bản tất cả ({visibleDrafts.length})
+            </button>
+          )}
           <button
             type="button"
             className={styles.pill}
@@ -502,7 +540,9 @@ export default function KnowledgeAdmin({
         </div>
       </header>
       {message && <Notice>{message}</Notice>}
-      {error && !deleting && !publishing && <Notice error>{error}</Notice>}
+      {error && !deleting && !publishing && !publishingAll && (
+        <Notice error>{error}</Notice>
+      )}
       {importing && (
         <KnowledgeImport
           onClose={() => setImporting(false)}
@@ -706,6 +746,40 @@ export default function KnowledgeAdmin({
                 onClick={() => void act(publishing, "publish")}
               >
                 Xác nhận xuất bản
+              </button>
+            </div>
+          </div>
+        </Drawer>
+      )}
+      {publishingAll && (
+        <Drawer
+          title="Xuất bản tất cả bài viết?"
+          onClose={() => {
+            if (!busy) setPublishingAll(undefined);
+          }}
+        >
+          <div className={styles.editor}>
+            <p>
+              {publishingAll.length} bài viết ở trạng thái bản nháp sẽ hiển thị
+              công khai trên trang Kiến thức.
+            </p>
+            {error && <Notice error>{error}</Notice>}
+            <div className={styles.filters}>
+              <button
+                type="button"
+                className={styles.pill}
+                disabled={busy}
+                onClick={() => setPublishingAll(undefined)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className={styles.action}
+                disabled={busy}
+                onClick={() => void publishAll()}
+              >
+                Xác nhận xuất bản tất cả
               </button>
             </div>
           </div>

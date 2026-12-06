@@ -19,6 +19,7 @@ import {
   listKnowledge,
   loadKnowledgeImage,
   pendingKnowledgeImages,
+  publishAllKnowledge,
   saveKnowledge,
   storeKnowledgeImage,
 } from "@/lib/knowledge-service";
@@ -197,6 +198,28 @@ export async function POST(req: Request, { params }: Context) {
           saveKnowledge(db, data.fields, actor, data.existing),
         ),
       });
+    }
+    if (action === "publish-all") {
+      const { items } = z
+        .object({
+          items: z
+            .array(
+              z.object({
+                id: z.uuid(),
+                revision: z.number().int().positive(),
+              }),
+            )
+            .min(1, "Không có bài viết nháp nào để xuất bản.")
+            .max(1000)
+            .refine(
+              (list) => new Set(list.map((item) => item.id)).size === list.length,
+              "Danh sách bài viết bị trùng.",
+            ),
+        })
+        .parse(await req.json());
+      return json(
+        await transaction((db) => publishAllKnowledge(db, items)),
+      );
     }
     if (action === "delete") {
       const { id, revision } = z

@@ -22,6 +22,7 @@ import {
 import { pool, transaction } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { AppError } from "@/lib/errors";
+import { assertRequestOrigin } from "@/lib/request-origin";
 import { canPreviewLocalCheckout } from "@/lib/checkout-preview";
 import { evaluatePromoCode } from "@/lib/cart-promotions";
 import { portionSelectionPrice } from "@/lib/recipe-pricing";
@@ -126,14 +127,7 @@ async function handle(
     const segments = (await ctx.params).path;
     const path = segments.join("/");
     if (req.method !== "GET") {
-      const origin = req.headers.get("origin");
-      if (
-        origin &&
-        origin !==
-          (process.env.APP_ORIGIN ||
-            new URL(req.url).protocol + "//" + req.headers.get("host"))
-      )
-        throw new AppError("Nguồn gửi yêu cầu không hợp lệ.", 403);
+      assertRequestOrigin(req);
       if (!req.headers.get("content-type")?.includes("application/json"))
         throw new AppError("Yêu cầu phải là JSON.", 415);
       if (Number(req.headers.get("content-length")) > 100000)

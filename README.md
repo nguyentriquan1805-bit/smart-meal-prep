@@ -65,6 +65,15 @@ npm start
 
 Docker Compose đã cấu hình PostgreSQL 18 và URL trùng `.env.example`. Docker không có trong môi trường bàn giao nên phương án Docker/PostgreSQL native chưa được chạy kiểm thử. Có thể dùng PostgreSQL được quản lý bằng cách đổi `DATABASE_URL`; Supabase không được cấu hình sẵn trong môi trường này. Khi deploy thật, dùng mật khẩu và tài khoản riêng, `APP_ORIGIN` đúng origin, `SESSION_SECURE=true` cùng HTTPS. Giữ `AI_API_KEY` trong môi trường server.
 
+## Triển khai lên Netlify
+
+File [netlify.toml](netlify.toml) đã cấu hình sẵn `command = "npm run netlify:build"` và `publish = ".next"` (Node 22).
+
+1. Kết nối repository lên Netlify (`apoint-meal-prep` hoặc site mới qua Git CD).
+2. Gắn cơ sở dữ liệu PostgreSQL trên cloud bằng **Netlify Database (Neon)** — package `@netlify/database` đã được cài để Netlify tự khởi tạo database và cấp biến `NETLIFY_DB_URL` theo từng production/preview branch (hoặc có thể đặt `DATABASE_URL` trỏ tới PostgreSQL ngoài nếu muốn).
+3. Khi build trên Netlify, [netlify-build.mjs](scripts/netlify-build.mjs) tự động chạy `scripts/migrate.ts` để cập nhật 29 migration, và chỉ chạy `scripts/seed.ts` lần đầu nếu bảng `users` đang trống (có thể tắt bằng `APOINT_AUTO_SEED=false`).
+4. Biến môi trường tùy chọn: `AI_PROVIDER`, `AI_MODEL`, `AI_FALLBACK_MODELS`, `AI_API_KEY`; `APP_ORIGIN` và `SESSION_SECURE` được tự suy ra an toàn theo HTTPS/origin của Netlify (chỉ cần đặt `APP_ORIGIN` nếu muốn khóa cứng một custom domain duy nhất).
+
 ## Tài khoản demo
 
 | Vai trò                    | Email               | Mật khẩu       |

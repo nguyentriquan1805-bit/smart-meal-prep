@@ -1,0 +1,42 @@
+{
+  "results": [
+    {
+      "name": "Under-15 fails without spending the first free plan",
+      "result": "PASS"
+    },
+    {
+      "name": "An impossible two-meal budget does not create discounted meals or spend a credit",
+      "result": "PASS"
+    },
+    {
+      "name": "Create a real-price plan, retry idempotently and use the free plan exactly once",
+      "result": "PASS"
+    },
+    {
+      "name": "Purchase/redeem a simulated code and filter all replacement suggestions",
+      "result": "PASS"
+    },
+    {
+      "name": "Short actual stock blocks checkout even after a successful forecast plan",
+      "result": "PASS"
+    },
+    {
+      "name": "Restored actual stock allows a checked checkout quote",
+      "result": "PASS"
+    },
+    {
+      "name": "A price change after quoting blocks order confirmation",
+      "result": "PASS"
+    },
+    {
+      "name": "Confirm a mock order once and retain real stock holds",
+      "result": "PASS"
+    },
+    {
+      "name": "The 10-question UI preserves answers and reports the under-15 failure",
+      "result": "PASS"
+    }
+  ],
+  "passed": 9,
+  "failed": 0
+}

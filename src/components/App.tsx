@@ -17,7 +17,7 @@ import HomeMenuCarousel from "./HomeMenuCarousel";
 import AboutPoint from "./AboutPoint";
 import HelpCenter from "./HelpCenter";
 import { KnowledgeHub, KnowledgeStory } from "./Knowledge";
-import { HELP_CENTER } from "@/lib/help-center";
+import { HELP_CENTER, HELP_REQUEST } from "@/lib/help-center";
 import DishDetail from "./DishDetail";
 import AuthForm from "./AuthForm";
 import ShoppingCart, { CartCount } from "./ShoppingCart";
@@ -559,40 +559,55 @@ export default function App({
                   À Point gợi ý
                 </Link>
                 <Link
-                  href={HELP_CENTER}
-                  className="ap-footer-link"
-                  aria-current={route === HELP_CENTER ? "page" : undefined}
-                >
-                  Trung tâm trợ giúp
-                </Link>
-                <Link
                   href={route === "/" ? "#ve-a-point" : "/#ve-a-point"}
                   className="ap-footer-link"
                 >
                   Về À Point
                 </Link>
               </div>
+              <div className="ap-footer-help-col">
+                <span className="ap-footer-heading">Trung tâm trợ giúp</span>
+                <Link
+                  href={HELP_CENTER}
+                  className="ap-footer-link"
+                  aria-current={route === HELP_CENTER ? "page" : undefined}
+                >
+                  Câu hỏi thường gặp
+                </Link>
+                <Link
+                  href={`${HELP_CENTER}?topic=giao-nhan#topic-articles`}
+                  className="ap-footer-link"
+                >
+                  Giao nhận
+                </Link>
+                <Link
+                  href={`${HELP_CENTER}?topic=doi-lich#topic-articles`}
+                  className="ap-footer-link"
+                >
+                  Đổi lịch &amp; hủy đơn
+                </Link>
+                <Link
+                  href={`${HELP_CENTER}?topic=su-co#topic-articles`}
+                  className="ap-footer-link"
+                >
+                  Sự cố &amp; hoàn tiền
+                </Link>
+                <Link
+                  href={HELP_REQUEST}
+                  className="ap-footer-link"
+                  aria-current={route === HELP_REQUEST ? "page" : undefined}
+                >
+                  Gửi yêu cầu hỗ trợ
+                </Link>
+              </div>
               <div className="ap-footer-contact-col">
-                <span className="ap-footer-heading">
-                  Liên hệ &amp; Mạng xã hội
-                </span>
+                <span className="ap-footer-heading">Liên hệ</span>
                 <a className="ap-footer-link" href="mailto:apointxinchao@gmail.com">
                   Email: apointxinchao@gmail.com
                 </a>
                 <a className="ap-footer-link num" href="tel:0787220349">
                   Hotline: 0787220349 (08:00 – 20:00)
                 </a>
-                <div className="ap-footer-socials">
-                  <a href="#top" className="ap-footer-social-link">
-                    Instagram
-                  </a>
-                  <a href="#top" className="ap-footer-social-link">
-                    Facebook
-                  </a>
-                  <a href="#top" className="ap-footer-social-link">
-                    TikTok
-                  </a>
-                </div>
               </div>
             </div>
             <div className="ap-footer-bottom">

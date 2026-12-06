@@ -10,6 +10,7 @@ import { calculateMeal } from "../src/lib/domain";
 import { curationPackageTotals } from "../src/lib/curation-types";
 import type { Ingredient, Recipe } from "../src/lib/types";
 import { assertRequestOrigin } from "../src/lib/request-origin";
+import { configuredDatabaseUrl } from "../src/lib/db";
 
 test("Image upload accepts the browser Host despite Next normalizing its internal URL", () => {
   const req = new Request("http://localhost:3000/api/kitchen/package-images", {
@@ -29,6 +30,56 @@ test("Image upload accepts the browser Host despite Next normalizing its interna
       ),
     /Nguồn gửi/,
   );
+
+  const netlifyProxied = new Request("http://localhost:3000/api/auth/login", {
+    headers: {
+      "x-forwarded-proto": "https",
+      "x-forwarded-host": "apoint-demo.netlify.app",
+      host: "internal.netlify.local",
+      origin: "https://apoint-demo.netlify.app",
+    },
+  });
+  assert.doesNotThrow(() => assertRequestOrigin(netlifyProxied, ""));
+  assert.doesNotThrow(() =>
+    assertRequestOrigin(netlifyProxied, "https://apoint-demo.netlify.app/"),
+  );
+  assert.throws(
+    () =>
+      assertRequestOrigin(
+        new Request(netlifyProxied.url, {
+          headers: {
+            "x-forwarded-proto": "https",
+            "x-forwarded-host": "apoint-demo.netlify.app",
+            origin: "https://evil.example",
+          },
+        }),
+        "",
+      ),
+    /Nguồn gửi/,
+  );
+});
+
+test("Database URL resolution supports DATABASE_URL and NETLIFY_DB_URL", () => {
+  const prevDb = process.env.DATABASE_URL;
+  const prevNetlifyDb = process.env.NETLIFY_DB_URL;
+  try {
+    delete process.env.DATABASE_URL;
+    process.env.NETLIFY_DB_URL = "postgresql://netlify:secret@db.example/app";
+    assert.equal(
+      configuredDatabaseUrl(),
+      "postgresql://netlify:secret@db.example/app",
+    );
+    process.env.DATABASE_URL = "postgresql://custom:secret@db.example/custom";
+    assert.equal(
+      configuredDatabaseUrl(),
+      "postgresql://custom:secret@db.example/custom",
+    );
+  } finally {
+    if (prevDb === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDb;
+    if (prevNetlifyDb === undefined) delete process.env.NETLIFY_DB_URL;
+    else process.env.NETLIFY_DB_URL = prevNetlifyDb;
+  }
 });
 
 const ingredients: Ingredient[] = [

@@ -19,6 +19,7 @@ import {
   listKnowledge,
   loadKnowledgeImage,
   pendingKnowledgeImages,
+  publishAllKnowledge,
   saveKnowledge,
   storeKnowledgeImage,
 } from "../src/lib/knowledge-service";
@@ -180,7 +181,12 @@ test("Knowledge draft and image privacy, publish, revision, import and delete us
     await deleteKnowledge(db, nowDraft.id, nowDraft.revision);
     assert.equal(await loadKnowledgeImage(cover.id, true, db), undefined);
 
-    const cover2 = await storeKnowledgeImage(image("gym001.PNG"), "editor", db);
+    const cover2 = await storeKnowledgeImage(
+      image("images/gym001.PNG"),
+      "editor",
+      db,
+    );
+    assert.equal(cover2.name, "gym001.PNG");
     const gallery2 = await storeKnowledgeImage(
       image("GYM001_01.png"),
       "editor",
@@ -211,6 +217,50 @@ test("Knowledge draft and image privacy, publish, revision, import and delete us
     assert.equal(imported?.content, content);
     assert.equal((await listKnowledge(db, true)).length, 1);
     assert.equal((await listKnowledge(db)).length, 0);
+
+    const incompleteDraft = (await saveKnowledge(
+      db,
+      articleFields.parse({ articleCode: "article_01", category: "nutrition", title: "" }),
+      "editor",
+    ))!;
+    const secondCover = await storeKnowledgeImage(
+      image("dinhduong001.PNG"),
+      "editor",
+      db,
+    );
+    const secondComplete = (await saveKnowledge(
+      db,
+      articleFields.parse({
+        articleCode: "DINHDUONG001",
+        category: "nutrition",
+        title: "Bài hoàn chỉnh thứ hai",
+        content,
+        coverId: secondCover.id,
+      }),
+      "editor",
+    ))!;
+    await assert.rejects(
+      publishAllKnowledge(db, [
+        { id: imported!.id, revision: imported!.revision },
+        { id: incompleteDraft.id, revision: incompleteDraft.revision },
+      ]),
+      /ARTICLE_01/,
+    );
+    assert.equal((await listKnowledge(db)).length, 0);
+    await assert.rejects(
+      publishAllKnowledge(db, [{ id: imported!.id, revision: 999 }]),
+      /Tải lại/,
+    );
+    const batch = await publishAllKnowledge(db, [
+      { id: imported!.id, revision: imported!.revision },
+      { id: secondComplete.id, revision: secondComplete.revision },
+    ]);
+    assert.equal(batch.published, 2);
+    assert.equal((await listKnowledge(db)).length, 2);
+    assert.equal(
+      (await loadKnowledgeImage(cover2.id, false, db))?.content_type,
+      "image/png",
+    );
   } finally {
     await pg.close();
   }

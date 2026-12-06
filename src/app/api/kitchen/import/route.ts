@@ -11,6 +11,7 @@ import {
 } from "@/lib/stock-import";
 import { isMassOrVolumeUnit } from "@/lib/ingredient-meta";
 import { requireKitchenPermission } from "@/lib/kitchen-permissions";
+import { assertRequestOrigin } from "@/lib/request-origin";
 import { inventorySnapshot } from "@/lib/inventory";
 import { weekStart, today, addDays } from "@/lib/domain";
 export const runtime = "nodejs";
@@ -18,13 +19,7 @@ export async function POST(req: NextRequest) {
   try {
     const s = await requireUser("KITCHEN");
     await requireKitchenPermission(pool, s, "RECEIVE");
-    if (
-      req.headers.get("origin") &&
-      req.headers.get("origin") !==
-        (process.env.APP_ORIGIN ||
-          new URL(req.url).protocol + "//" + req.headers.get("host"))
-    )
-      throw new AppError("Nguồn gửi yêu cầu không hợp lệ.", 403);
+    assertRequestOrigin(req);
     if (Number(req.headers.get("content-length")) > 2 * 1024 * 1024 + 16384)
       throw new AppError("File tối đa 2 MB.", 413);
     await rateLimit("import:" + s.user!.id, 30);

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
+    "netlify:build": "node scripts/netlify-build.mjs",
     "cf:build": "opennextjs-cloudflare build",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
@@ -26,6 +27,7 @@
     "@fontsource/be-vietnam-pro": "5.2.8",
     "@fontsource/lora": "5.2.8",
     "@gsap/react": "2.1.2",
+    "@netlify/database": "^2.0.4",
     "@opennextjs/cloudflare": "^1.20.19",
     "@paper-design/shaders-react": "0.0.83",
     "clsx": "2.1.1",

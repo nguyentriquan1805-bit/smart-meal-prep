@@ -6,6 +6,7 @@ import { pool, transaction } from "@/lib/db";
 import { addDays, today, weekStart } from "@/lib/domain";
 import { AppError } from "@/lib/errors";
 import { requireKitchenPermission } from "@/lib/kitchen-permissions";
+import { assertRequestOrigin } from "@/lib/request-origin";
 import type { MenuEntry } from "@/lib/kitchen-menu";
 import {
   parseRecipesImportFile,
@@ -20,14 +21,7 @@ export async function POST(req: NextRequest) {
   try {
     const s = await requireUser("KITCHEN");
     await requireKitchenPermission(pool, s, "RECIPE");
-    if (
-      req.headers.get("origin") &&
-      req.headers.get("origin") !==
-        (process.env.APP_ORIGIN ||
-          new URL(req.url).protocol + "//" + req.headers.get("host"))
-    ) {
-      throw new AppError("Nguồn gửi yêu cầu không hợp lệ.", 403);
-    }
+    assertRequestOrigin(req);
     await rateLimit("recipes-import:" + s.user!.id, 30);
 
     const ingredients = (
