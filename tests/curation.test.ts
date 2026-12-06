@@ -602,6 +602,56 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
     assert.equal((await reviewedWeekMenu(db, nextWeek)).length, 0);
     assert.equal((await curationData(db, true)).packages.some((pack) => pack.id === nextPack.id), false);
     await assert.rejects(refreshQuote(nextQuote, db), /ngừng phục vụ/);
+
+    // Copying from archived `start` rejects because its recipes were retired earlier
+    await assert.rejects(
+      () => curationAction("kitchen/curation-packages-copy-next", { weekStart: start }, staff, db),
+      /đã ngừng phục vụ/,
+    );
+    // Re-publish nextWeek and copy nextPack -> weekAfterNext (empty week gets selection + published packages)
+    await curationAction("kitchen/curation-week-review", { weekStart: nextWeek, revision: 3, confirmed: true }, staff, db);
+    await curationAction("kitchen/curation-package", {
+      id: nextPack.id, revision: 2, weekStart: nextWeek, name: "Next-week package", description: "QA", active: true,
+      entries: packageEntries.map((entry) => ({ ...entry, recipeId: "next-" + entry.recipeId })),
+    }, staff, db);
+    const weekAfterNext = addDays(nextWeek, 7);
+    const copyRes = await curationAction("kitchen/curation-packages-copy-next", { weekStart: nextWeek }, staff, db) as {
+      targetWeek: string;
+      copiedCount: number;
+    };
+    assert.equal(copyRes.targetWeek, weekAfterNext);
+    assert.equal(copyRes.copiedCount, 1);
+    const kitchenAfterNextPacks = (await curationData(db, false)).packages.filter(
+      (p) => p.week_start === weekAfterNext,
+    );
+    assert.equal(kitchenAfterNextPacks.length, 1);
+    assert.equal(kitchenAfterNextPacks[0].name, "Next-week package");
+    assert.equal(kitchenAfterNextPacks[0].active, true);
+    assert.equal(kitchenAfterNextPacks[0].needsReview, false);
+    // Idempotent second copy must not duplicate packages
+    await curationAction("kitchen/curation-packages-copy-next", { weekStart: nextWeek }, staff, db);
+    assert.equal(
+      (await curationData(db, false)).packages.filter((p) => p.week_start === weekAfterNext).length,
+      1,
+    );
+    // Once Monday 2026-12-07 arrives, public catalog exposes weekAfterNext (2026-12-14)
+    t.mock.timers.setTime(Date.parse("2026-12-07T10:00:00+07:00"));
+    assert.equal(
+      (await curationData(db, true)).packages.filter((p) => p.week_start === weekAfterNext).length,
+      1,
+    );
+    // Reject if target week already has a different curated recipe set missing package dishes
+    const weekPlus2 = addDays(weekAfterNext, 7);
+    await db.query("INSERT INTO recipes(id,name,status,data,reviewed_by,reviewed_at) SELECT 'alt-'||id,'Alt '||name,'APPROVED',data,'bep',now() FROM recipes WHERE id LIKE 'next-%'");
+    await curationAction("kitchen/curation-week", {
+      weekStart: weekPlus2,
+      revision: 0,
+      entries: entries.map((entry) => ({ ...entry, recipeId: "alt-next-" + entry.recipeId })),
+    }, staff, db);
+    await assert.rejects(
+      () => curationAction("kitchen/curation-packages-copy-next", { weekStart: weekAfterNext }, staff, db),
+      /thiếu món có trong gói/,
+    );
   } finally {
     await pg.close();
   }

@@ -16,16 +16,14 @@ import {
 import type { Recipe, Session } from "./types";
 import { openWeeklyMenu } from "./direct-menu-sales";
 
-const weekDate = z
+const mondayDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine(
-    (v) =>
-      weekStart(v) === v &&
-      v >= weekStart(today()) &&
-      v <= addDays(weekStart(today()), 56),
-    "Chọn thứ Hai của tuần hiện tại hoặc tối đa 8 tuần tới.",
-  );
+  .refine((v) => weekStart(v) === v, "Chọn đúng thứ Hai đầu tuần.");
+const weekDate = mondayDate.refine(
+  (v) => v >= weekStart(today()) && v <= addDays(weekStart(today()), 56),
+  "Chọn thứ Hai của tuần hiện tại hoặc tối đa 8 tuần tới.",
+);
 const entry = z.object({
   recipeId: z.string().min(1).max(150),
   dayIndex: z.number().int().min(0).max(6),
@@ -250,6 +248,87 @@ export async function archiveCurationRecipes(
   };
   return providedDb ? execute(providedDb) : transaction(execute);
 }
+async function saveSelectionWeek(
+  db: DB,
+  s: Session,
+  targetWeek: string,
+  validEntries: CurationEntry[],
+  expectedRevision?: number,
+) {
+  await db.query(
+    "INSERT INTO kitchen_weekly_selections(week_start) VALUES($1) ON CONFLICT DO NOTHING",
+    [targetWeek],
+  );
+  const old = (
+    await db.query(
+      "SELECT * FROM kitchen_weekly_selections WHERE week_start=$1 FOR UPDATE",
+      [targetWeek],
+    )
+  ).rows[0] as CurationWeek;
+  if (expectedRevision !== undefined && old.revision !== expectedRevision)
+    throw new AppError(
+      "Tuần đã được người khác chỉnh. Tải lại để tiếp tục.",
+      409,
+    );
+  await db.query(
+    "UPDATE kitchen_weekly_selections SET entries=$2,reviewed_at=NULL,reviewed_by=NULL,reviewed_recipes='[]',direct_sale=false,revision=revision+1,updated_by=$3,updated_at=now() WHERE week_start=$1",
+    [targetWeek, JSON.stringify(validEntries), s.user!.id],
+  );
+  await db.query(
+    "UPDATE kitchen_weekly_packages SET active=false,revision=revision+1 WHERE week_start=$1",
+    [targetWeek],
+  );
+  const cycleId = "manual-week-" + targetWeek;
+  const entries = validEntries.map((e) => ({
+    ...e,
+    day: addDays(targetWeek, e.dayIndex),
+    option:
+      validEntries
+        .filter((x) => x.dayIndex === e.dayIndex && x.meal === e.meal)
+        .findIndex((x) => x.recipeId === e.recipeId) + 1,
+    portions: 20,
+    menuOrigin: "CHEF",
+  }));
+  await db.query(
+    "INSERT INTO kitchen_menu_cycles(id,start_day,status,data,created_by) VALUES($1,$2,'DRAFT',$3,$4) ON CONFLICT(id) DO UPDATE SET status='DRAFT',data=$3",
+    [
+      cycleId,
+      targetWeek,
+      JSON.stringify({
+        version: 2,
+        entries,
+        aiStatus: "Bếp tự chọn và xếp món",
+        optionsPerMeal: 3,
+        constraints: defaultKitchenConstraints,
+      }),
+      s.user!.id,
+    ],
+  );
+  await db.query(
+    "UPDATE kitchen_menu_meals SET content_status='NEEDS_REVIEW',sale_status='PAUSED',version=version+1 WHERE cycle_id=$1",
+    [cycleId],
+  );
+  return { old, cycleId };
+}
+
+async function reviewSelectionWeek(
+  db: DB,
+  s: Session,
+  week: CurationWeek,
+  recipes: Recipe[],
+) {
+  const openedMeals = await openWeeklyMenu(db, week, recipes, s.user!.id);
+  const refs = recipes.map((recipe) => ({
+    recipeId: recipe.id,
+    version: recipe.version,
+  }));
+  await db.query(
+    "UPDATE kitchen_weekly_selections SET reviewed_at=now(),reviewed_by=$2,reviewed_recipes=$3,direct_sale=true,revision=revision+1,updated_at=now(),updated_by=$2 WHERE week_start=$1",
+    [week.week_start, s.user!.id, JSON.stringify(refs)],
+  );
+  return { refs, openedMeals };
+}
+
 export async function curationAction(
   path: string,
   raw: unknown,
@@ -309,15 +388,7 @@ export async function curationAction(
       );
       if (recipes.length !== week.entries.length)
         throw new AppError("Có món đã bị xóa. Tải lại danh sách tuần.", 409);
-      const openedMeals = await openWeeklyMenu(db, week, recipes, s.user!.id);
-      const refs = recipes.map((recipe) => ({
-        recipeId: recipe.id,
-        version: recipe.version,
-      }));
-      await db.query(
-        "UPDATE kitchen_weekly_selections SET reviewed_at=now(),reviewed_by=$2,reviewed_recipes=$3,direct_sale=true,revision=revision+1,updated_at=now(),updated_by=$2 WHERE week_start=$1",
-        [value.weekStart, s.user!.id, JSON.stringify(refs)],
-      );
+      const { refs, openedMeals } = await reviewSelectionWeek(db, s, week, recipes);
       await audit(db, s, "CURATION_WEEK_REVIEW", value.weekStart, week, {
         reviewedRecipes: refs,
         openedMeals,
@@ -326,64 +397,18 @@ export async function curationAction(
     }
     if (path === "kitchen/curation-week") {
       const v = curationWeekSchema.parse(raw);
-      await db.query(
-        "INSERT INTO kitchen_weekly_selections(week_start) VALUES($1) ON CONFLICT DO NOTHING",
-        [v.weekStart],
-      );
-      const old = (
-        await db.query(
-          "SELECT * FROM kitchen_weekly_selections WHERE week_start=$1 FOR UPDATE",
-          [v.weekStart],
-        )
-      ).rows[0];
-      if (old.revision !== v.revision)
-        throw new AppError(
-          "Tuần đã được người khác chỉnh. Tải lại để tiếp tục.",
-          409,
-        );
       const recipes = await recipeRows(
         db,
         v.entries.map((e) => e.recipeId),
       );
       if (recipes.length !== v.entries.length)
         throw new AppError("Có món đã bị xóa hoặc không thuộc thư viện.", 422);
-      await db.query(
-        "UPDATE kitchen_weekly_selections SET entries=$2,reviewed_at=NULL,reviewed_by=NULL,reviewed_recipes='[]',direct_sale=false,revision=revision+1,updated_by=$3,updated_at=now() WHERE week_start=$1",
-        [v.weekStart, JSON.stringify(v.entries), s.user!.id],
-      );
-      await db.query(
-        "UPDATE kitchen_weekly_packages SET active=false,revision=revision+1 WHERE week_start=$1",
-        [v.weekStart],
-      );
-      const cycleId = "manual-week-" + v.weekStart;
-      const entries = v.entries.map((e) => ({
-        ...e,
-        day: addDays(v.weekStart, e.dayIndex),
-        option:
-          v.entries
-            .filter((x) => x.dayIndex === e.dayIndex && x.meal === e.meal)
-            .findIndex((x) => x.recipeId === e.recipeId) + 1,
-        portions: 20,
-        menuOrigin: "CHEF",
-      }));
-      await db.query(
-        "INSERT INTO kitchen_menu_cycles(id,start_day,status,data,created_by) VALUES($1,$2,'DRAFT',$3,$4) ON CONFLICT(id) DO UPDATE SET status='DRAFT',data=$3",
-        [
-          cycleId,
-          v.weekStart,
-          JSON.stringify({
-            version: 2,
-            entries,
-            aiStatus: "Bếp tự chọn và xếp món",
-            optionsPerMeal: 3,
-            constraints: defaultKitchenConstraints,
-          }),
-          s.user!.id,
-        ],
-      );
-      await db.query(
-        "UPDATE kitchen_menu_meals SET content_status='NEEDS_REVIEW',sale_status='PAUSED',version=version+1 WHERE cycle_id=$1",
-        [cycleId],
+      const { old, cycleId } = await saveSelectionWeek(
+        db,
+        s,
+        v.weekStart,
+        v.entries,
+        v.revision,
       );
       await audit(db, s, "CURATION_WEEK", v.weekStart, old, v);
       return { ok: true, cycleId };
@@ -502,6 +527,212 @@ export async function curationAction(
         ...curationPackageTotals(entries, recipes),
       });
       return { id, revision: old ? old.revision + 1 : 1 };
+    }
+    if (path === "kitchen/curation-packages-copy-next") {
+      const { weekStart: sourceWeek } = z
+        .object({ weekStart: mondayDate })
+        .parse(raw);
+      const targetWeek = addDays(sourceWeek, 7);
+      if (!weekDate.safeParse(targetWeek).success)
+        throw new AppError(
+          "Tuần tiếp theo nằm ngoài phạm vi cho phép (từ tuần hiện tại tới 8 tuần tới).",
+          422,
+        );
+      const weekRows = (
+        await db.query(
+          "SELECT * FROM kitchen_weekly_selections WHERE week_start=ANY($1::text[]) ORDER BY week_start FOR UPDATE",
+          [[sourceWeek, targetWeek]],
+        )
+      ).rows as CurationWeek[];
+      const sourceSel = weekRows.find((w) => w.week_start === sourceWeek);
+      let targetSel = weekRows.find((w) => w.week_start === targetWeek);
+      type PackageRow = Omit<CuratedPackage, "packageImages"> & {
+        package_images?: string[] | null;
+      };
+      const sourcePackages = (
+        await db.query(
+          "SELECT * FROM kitchen_weekly_packages WHERE week_start=$1 ORDER BY updated_at ASC, id ASC FOR UPDATE",
+          [sourceWeek],
+        )
+      ).rows as PackageRow[];
+      if (!sourcePackages.length)
+        throw new AppError(
+          "Tuần đang chọn chưa có gói nào để chuyển sang tuần tiếp theo.",
+          422,
+        );
+      const targetPackages = (
+        await db.query(
+          "SELECT * FROM kitchen_weekly_packages WHERE week_start=$1 FOR UPDATE",
+          [targetWeek],
+        )
+      ).rows as PackageRow[];
+      const pkgRecipeIds = [
+        ...new Set(
+          sourcePackages.flatMap((pkg) => pkg.entries.map((e) => e.recipeId)),
+        ),
+      ];
+      const pkgRecipes = pkgRecipeIds.length
+        ? await recipeRows(db, pkgRecipeIds)
+        : [];
+      const pkgRecipeMap = new Map(pkgRecipes.map((r) => [r.id, r]));
+      if (pkgRecipeMap.size !== pkgRecipeIds.length)
+        throw new AppError(
+          "Có món trong gói đã ngừng phục vụ hoặc bị xóa khỏi thư viện.",
+          422,
+        );
+
+      if (!targetSel || !targetSel.entries.length) {
+        if (!sourceSel?.entries.length)
+          throw new AppError("Chưa có danh sách món tuần để chuyển.", 422);
+        const sourceWeekIds = [
+          ...new Set(sourceSel.entries.map((e) => e.recipeId)),
+        ];
+        const sourceWeekRecipes = await recipeRows(db, sourceWeekIds);
+        if (sourceWeekRecipes.length !== sourceWeekIds.length)
+          throw new AppError(
+            "Có món trong danh sách tuần nguồn đã bị xóa hoặc ngừng phục vụ.",
+            422,
+          );
+        await saveSelectionWeek(db, s, targetWeek, sourceSel.entries);
+        targetSel = (
+          await db.query(
+            "SELECT * FROM kitchen_weekly_selections WHERE week_start=$1 FOR UPDATE",
+            [targetWeek],
+          )
+        ).rows[0] as CurationWeek;
+        if (
+          sourceSel.direct_sale &&
+          curationWeekSchema.safeParse({
+            weekStart: targetWeek,
+            revision: targetSel.revision,
+            entries: targetSel.entries,
+          }).success
+        ) {
+          await reviewSelectionWeek(db, s, targetSel, sourceWeekRecipes);
+          targetSel = (
+            await db.query(
+              "SELECT * FROM kitchen_weekly_selections WHERE week_start=$1 FOR UPDATE",
+              [targetWeek],
+            )
+          ).rows[0] as CurationWeek;
+        }
+      } else {
+        const targetEntryIds = new Set(
+          targetSel.entries.map((item) => item.recipeId),
+        );
+        const missingFromTarget = pkgRecipeIds.filter(
+          (id) => !targetEntryIds.has(id),
+        );
+        if (missingFromTarget.length)
+          throw new AppError(
+            "Tuần tiếp theo đã có danh sách món riêng nhưng thiếu món có trong gói: " +
+              missingFromTarget
+                .map((id) => pkgRecipeMap.get(id)?.name ?? id)
+                .slice(0, 5)
+                .join(", ") +
+              ".",
+            422,
+          );
+      }
+
+      const targetWeekIds = [
+        ...new Set(targetSel.entries.map((item) => item.recipeId)),
+      ];
+      const targetWeekRecipes = targetWeekIds.length
+        ? await recipeRows(db, targetWeekIds)
+        : [];
+      const weekCanPublish =
+        Boolean(targetSel.direct_sale) &&
+        isCurationWeekReviewed(targetSel, targetWeekRecipes) &&
+        targetSel.entries.length === 42;
+
+      const allImgIds = [
+        ...new Set(
+          sourcePackages.flatMap((pkg) =>
+            (pkg.package_images ?? []).map((url) => url.split("/").at(-1)!),
+          ),
+        ),
+      ];
+      const existingImgSet = new Set<string>(
+        allImgIds.length
+          ? (
+              await db.query(
+                "SELECT id FROM kitchen_package_images WHERE id=ANY($1::uuid[])",
+                [allImgIds],
+              )
+            ).rows.map((r: { id: string }) => r.id)
+          : [],
+      );
+      const targetByName = new Map(
+        targetPackages.map((p) => [p.name.trim().toLowerCase(), p]),
+      );
+
+      for (const src of sourcePackages) {
+        const refreshedEntries = src.entries.map((e) => ({
+          dayIndex: e.dayIndex,
+          meal: e.meal,
+          recipeId: e.recipeId,
+          version: pkgRecipeMap.get(e.recipeId)!.version,
+        }));
+        const srcRecipes = refreshedEntries.map(
+          (e) => pkgRecipeMap.get(e.recipeId)!,
+        );
+        const canPublishPkg =
+          weekCanPublish &&
+          refreshedEntries.length === 14 &&
+          srcRecipes.every(
+            (r) =>
+              Boolean(r.reviewed_at) &&
+              Boolean(r.reviewed_by) &&
+              ["APPROVED", "SELLING"].includes(r.status),
+          );
+        const nextActive = Boolean(src.active && canPublishPkg);
+        const imgs = (src.package_images ?? []).filter((url) =>
+          existingImgSet.has(url.split("/").at(-1)!),
+        );
+        const existing = targetByName.get(src.name.trim().toLowerCase());
+        if (existing) {
+          await db.query(
+            "UPDATE kitchen_weekly_packages SET name=$2,description=$3,entries=$4,active=$5,updated_by=$6,package_images=$7,revision=revision+1,updated_at=now() WHERE id=$1",
+            [
+              existing.id,
+              src.name,
+              src.description,
+              JSON.stringify(refreshedEntries),
+              nextActive,
+              s.user!.id,
+              JSON.stringify(imgs),
+            ],
+          );
+        } else {
+          await db.query(
+            "INSERT INTO kitchen_weekly_packages(id,week_start,name,description,entries,active,updated_by,package_images) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+            [
+              randomUUID(),
+              targetWeek,
+              src.name,
+              src.description,
+              JSON.stringify(refreshedEntries),
+              nextActive,
+              s.user!.id,
+              JSON.stringify(imgs),
+            ],
+          );
+        }
+      }
+
+      await audit(
+        db,
+        s,
+        "CURATION_PACKAGES_COPY_NEXT",
+        targetWeek,
+        { sourceWeek, existingCount: targetPackages.length },
+        { sourceWeek, targetWeek, copiedCount: sourcePackages.length },
+      );
+      return {
+        targetWeek,
+        copiedCount: sourcePackages.length,
+      };
     }
     throw new AppError("Thao tác không tồn tại.", 404);
   };

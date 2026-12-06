@@ -42,6 +42,7 @@ export default function KitchenCuration({
   const [weeklyOnly, setWeeklyOnly] = useState(false);
   const currentWeek = weekStart(today());
   const nextWeek = addDays(currentWeek, 7);
+  const nextTargetWeek = addDays(start, 7);
   const readOnly = start < currentWeek;
   const existingWeeks = (data.curation?.weeks ?? []).map((week) => week.week_start);
   const [editing, setEditing] = useState<CuratedPackage | null>(null),
@@ -642,6 +643,35 @@ export default function KitchenCuration({
               </article>
             ))}
           </div>
+          {packages.length > 0 &&
+            nextTargetWeek >= currentWeek &&
+            nextTargetWeek <= addDays(currentWeek, 56) && (
+              <div className="button-row">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy || uploading || dirty}
+                  onClick={() => {
+                    const targetEnd = addDays(nextTargetWeek, 6);
+                    if (
+                      window.confirm(
+                        `Chuyển ${packages.length} gói từ tuần ${start} sang tuần tiếp theo (${nextTargetWeek} → ${targetEnd})?`,
+                      )
+                    ) {
+                      void act(
+                        "kitchen/curation-packages-copy-next",
+                        { weekStart: start },
+                        `Đã chuyển ${packages.length} gói sang tuần ${nextTargetWeek} → ${targetEnd}.`,
+                        () => setStart(nextTargetWeek),
+                      );
+                    }
+                  }}
+                >
+                  Chuyển sang tuần tiếp theo ({nextTargetWeek} →{" "}
+                  {addDays(nextTargetWeek, 6)})
+                </button>
+              </div>
+            )}
           <form
             className="curation-package-editor"
             onSubmit={(e) => {

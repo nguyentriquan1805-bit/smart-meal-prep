@@ -844,6 +844,7 @@ async function handle(
           "kitchen/curation-week",
           "kitchen/curation-week-review",
           "kitchen/curation-package",
+          "kitchen/curation-packages-copy-next",
           "kitchen/recipe-delete",
         ].includes(path)
       )
