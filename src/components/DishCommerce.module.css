@@ -35,7 +35,7 @@
   color: #584d38;
 }
 .weekFilter {
-  margin-block-end: clamp(16px, 2vw, 24px);
+  margin-block-end: clamp(24px, 2.5vw, 32px);
 }
 
 .filterPills {
