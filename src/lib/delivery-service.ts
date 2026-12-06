@@ -247,9 +247,11 @@ export async function assignDefaultWindows(
   meals: Meal[],
   nowMs = Date.now(),
   preferredWindows?: { lunch?: string | null; evening?: string | null },
+  fixedPlanDays = false,
 ): Promise<Meal[]> {
   const candidates = meals.map((meal) => {
-    const rawDay = meal.deliveryDay || meal.day;
+    const fixedDay = fixedPlanDays || meal.originKind === "WEEKLY_PACK";
+    const rawDay = fixedDay ? meal.day : meal.deliveryDay || meal.day;
     const allowed = allowedWindowsForMeal(meal.meal);
     const current = findWindowSpec(meal.deliveryWindow);
     const validCurrent =
@@ -257,10 +259,15 @@ export async function assignDefaultWindows(
     const userPrefId =
       meal.meal === "LUNCH" ? preferredWindows?.lunch : preferredWindows?.evening;
     const preferredId = validCurrent?.id ?? userPrefId ?? undefined;
+    const resolved = resolveBookableSlot(rawDay, meal.meal, preferredId, nowMs);
+    if (fixedDay && resolved.day !== rawDay) {
+      throw new AppError(`Ngày ${dateLabel(rawDay)} đã hết khung nhận cho món trong gói.`, 409);
+    }
     return {
       meal,
       preferredId,
-      resolved: resolveBookableSlot(rawDay, meal.meal, preferredId, nowMs),
+      fixedDay,
+      resolved,
     };
   });
 
@@ -268,13 +275,13 @@ export async function assignDefaultWindows(
     db,
     [
       ...new Set(
-        candidates.flatMap((c) => [c.resolved.day, addDays(c.resolved.day, 1)]),
+        candidates.flatMap((c) => c.fixedDay ? [c.resolved.day] : [c.resolved.day, addDays(c.resolved.day, 1)]),
       ),
     ],
     nowMs,
   );
 
-  return candidates.map(({ meal, preferredId, resolved }) => {
+  return candidates.map(({ meal, preferredId, fixedDay, resolved }) => {
     const allowed = allowedWindowsForMeal(meal.meal);
     const matchesPreferred = states.find(
       (s) =>
@@ -319,7 +326,7 @@ export async function assignDefaultWindows(
         s.day === resolved.day &&
         s.deliveryWindow === resolved.deliveryWindow,
     );
-    if (resolvedState?.expired) {
+    if (resolvedState?.expired || fixedDay) {
       const openSameDay = states.find(
         (s) =>
           s.day === resolved.day &&
@@ -333,6 +340,9 @@ export async function assignDefaultWindows(
           deliveryWindow: openSameDay.deliveryWindow,
           shift: openSameDay.shift,
         };
+      }
+      if (fixedDay) {
+        throw new AppError(`Ngày ${dateLabel(meal.day)} đã hết khung nhận cho món trong gói.`, 409);
       }
       const nextDaySlot = resolveBookableSlot(
         addDays(resolved.day, 1),

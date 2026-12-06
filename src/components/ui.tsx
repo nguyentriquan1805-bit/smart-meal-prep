@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { Meal } from "@/lib/types";
 import { currency } from "@/lib/domain";
+import { formatAllergenSources, mealAllergenSources } from "@/lib/recipe-components";
 
 let pendingApiCount = 0;
 const apiListeners = new Set<() => void>();
@@ -357,7 +358,7 @@ export function MealDetail({ meal }: { meal: Meal }) {
       )}
       <p className="small">
         Thành phần cần lưu ý:{" "}
-        {[...new Set(meal.parts.flatMap((p) => p.allergens))].join(", ") ||
+        {formatAllergenSources(mealAllergenSources(meal)) ||
           "Theo dữ liệu công thức hiện có"}
         . Sốt truy được thành phần:{" "}
         {meal.parts

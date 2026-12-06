@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { packWeekLabel } from "@/lib/weekly-packs";
+import { weekStart } from "@/lib/domain";
 import { useRef, useState } from "react";
 import type {
   DeliveryAddress,
@@ -313,7 +315,7 @@ export function Plan({
               }
             }}
           >
-            {busy ? "Đang kiểm tra…" : "Đặt các bữa đã chọn"}
+            {busy ? "Đang kiểm tra…" : "Tiếp tục chọn số phần"}
           </button>
         </aside>
       </div>
@@ -416,11 +418,13 @@ export function Checkout({
   user,
   initialAddresses = [],
   initialSlotStates = [],
+  checkoutProblem,
 }: {
   initial: { id: string; data: DraftData };
   user: Session["user"];
   initialAddresses?: DeliveryAddress[];
   initialSlotStates?: SlotStateView[];
+  checkoutProblem?: string;
 }) {
   const [data, setData] = useState<DraftData>(initial.data);
   const checkoutPreview = initial.data.checkoutPreview === true;
@@ -599,7 +603,7 @@ export function Checkout({
   }
 
   async function finalizeSimulatedPayment() {
-    if (checkoutPreview || !user || !defaultAddr || confirmingRef.current) return;
+    if (checkoutPreview || checkoutProblem || !user || !defaultAddr || confirmingRef.current) return;
     confirmingRef.current = true;
     setProcessingPayment(true);
     setBusy(true);
@@ -673,7 +677,7 @@ export function Checkout({
   }
 
   function handlePrimaryCheckoutClick() {
-    if (checkoutPreview || !user || busy || confirmingRef.current) return;
+    if (checkoutPreview || checkoutProblem || !user || busy || confirmingRef.current) return;
     if (!defaultAddr) {
       setError(
         "Chọn hoặc thêm địa chỉ giao hàng ở mục Giao đến trước khi đặt.",
@@ -947,8 +951,12 @@ export function Checkout({
             ? "Chọn địa chỉ nhận, hẹn khung giờ từng ngày và đối chiếu tổng tiền."
             : "Đăng nhập để xác nhận địa chỉ và khung giờ giao. Giỏ hàng và lịch ăn sẽ được giữ lại."}
         </p>
+        <p>Tuần áp dụng · {[...new Set(data.meals.map((meal) => meal.appliedWeek ?? weekStart(meal.day)))].map(packWeekLabel).join(" · ")}</p>
       </header>
 
+      {checkoutProblem && (
+        <Notice error>{checkoutProblem} <Link href="/cart">Về giỏ hàng</Link> · <Link href="/meal-kits">Xem thực đơn theo tuần</Link></Notice>
+      )}
       {error && <Notice error>{error}</Notice>}
       {message && <Notice>{message}</Notice>}
       {checkoutPreview && <Notice>Bản xem thử local. Bạn có thể kiểm tra giao diện thanh toán. Bản xem thử không tạo đơn hàng.</Notice>}
@@ -1431,7 +1439,7 @@ export function Checkout({
             <button
               type="button"
               className="full ap-confirm-cta"
-              disabled={checkoutPreview || !user || busy || changed}
+              disabled={checkoutPreview || !!checkoutProblem || !user || busy || changed}
               onClick={handlePrimaryCheckoutClick}
             >
               {processingPayment || busy ? "Đang xử lý…" : ctaLabel}
@@ -1467,7 +1475,7 @@ export function Checkout({
           <button
             type="button"
             className="ap-confirm-cta"
-            disabled={checkoutPreview || !user || busy || changed}
+            disabled={checkoutPreview || !!checkoutProblem || !user || busy || changed}
             onClick={handlePrimaryCheckoutClick}
           >
             {processingPayment || busy ? "Đang xử lý…" : ctaLabel}

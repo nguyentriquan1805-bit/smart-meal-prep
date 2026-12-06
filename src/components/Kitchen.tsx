@@ -16,6 +16,7 @@ import {
   statusLabels,
   today,
   addDays,
+  weekStart,
 } from "@/lib/domain";
 import {
   formatAddressLine,
@@ -34,6 +35,7 @@ import DayInventory from "./DayInventory";
 import IngredientPriceFields, { emptyPriceDraft, ingredientPricesForUnit } from "./IngredientPriceFields";
 import KitchenOperations from "./KitchenOperations";
 import KitchenMenu from "./KitchenMenu";
+import KnowledgeAdmin from "./KnowledgeAdmin";
 import RecipeIngredientCosts from "./RecipeIngredientCosts";
 export default function Kitchen({
   route,
@@ -51,7 +53,7 @@ export default function Kitchen({
     ]),
   ].sort();
   const [day, setDay] = useState(
-    dates.includes(today())
+    route === "/kitchen/orders" ? "ALL" : dates.includes(today())
       ? today()
       : dates.find((d) => d >= today()) || today(),
   );
@@ -190,6 +192,9 @@ export default function Kitchen({
             ["/kitchen/recipes", "Công thức & gói"],
             ["/kitchen/orders", "Đơn hàng"],
             ["/kitchen/prep", "Sơ chế & giao"],
+            ...(state.permissions?.some(permission => permission === "MENU" || permission === "MANAGE")
+              ? [["/kitchen/knowledge", "Quản lý bài viết"]]
+              : []),
           ].map(([href, label]) => (
             <Link
               key={href}
@@ -214,6 +219,7 @@ export default function Kitchen({
         </small>
       </aside>
       <main id="main" className="kitchen-main" tabIndex={-1}>
+        {route === "/kitchen/knowledge" ? <KnowledgeAdmin initial={data.knowledgeAdmin ?? []} /> : <>
         <h1>
           {isIngredientDay
             ? `Kho nguyên liệu ngày ${dateLabel(selectedIngredientDay)}`
@@ -427,6 +433,9 @@ export default function Kitchen({
             day={day}
             shift={shift}
             refresh={refresh}
+            onWeekChange={(week) => {
+              if (week !== "ALL" && day !== "ALL" && weekStart(day) !== week) setDay("ALL");
+            }}
             orders={route === "/kitchen/orders"}
           />
         )}
@@ -522,6 +531,7 @@ export default function Kitchen({
             ))}
           </Drawer>
         )}
+        </>}
       </main>
     </div>
   );

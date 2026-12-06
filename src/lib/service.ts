@@ -3,7 +3,7 @@ import {
   evaluateBundleProgress,
   evaluatePromoCode,
 } from "./cart-promotions";
-import { recipePrice } from "./recipe-pricing";
+import { portionSelectionPrice, recipePrice } from "./recipe-pricing";
 import {
   cartItemsSchema,
   unifiedCartRequestSchema,
@@ -12,13 +12,20 @@ import {
 } from "./shopping-cart";
 import {
   DEMO_CONFIG,
-  earliestBookableDayForMeal,
   groupDeliveryLegs,
   isWindowExpired,
-  nextWeekdayOccurrence,
   resolveBookableSlot,
   resolveWindow,
 } from "./delivery-config";
+import {
+  CLOSED_ORDER_WEEK_MESSAGE,
+  MIXED_ORDER_WEEKS_MESSAGE,
+  UNPUBLISHED_WEEK_MESSAGE,
+  isOrderingPackDayOpen,
+  isOrderingSlotOpen,
+  isOrderingWeekOpen,
+  orderingWeeks,
+} from "./ordering-week";
 import {
   acquireDeliveryTimeSlots,
   assignDefaultWindows,
@@ -188,6 +195,12 @@ export async function availability(
   lock = false,
   weeklyPlan?: DraftData["weeklyPlan"],
 ) {
+  if (meals.some((meal) => !isOrderingWeekOpen(meal.appliedWeek ?? weekStart(meal.day)))) {
+    return [CLOSED_ORDER_WEEK_MESSAGE];
+  }
+  if (meals.some((meal) => weekStart(meal.deliveryDay) !== (meal.appliedWeek ?? weekStart(meal.day)))) {
+    return ["Ngày nhận phải nằm trong tuần áp dụng của món hoặc gói."];
+  }
   if (weeklyPlan) {
     try {
       const context = await loadWeeklyPlanner(
@@ -217,16 +230,15 @@ export async function availability(
     ? await serviceFailures(db, nonDirectMeals, lock)
     : [];
   for (const meal of packMeals) {
-    if (meal.day < today()) {
-      failures.push(`${meal.name} (${dateLabel(meal.day)}): ngày ăn đã qua.`);
+    if (meal.deliveryDay !== meal.day || !isOrderingPackDayOpen(meal.day)) {
+      failures.push(`${meal.name} (${dateLabel(meal.day)}): ngày ăn hoặc khung nhận của gói không còn hợp lệ.`);
       continue;
     }
     const pack = curated?.packages.find((p) => p.id === meal.packId);
     const entry = pack?.entries.find(
       (e) =>
-        (meal.dayIndex !== undefined
-          ? e.dayIndex === meal.dayIndex
-          : addDays(pack.week_start, e.dayIndex) === meal.day) &&
+        (meal.dayIndex === undefined || e.dayIndex === meal.dayIndex) &&
+        addDays(pack.week_start, e.dayIndex) === meal.day &&
         e.meal === meal.meal,
     );
     const recipe = pack?.recipes.find(
@@ -248,7 +260,8 @@ export async function availability(
         (r) =>
           r.id === meal.recipeId &&
           r.version === meal.version &&
-          (meal.originKind === "DISH" ||
+          (meal.originKind === "DISH" && r.data.menuSlot &&
+            weekStart(r.data.menuSlot.day) === weekStart(meal.day) ||
             (r.data.menuSlot?.day === meal.day &&
               r.data.menuSlot?.meal === meal.meal)),
       )
@@ -372,8 +385,11 @@ export async function cartQuote(
   let weeklyPackMealUnits = 0;
   let individualMealUnits = 0;
   let individualFoodSubtotal = 0;
+  const packCheckTime = Date.now();
 
   for (const wp of weeklyPacks) {
+    if (wp.weekStart === orderingWeeks(packCheckTime).current && !isOrderingWeekOpen(wp.weekStart, packCheckTime))
+      throw new AppError(CLOSED_ORDER_WEEK_MESSAGE, 409);
     const pack = curated?.packages.find((p) => p.id === wp.packId);
     if (!pack || pack.week_start !== wp.weekStart) {
       throw new AppError(
@@ -381,6 +397,8 @@ export async function cartQuote(
         409,
       );
     }
+    if (!isOrderingWeekOpen(wp.weekStart, packCheckTime))
+      throw new AppError("Chưa đến thời gian đặt trước cho tuần này. Đặt trước mở từ thứ Bảy.", 409);
     if (strictRevision && pack.revision !== wp.revision) {
       throw new AppError(
         `Gói "${pack.name}" vừa được bếp cập nhật giá hoặc món. Quay lại giỏ hàng để cập nhật trước khi thanh toán.`,
@@ -388,16 +406,13 @@ export async function cartQuote(
       );
     }
     for (const dayIndex of wp.dayIndices) {
-      const rawDay = addDays(pack.week_start, dayIndex);
-      if (rawDay < today() && !DEMO_CONFIG.allowPastMenuItemsInDemo) {
+      const day = addDays(pack.week_start, dayIndex);
+      if (!isOrderingPackDayOpen(day, packCheckTime)) {
         throw new AppError(
-          `Ngày ${dateLabel(rawDay)} của gói "${pack.name}" đã qua. Bỏ chọn ngày này trong giỏ hàng để tiếp tục.`,
+          `Ngày ${dateLabel(day)} của gói "${pack.name}" đã qua hoặc hết giờ đặt. Bỏ chọn ngày này trong giỏ hàng để tiếp tục.`,
           409,
         );
       }
-      const day = DEMO_CONFIG.allowPastMenuItemsInDemo
-        ? nextWeekdayOccurrence(rawDay)
-        : earliestBookableDayForMeal(rawDay, "DINNER");
       const lunchEntry = pack.entries.find(
         (e) => e.dayIndex === dayIndex && e.meal === "LUNCH",
       );
@@ -431,15 +446,15 @@ export async function cartQuote(
         ["LUNCH", lunchRecipe, lunchPrice],
         ["DINNER", dinnerRecipe, dinnerPrice],
       ] as const) {
-        const slot = resolveBookableSlot(day, slotMeal);
+        const slot = resolveBookableSlot(day, slotMeal, undefined, packCheckTime);
         const computed = calculateMeal(recipe, c.ingredients, wp.servings, {
-          day: slot.day,
+          day,
           meal: slotMeal,
         });
         weeklyPackMealUnits += 1;
         meals.push({
           ...computed,
-          id: `wp-${wp.id}-${slot.day}-${slotMeal}`,
+          id: `wp-${wp.id}-${day}-${slotMeal}`,
           price,
           directSale: true,
           menuState: "OPEN",
@@ -448,7 +463,7 @@ export async function cartQuote(
           originLabel: `Gói ${pack.name}`,
           packId: pack.id,
           dayIndex,
-          deliveryDay: slot.day,
+          deliveryDay: day,
           shift: slot.shift,
           deliveryWindow: slot.deliveryWindow,
         });
@@ -468,13 +483,18 @@ export async function cartQuote(
         409,
       );
     const chosenMeal = item.cookMeal ?? recipe.data.menuSlot.meal;
+    const applyWeek = weekStart(recipe.data.menuSlot.day);
+    if (!isOrderingWeekOpen(applyWeek, packCheckTime))
+      throw new AppError(CLOSED_ORDER_WEEK_MESSAGE, 409);
+    if ((item.weekStart && item.weekStart !== applyWeek) || (item.cookDay && weekStart(item.cookDay) !== applyWeek))
+      throw new AppError("Ngày đã chọn không thuộc tuần áp dụng của món. Hãy chọn lại lịch hoặc món.", 409);
     const rawDay =
       item.cookDay && item.cookDay >= today()
         ? item.cookDay
         : recipe.data.menuSlot.day;
-    const slot = resolveBookableSlot(rawDay, chosenMeal, item.deliveryWindow);
+    const slot = resolveBookableSlot(rawDay, chosenMeal, item.deliveryWindow, packCheckTime);
     const chosenDay = slot.day;
-    if (chosenDay < today()) {
+    if (chosenDay < today() || weekStart(chosenDay) !== applyWeek) {
       throw new AppError(
         `Món "${recipe.name}" (${dateLabel(chosenDay)}) đã qua ngày phục vụ. Xóa món hoặc đổi sang ngày khác trong giỏ để tiếp tục.`,
         409,
@@ -515,6 +535,8 @@ export async function cartQuote(
       }
     }
   }
+  if (new Set(meals.map((meal) => weekStart(meal.day))).size > 1)
+    throw new AppError(MIXED_ORDER_WEEKS_MESSAGE, 422);
 
   const bundle = evaluateBundleProgress(
     individualFoodSubtotal,
@@ -576,7 +598,7 @@ export async function getCartAvailability(
 ): Promise<Required<Pick<ViewData, "cartStockMap" | "slotStates">>> {
   const cartRecipes = recipes.filter(
     ({ data }) =>
-      data.menuState === "OPEN" &&
+      data.menuState === "OPEN" && data.menuSlot && isOrderingWeekOpen(weekStart(data.menuSlot.day)) &&
       (DEMO_CONFIG.allowPastMenuItemsInDemo ||
         !data.menuSlot ||
         data.menuSlot.day >= catalogDay),
@@ -587,9 +609,9 @@ export async function getCartAvailability(
   for (const { data } of cartRecipes) {
     if (!data.menuSlot) continue;
     const { day, meal } = data.menuSlot;
-    const scheduledDay = day < catalogDay ? nextWeekdayOccurrence(day) : day;
-    days.add(scheduledDay);
-    days.add(resolveBookableSlot(scheduledDay, meal).day);
+    days.add(day);
+    const resolved = resolveBookableSlot(day, meal).day;
+    if (weekStart(resolved) === weekStart(day)) days.add(resolved);
   }
   const slotStates = await getDeliverySlotStates(db, [...days]);
   const capacityByDay = new Map<string, number>();
@@ -603,6 +625,7 @@ export async function getCartAvailability(
   const cartStockMap: NonNullable<ViewData["cartStockMap"]> = {};
   for (const recipe of cartRecipes) {
     for (const day of days) {
+      if (weekStart(day) !== weekStart(recipe.data.menuSlot!.day)) continue;
       const capacityRemaining = capacityByDay.get(day) ?? 0;
       cartStockMap[`${recipe.id}|${day}`] = {
         stockStatus: "IN_STOCK",
@@ -616,10 +639,11 @@ export async function getCartAvailability(
 
 export async function publicCatalog(db: DB = pool) {
   const c = await catalog(db);
+  const { current, next } = orderingWeeks();
   const [planning, curated, previews] = await Promise.all([
     offeredRecipes(db, true),
     curationData(db, true),
-    reviewedWeekMenu(db),
+    Promise.all([reviewedWeekMenu(db, current), reviewedWeekMenu(db, next)]).then((weeks) => weeks.flat()),
   ]);
   const kits = await Promise.all(
     c.kits.map(async (k) => ({
@@ -670,10 +694,15 @@ export async function publicCatalog(db: DB = pool) {
   return {
     catalogDay: today(),
     recipes: c.recipes,
-    menuRecipes: rawMenuRecipes,
+    menuRecipes: rawMenuRecipes.filter((recipe) =>
+      recipe.data.openDays.some((day) => day >= current && day <= addDays(next, 6))),
     ingredients: c.ingredients,
     kits,
     weeklyPackages: curated.packages,
+    plannerSlots: [...new Set(c.recipes.flatMap((recipe) => {
+      const slot = recipe.data.menuSlot;
+      return slot ? [`${slot.day}-${slot.meal}`] : [];
+    }))].sort(),
     planningDays: [...new Set(planning.map((r) => r.data.menuSlot!.day))]
       .filter((d) => d >= today())
       .sort(),
@@ -751,7 +780,7 @@ export async function createDraft(s: Session, data: DraftData) {
   data.meals = await assignDefaultWindows(pool, data.meals, Date.now(), {
     lunch: s.user?.preferred_lunch_window,
     evening: s.user?.preferred_evening_window,
-  });
+  }, !!data.weeklyPlan);
   if (!data.defaultAddress && s.user) {
     const saved = await listCustomerAddresses(pool, s.user.id);
     if (saved.length) {
@@ -771,28 +800,24 @@ export async function refreshQuote(
   db: DB = pool,
   lock = false,
 ) {
+  if (data.meals.some((meal) => !isOrderingWeekOpen(meal.appliedWeek ?? weekStart(meal.day))))
+    throw new AppError(CLOSED_ORDER_WEEK_MESSAGE, 409);
   let fresh: DraftData;
   const preserveChoices = (meal: Meal, previous?: Meal) => {
-    if (!previous) {
-      const slot = resolveBookableSlot(
-        meal.deliveryDay || meal.day,
-        meal.meal,
-        meal.deliveryWindow,
-      );
-      return {
-        ...meal,
-        deliveryDay: slot.day,
-        shift: slot.shift,
-        deliveryWindow: slot.deliveryWindow,
-      };
-    }
-    const prevDay = previous.deliveryDay || meal.deliveryDay || meal.day;
-    const prevSpec = resolveWindow(previous.deliveryWindow, previous.shift);
-    const slot = isWindowExpired(prevDay, prevSpec.id)
-      ? resolveBookableSlot(prevDay, meal.meal, prevSpec.id)
+    const fixedDay = !!data.weeklyPlan || meal.originKind === "WEEKLY_PACK";
+    const prevDay = fixedDay ? meal.day : previous?.deliveryDay || meal.deliveryDay || meal.day;
+    const choice = previous && (!fixedDay || previous.deliveryDay === meal.day) ? previous : undefined;
+    const prevSpec = resolveWindow(choice?.deliveryWindow, choice?.shift);
+    const slot = !choice || isWindowExpired(prevDay, prevSpec.id)
+      ? resolveBookableSlot(prevDay, meal.meal, choice?.deliveryWindow ?? meal.deliveryWindow)
       : { day: prevDay, deliveryWindow: prevSpec.id, shift: prevSpec.shift };
+    if (fixedDay && slot.day !== meal.day) {
+      throw new AppError(`Ngày ${dateLabel(meal.day)} đã hết khung nhận cho món trong gói.`, 409);
+    }
+    if (weekStart(slot.day) !== (meal.appliedWeek ?? weekStart(meal.day)))
+      throw new AppError("Ngày nhận phải nằm trong tuần áp dụng. Hãy chọn lại lịch nhận.", 409);
     const qty =
-      previous.quantity && previous.quantity > 1 ? previous.quantity : meal.quantity;
+      previous?.quantity && previous.quantity > 1 ? previous.quantity : meal.quantity;
     const baseUnitPrice = meal.unitPrice ?? meal.price;
     return {
       ...meal,
@@ -800,13 +825,13 @@ export async function refreshQuote(
         ? {
             unitPrice: baseUnitPrice,
             quantity: qty,
-            price: baseUnitPrice * qty,
+            price: portionSelectionPrice(baseUnitPrice, meal.pairPrice ?? baseUnitPrice * 2, qty),
           }
         : {}),
       deliveryDay: slot.day,
       shift: slot.shift,
       deliveryWindow: slot.deliveryWindow,
-      deliveryAddress: previous.deliveryAddress,
+      deliveryAddress: previous?.deliveryAddress ?? meal.deliveryAddress,
     };
   };
 
@@ -961,6 +986,12 @@ export async function createPlan(
   db: DB = pool,
   prepareOnly = false,
 ) {
+  if (p.slots.some((slot) => !isOrderingWeekOpen(weekStart(slot.day))))
+    throw new AppError(CLOSED_ORDER_WEEK_MESSAGE, 409);
+  if (new Set(p.slots.map((slot) => weekStart(slot.day))).size !== 1)
+    throw new AppError("Chọn các bữa trong cùng một tuần áp dụng.", 422);
+  if (p.slots.some((slot) => !isOrderingSlotOpen(slot.day, slot.meal)))
+    throw new AppError("Một bữa đã hết giờ đặt. Hãy chọn lại lịch ăn.", 409);
   if (p.weeklyPackId) {
     const context = await loadWeeklyPlanner(db, p.weeklyPackId);
     const result = await proposeWeeklyMeals(context, p);
@@ -993,7 +1024,10 @@ export async function createPlan(
     const prepared = { id, data, revision: 1 };
     return prepareOnly ? prepared : savePreparedPlan(s, prepared, db, p.save);
   }
-  const c = await catalog(db, false, false, true);
+  const c = await catalog(db);
+  const week = weekStart(p.slots[0].day);
+  if (!c.recipes.some((recipe) => recipe.data.menuSlot && weekStart(recipe.data.menuSlot.day) === week))
+    throw new AppError(UNPUBLISHED_WEEK_MESSAGE, 422);
   const target = Math.round(tdee(p) * mealEnergyShare(p));
   const slots = [...p.slots].sort((a, b) =>
     `${a.day}${a.meal === "LUNCH" ? 0 : 1}`.localeCompare(
@@ -1137,6 +1171,13 @@ export async function createPlan(
   if (prepareOnly) return { id, data, revision: 1 };
   return savePreparedPlan(s, { id, data, revision: 1 }, db, p.save);
 }
+export async function savePlannerProfile(db: DB, userId: string, profile: Profile) {
+  await db.query(
+    "INSERT INTO saved_profiles(user_id,data) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET data=EXCLUDED.data",
+    [userId, { ...profile, slots: [] }],
+  );
+}
+
 export async function savePreparedPlan(
   s: Session,
   prepared: { id: string; data: DraftData; revision: number },
@@ -1178,11 +1219,8 @@ export async function savePreparedPlan(
     "INSERT INTO plans(id,session_hash,user_id,data) VALUES($1,$2,$3,$4)",
     [id, s.hash, s.user?.id || null, data],
   );
-  if (saveProfile && s.user)
-    await db.query(
-      "INSERT INTO saved_profiles VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET data=$2",
-      [s.user.id, { ...(data.profile ?? data.preferences), slots: [] }],
-    );
+  if (saveProfile && s.user && data.profile)
+    await savePlannerProfile(db, s.user.id, data.profile);
   return { id, data, revision: 1 };
 }
 export async function replacementOptions(
@@ -1410,6 +1448,8 @@ export async function confirmOrder(s: Session, id: string, rawAddress: unknown, 
         : addressSchema.parse(rawPrimary);
 
     const fresh = await refreshQuote(data, db, true);
+    if (new Set(fresh.meals.map((meal) => meal.appliedWeek ?? weekStart(meal.day))).size > 1)
+      throw new AppError(MIXED_ORDER_WEEKS_MESSAGE, 422);
     const failures = await availability(
       db,
       fresh.meals,

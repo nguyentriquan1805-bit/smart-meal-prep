@@ -13,6 +13,13 @@ export const PACK_DAYS: DayOfWeek[] = [
 export function packDateLabel(iso: string) {
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 }
+export function packWeekLabel(start: string) {
+  const end = addDays(start, 6);
+  const startYear = start.slice(0, 4);
+  const endYear = end.slice(0, 4);
+  const first = packDateLabel(start) + (startYear !== endYear ? "/" + startYear : "");
+  return `${first} – ${packDateLabel(end)}/${endYear}`;
+}
 export function currentPackWeek(now = new Date()) {
   const day = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -22,13 +29,10 @@ export function currentPackWeek(now = new Date()) {
   }).format(now);
   const start = weekStart(day);
   const end = addDays(start, 6);
-  const first =
-    packDateLabel(start) +
-    (start.slice(0, 4) !== end.slice(0, 4) ? "/" + start.slice(0, 4) : "");
   return {
     start,
     end,
-    label: `${first} – ${packDateLabel(end)}/${end.slice(0, 4)}`,
+    label: packWeekLabel(start),
     dates: Object.fromEntries(
       PACK_DAYS.map((name, i) => [name, addDays(start, i)]),
     ) as Record<DayOfWeek, string>,

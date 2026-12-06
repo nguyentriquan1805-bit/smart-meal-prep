@@ -39,6 +39,11 @@ export default function KitchenCuration({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
+  const [weeklyOnly, setWeeklyOnly] = useState(false);
+  const currentWeek = weekStart(today());
+  const nextWeek = addDays(currentWeek, 7);
+  const readOnly = start < currentWeek;
+  const existingWeeks = (data.curation?.weeks ?? []).map((week) => week.week_start);
   const [editing, setEditing] = useState<CuratedPackage | null>(null),
     [name, setName] = useState(""),
     [description, setDescription] = useState(""),
@@ -54,6 +59,7 @@ export default function KitchenCuration({
   }, [start]);
   const recipes = data.recipes.filter((r) => !r.data.retiredMenu);
   const filteredRecipes = recipes.filter((r) =>
+    (!weeklyOnly || (saved?.entries ?? []).some((entry) => entry.recipeId === r.id)) &&
     r.name.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi")),
   );
   const recipeIds = recipes
@@ -213,6 +219,7 @@ export default function KitchenCuration({
     ]);
   }
   async function savePackage(active: boolean) {
+    if (readOnly) return;
     const ok = await act(
       "kitchen/curation-package",
       {
@@ -295,6 +302,21 @@ export default function KitchenCuration({
           }}
         />
       </Field>
+      <Field label="Hiển thị món ăn và gói theo tuần">
+        <select value={start} onChange={(e) => { setStart(e.target.value); setWeeklyOnly(true); }}>
+          {[...new Set([currentWeek, nextWeek, ...existingWeeks, start])].sort().map((week) => (
+            <option key={week} value={week}>
+              {week === currentWeek ? "Tuần hiện tại · " : week === nextWeek ? "Tuần tiếp theo · " : ""}
+              {week} → {addDays(week, 6)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <button type="button" className="secondary" aria-pressed={weeklyOnly}
+        onClick={() => { setWeeklyOnly(!weeklyOnly); setTab("library"); }}>
+        {weeklyOnly ? "Xem toàn bộ thư viện món" : "Chỉ hiện món của tuần đã chọn"}
+      </button>
+      {readOnly && <p className="small">Tuần đã kết thúc. Bạn vẫn có thể xem các món và gói đã lưu.</p>}
       <div className="curation-summary">
         <strong>{entries.length}/42 món đã chọn</strong>
         <span>
@@ -302,7 +324,7 @@ export default function KitchenCuration({
         </span>
         {dirty && <span>Chưa lưu thay đổi</span>}
         <button
-          disabled={busy || !dirty}
+          disabled={busy || !dirty || readOnly}
           onClick={() =>
             void act(
               "kitchen/curation-week",
@@ -316,7 +338,7 @@ export default function KitchenCuration({
         <button
           type="button"
           disabled={
-            busy || dirty || !saved || entries.length === 0 || weekPublished
+            busy || dirty || !saved || entries.length === 0 || weekPublished || readOnly
           }
           title={
             weekPublished
@@ -335,6 +357,17 @@ export default function KitchenCuration({
         >
           {weekPublished ? "Đã hiển thị & mở bán" : "Hiển thị lên thực đơn"}
         </button>
+        {weekPublished && !readOnly && (
+          <button type="button" className="secondary" disabled={busy}
+            onClick={() => {
+              if (window.confirm("Gỡ thực đơn và các gói của tuần này khỏi website?"))
+                void act("kitchen/curation-week",
+                  { weekStart: start, revision: saved.revision, entries },
+                  "Đã gỡ thực đơn và các gói của tuần. Danh sách món vẫn được lưu.");
+            }}>
+            Gỡ đăng thực đơn
+          </button>
+        )}
       </div>
       <nav className="button-row" aria-label="Biên soạn tuần">
         {[

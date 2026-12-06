@@ -63,19 +63,24 @@ async function recipeRows(db: DB, ids?: string[]) {
   ).rows as Recipe[];
 }
 export async function curationData(db: DB = pool, publicOnly = false) {
+  const current = weekStart(today());
   const weeks = (
     await db.query(
-      "SELECT * FROM kitchen_weekly_selections WHERE week_start>=$1 ORDER BY week_start",
-      [weekStart(today())],
+      `SELECT * FROM kitchen_weekly_selections ${publicOnly ? "WHERE week_start BETWEEN $1 AND $2" : ""} ORDER BY week_start`,
+      publicOnly ? [current, addDays(current, 7)] : [],
     )
   ).rows as CurationWeek[];
   const rows = (
     await db.query(
-      `SELECT * FROM kitchen_weekly_packages WHERE week_start>=$1 ${publicOnly ? "AND active=true AND week_start=$1" : ""} ORDER BY name`,
-      [weekStart(today())],
+      `SELECT * FROM kitchen_weekly_packages ${publicOnly ? "WHERE active=true AND week_start BETWEEN $1 AND $2" : ""} ORDER BY name`,
+      publicOnly ? [current, addDays(current, 7)] : [],
     )
   ).rows;
   const recipes = await recipeRows(db);
+  const reviewedWeeks = weeks.map((week) => ({
+    ...week,
+    needsReview: !isCurationWeekReviewed(week, recipes),
+  }));
   const packages: CuratedPackage[] = rows
     .map((p) => {
       const selected = recipes.filter((r) =>
@@ -108,12 +113,12 @@ export async function curationData(db: DB = pool, publicOnly = false) {
         needsReview,
       };
     })
-    .filter((p) => !publicOnly || !p.needsReview);
+    .filter((p) => !publicOnly || (
+      !p.needsReview &&
+      reviewedWeeks.some((week) => week.week_start === p.week_start && week.direct_sale && !week.needsReview)
+    ));
   return {
-    weeks: weeks.map((week) => ({
-      ...week,
-      needsReview: !isCurationWeekReviewed(week, recipes),
-    })),
+    weeks: reviewedWeeks,
     packages,
   };
 }
@@ -127,7 +132,7 @@ export async function reviewedWeekMenu(
       [weekStart(day)],
     )
   ).rows[0] as CurationWeek | undefined;
-  if (!week) return [];
+  if (!week?.direct_sale) return [];
   const recipes = await recipeRows(
     db,
     week.entries.map((entry) => entry.recipeId),
@@ -432,7 +437,8 @@ export async function curationAction(
         throw new AppError("Món đã bị xóa. Chọn lại món.", 409);
       if (
         v.active &&
-        (week.entries.length !== 42 ||
+        (!week.direct_sale || !isCurationWeekReviewed(week, await recipeRows(db, week.entries.map((item) => item.recipeId))) ||
+          week.entries.length !== 42 ||
           v.entries.length !== 14 ||
           recipes.some(
             (r) =>

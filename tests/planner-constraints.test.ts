@@ -1,32 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { demands, recipeMatches } from "../src/lib/domain";
-import { quantizeIngredient } from "../src/lib/recipe-components";
+import { calculateMeal, demands, recipeMatches } from "../src/lib/domain";
+import { dishRecipeDetail } from "../src/lib/dish-recipe-detail";
+import { mealAllergenSources, quantizeIngredient, recipeAllergenSources } from "../src/lib/recipe-components";
 import { planFitsBudget } from "../src/lib/planner-pricing";
 import { loadWeeklyPlanner, personalizedWeeklyMeal, proposeWeeklyMeals, refreshWeeklyMeals, weeklyReplacementOptions } from "../src/lib/weekly-planner";
-import { timeLimits, normalizeWeeklyPlannerAnswers, plannerAnswersSchema, plannerProfile, weeklyPlannerSteps, weeklyPlannerValidation } from "../src/lib/planner-questionnaire";
+import { lastPlannerStep, timeLimits, normalizeWeeklyPlannerAnswers, plannerAnswersSchema, plannerProfile, weeklyPlannerSteps, weeklyPlannerValidation } from "../src/lib/planner-questionnaire";
 import { plannerMealBudgets, plannerTimeLimits } from "../src/lib/planner-options";
 import { profileSchema } from "../src/lib/validation";
 import type { DraftData } from "../src/lib/types";
-import { day, lunch, profile, food, ingredient, ingredients, localFixture } from "./helpers/weekly-planner-fixture";
+import { day, week, lunch, profile, food, ingredient, ingredients, localFixture } from "./helpers/weekly-planner-fixture";
 
 const noAI = async () => ({ value: null, status: "Mô phỏng, không gọi AI" });
 
-test("Five fixed meal budgets and three strict time choices map correctly for 1/2 servings", () => {
+test("Nine survey steps quote a single portion, even when resuming a two-portion survey", () => {
   assert.deepEqual(plannerMealBudgets, [55000, 65000, 75000, 85000, 90000]);
   assert.deepEqual(plannerTimeLimits, { UNDER30: 29, UNDER45: 44, UNDER60: 59 });
-  assert.deepEqual(weeklyPlannerSteps.slice(-2).map((step) => step.id), ["skill", "budget"]);
-  const pack = { id: "pack", name: "Test", description: "", weekStart: day };
+  assert.equal(lastPlannerStep, 8);
+  assert.deepEqual(weeklyPlannerSteps.slice(-2).map((step) => step.id), ["time", "budget"]);
+  const pack = { id: "pack", name: "Test", description: "", weekStart: week };
   for (const amount of plannerMealBudgets) for (const time of Object.keys(plannerTimeLimits) as (keyof typeof plannerTimeLimits)[])
     for (const servings of ["1", "2"] as const) {
       const answers = plannerAnswersSchema.parse({ ...profile, age: "25", height: "170", weight: "70", activity: "1.2", goal: "BALANCED", servings,
         weeklyPackId: pack.id, selectedSlots: [day + "-LUNCH", day + "-DINNER"], time, budgetUnit: "MEAL", amount: String(amount), allergies: ["NONE"] });
-      for (let step = 0; step < 10; step++) assert.equal(weeklyPlannerValidation(step, answers, [pack], day), "");
+      for (let step = 0; step < weeklyPlannerSteps.length; step++) assert.equal(weeklyPlannerValidation(step, answers, [pack], day), "");
       const p = profileSchema.parse(plannerProfile(answers, [day]));
       assert.equal(p.budget, amount * 2);
       assert.equal(p.mealBudget, amount);
       assert.equal(p.minutes, plannerTimeLimits[time]);
-      assert.equal(p.servings, Number(servings));
+      assert.equal(p.servings, 1);
+      assert.equal(normalizeWeeklyPlannerAnswers(answers).servings, undefined);
       assert.equal(p.dailyBudget, undefined);
     }
   const old = normalizeWeeklyPlannerAnswers(plannerAnswersSchema.parse({ time: "FROM15", budgetUnit: "DAY", amount: "150000" }));
@@ -136,6 +139,50 @@ test("Seasonings use registered allergens, custom allergy combinations and disli
     const recipe = food("alias", { parts: [...food("base").data.parts, { ingredientId: "extra", quantity: 5, min: 5, max: 5, prep: "" }] });
     assert.equal(recipeMatches(recipe, { ...profile, dislikes: [dislike] }, list), false, dislike);
   }
+});
+
+test("Allergy labels explain fish sauce and include seasonings outside the ingredient list", () => {
+  const fishSauce = { ...ingredient("fish-sauce", "Nước mắm", 35, "Gia vị lỏng và chất nêm"), allergens: ["Cá"] };
+  const sesame = { ...ingredient("sesame", "Mè trắng", 570, "Các loại đậu, hạt"), allergens: ["Mè"] };
+  const catalog = [...ingredients, fishSauce, sesame];
+  const base = food("chicken");
+  const recipe = food("seasoned-chicken", {
+    parts: [...base.data.parts, { ingredientId: fishSauce.id, quantity: 5, min: 5, max: 5, prep: "" }],
+    seasonings: [
+      { name: fishSauce.name, quantity: 5, unit: "ml" },
+      { name: sesame.name, quantity: 1, unit: "g" },
+    ],
+  });
+  const expected = [
+    { label: "Cá", names: ["Nước mắm"] },
+    { label: "Mè", names: ["Mè trắng"] },
+  ];
+  assert.deepEqual(recipeAllergenSources(recipe, catalog), expected);
+  assert.deepEqual(mealAllergenSources(calculateMeal(recipe, catalog, 1, lunch)), expected);
+  assert.equal(recipeMatches(recipe, { ...profile, avoid: ["Hải sản"] }, catalog), false);
+  assert.equal(recipeMatches(recipe, { ...profile, avoid: ["Mè"] }, catalog), false);
+});
+
+test("Dish details show source quantities once and keep fractional and extra seasonings", () => {
+  const garlic = ingredient("garlic", "Tỏi", 140, "Rau thơm và gia vị tươi");
+  const base = food("base");
+  const recipe = food("detail", {
+    importedFromList: true,
+    parts: [...base.data.parts, { ingredientId: garlic.id, quantity: 10, min: 10, max: 10, prep: "" }],
+    seasonings: [
+      { name: "tỏi", quantity: 8, unit: "g" },
+      { name: "Muối", quantity: 0.5, unit: "g" },
+    ],
+    steps: ["Áp chảo gà với tỏi."],
+    tools: ["Nồi"],
+  });
+  const catalog = [...ingredients, garlic];
+  const result = dishRecipeDetail(recipe, calculateMeal(recipe, catalog, 1, lunch), catalog);
+  assert.deepEqual(result.ingredients.filter(({ name }) => ["Tỏi", "Muối"].includes(name)), [
+    { name: "Tỏi", quantity: 8, unit: "g" },
+    { name: "Muối", quantity: 0.5, unit: "g" },
+  ]);
+  assert.deepEqual(result.tools, ["Nồi", "Chảo"]);
 });
 
 test("Draft and checkout honor recipe constraints with empty inventory", async () => {

@@ -2,6 +2,8 @@
 import Link from "next/link";
 import type { Ingredient, Recipe, Session } from "@/lib/types";
 import { calculateMeal, currency } from "@/lib/domain";
+import { dishRecipeDetail } from "@/lib/dish-recipe-detail";
+import { formatAllergenSources, recipeAllergenSources } from "@/lib/recipe-components";
 import { dishProductId, dishHref } from "@/lib/shopping-cart";
 import DishImage from "./DishImage";
 import { DishQuantity } from "./ShoppingCart";
@@ -18,7 +20,8 @@ export default function DishDetail({
 }) {
   const slot = recipe.data.menuSlot!;
   const meal = calculateMeal(recipe, ingredients, 1, slot);
-  const allergens = [...new Set(meal.parts.flatMap((part) => part.allergens))];
+  const detail = dishRecipeDetail(recipe, meal, ingredients);
+  const allergens = recipeAllergenSources(recipe, ingredients);
   return (
     <section className={`ap-wrap ap-section ${styles.dishDetail}`}>
       <Link href="/meal-kits" className={styles.back}>
@@ -58,20 +61,11 @@ export default function DishDetail({
         <section>
           <h2>Trong phần ăn có gì?</h2>
           <dl className={styles.ingredientList}>
-            {meal.parts.map((part) => (
-              <div key={part.id}>
+            {detail.ingredients.map((part) => (
+              <div key={part.name}>
                 <dt>{part.name}</dt>
                 <dd>
-                  {part.displayQuantity ?? (part.quantity > 0 ? Math.max(1, Math.round(part.quantity)) : 0)}{" "}
-                  {part.displayUnit ?? part.unit}
-                </dd>
-              </div>
-            ))}
-            {(meal.seasonings ?? []).map((part, index) => (
-              <div key={`seasoning-${index}`}>
-                <dt>{part.name}</dt>
-                <dd>
-                  {part.quantity > 0 ? Math.max(1, Math.round(part.quantity)) : 0}{" "}
+                  {part.quantity.toLocaleString("vi-VN", { maximumFractionDigits: 6 })}{" "}
                   {part.unit}
                 </dd>
               </div>
@@ -79,12 +73,17 @@ export default function DishDetail({
           </dl>
           {allergens.length > 0 && (
             <p>
-              <strong>Thông tin dị ứng:</strong> {allergens.join(", ")}
+              <strong>Thông tin dị ứng:</strong> {formatAllergenSources(allergens)}
             </p>
           )}
+          <p>
+            Thông tin dựa trên công thức hiện tại. Nếu bạn bị dị ứng, hãy kiểm tra nhãn gia vị
+            của hộp nhận được và hỏi bếp về nguy cơ tiếp xúc chéo.
+          </p>
         </section>
         <section>
           <h2>Cách nấu món này</h2>
+          {detail.notes.length > 0 && <p>{detail.notes.join(" ")}</p>}
           {meal.steps.length ? (
             <ol className={styles.steps}>
               {meal.steps.map((step, index) => (
@@ -94,9 +93,9 @@ export default function DishDetail({
           ) : (
             <p>Bếp đang cập nhật hướng dẫn nấu.</p>
           )}
-          {meal.tools.length > 0 && (
+          {detail.tools.length > 0 && (
             <p>
-              <strong>Dụng cụ:</strong> {meal.tools.join(", ")}
+              <strong>Dụng cụ:</strong> {detail.tools.join(", ")}
             </p>
           )}
         </section>

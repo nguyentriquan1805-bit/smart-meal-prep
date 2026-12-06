@@ -24,6 +24,7 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { AppError } from "@/lib/errors";
 import { canPreviewLocalCheckout } from "@/lib/checkout-preview";
 import { evaluatePromoCode } from "@/lib/cart-promotions";
+import { portionSelectionPrice } from "@/lib/recipe-pricing";
 import { profileSchema, standardSchema, addressSchema } from "@/lib/validation";
 import {
   catalog,
@@ -32,6 +33,7 @@ import {
   createDraft,
   createPlan,
   savePreparedPlan,
+  savePlannerProfile,
   getOwned,
   replacementOptions,
   replaceMeal,
@@ -208,6 +210,11 @@ async function handle(
       (await cookies()).delete("meal_session");
       return NextResponse.json({ ok: true });
     }
+    if (path === "cart/validate-add") {
+      await rateLimit(`cart-add:${req.headers.get("x-forwarded-for") || "local"}`, 120);
+      await cartQuote(body);
+      return NextResponse.json({ ok: true });
+    }
     if (path === "drafts/cart" || path === "drafts/cart-preview") {
       const preview = path === "drafts/cart-preview";
       if (preview && !canPreviewLocalCheckout(req.headers.get("host")))
@@ -252,14 +259,26 @@ async function handle(
       }
       return NextResponse.json({ options: options.slice(0, 2) });
     }
+    if (path === "planner/save-profile") {
+      const s = await requireUser("CUSTOMER");
+      await rateLimit(`planner-profile:${s.hash}`, 30);
+      const profile = profileSchema.parse(body);
+      if (!profile.save) throw new AppError("Chọn lưu hồ sơ để tiếp tục.", 422);
+      await savePlannerProfile(pool, s.user.id, profile);
+      return NextResponse.json({ saved: true });
+    }
     if (path === "planner/profile-draft") {
       const s = await requireSession();
       const profile = profileSchema.parse(body);
       const id = randomUUID();
-      await pool.query(
-        "INSERT INTO planner_inputs(id,session_hash,user_id,data) VALUES($1,$2,$3,$4)",
-        [id, s.hash, s.user?.id || null, profile],
-      );
+      await transaction(async (db) => {
+        await db.query(
+          "INSERT INTO planner_inputs(id,session_hash,user_id,data) VALUES($1,$2,$3,$4)",
+          [id, s.hash, s.user?.id || null, profile],
+        );
+        if (profile.save && s.user?.role === "CUSTOMER")
+          await savePlannerProfile(db, s.user.id, profile);
+      });
       return NextResponse.json({ id });
     }
     if (path.startsWith("credits/")) {
@@ -287,6 +306,7 @@ async function handle(
       await rateLimit(`ai:${s.hash}`, 8);
       const p = profileSchema.parse(body);
       const requestId = z.uuid().parse(body.requestId);
+      if (p.save) await savePlannerProfile(pool, s.user.id, p);
       return NextResponse.json(
         await personalize(
           s,
@@ -297,7 +317,6 @@ async function handle(
               s,
               prepared as Awaited<ReturnType<typeof createPlan>>,
               db,
-              p.save,
             ),
           () => createPlan(s, p, pool, true),
         ),
@@ -541,6 +560,12 @@ async function handle(
       );
     }
     if (path === "auth/forgot-password") {
+      const localDemo =
+        process.env.APOINT_LOCAL_PASSWORD_RESET === "true" &&
+        /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(req.headers.get("host") ?? "");
+      if (!localDemo) {
+        throw new AppError("Chức năng gửi mã khôi phục chưa được cấu hình.", 503);
+      }
       await rateLimit(
         `forgot:${req.headers.get("x-forwarded-for") || "local"}`,
         10,
@@ -762,7 +787,11 @@ async function handle(
                 Math.round(targetMeal.price / Math.max(1, targetMeal.quantity ?? 1));
               targetMeal.unitPrice = unit;
               targetMeal.quantity = input.itemQuantity.quantity;
-              targetMeal.price = unit * input.itemQuantity.quantity;
+              targetMeal.price = portionSelectionPrice(
+                unit,
+                targetMeal.pairPrice ?? unit * 2,
+                targetMeal.quantity,
+              );
             }
 
             totals(data);

@@ -18,7 +18,7 @@ export type HelpOrder = Pick<Order, "id"> & {
 export const helpTopics = [
   {
     id: "dat-hang",
-    title: "Đặt hàng & Meal Planner",
+    title: "Đặt hàng & À Point gợi ý",
     description: "Chọn món, lên lịch nấu, dùng thực đơn cá nhân hóa.",
     icon: "bag",
   },
@@ -145,13 +145,13 @@ export const helpArticles: HelpArticle[] = [
     id: "chon-mon-va-meal-planner",
     topic: "dat-hang",
     title: "Chọn meal kit hoặc lên thực đơn cá nhân hóa",
-    summary: "Xem món mở bán hoặc dùng Meal Planner để gợi ý thực đơn.",
+    summary: "Xem món mở bán hoặc nhận gợi ý bữa ăn theo khẩu vị của bạn.",
     keywords: "đặt hàng món lẻ gói tuần khẩu phần meal planner",
     paragraphs: [
       "Vào Thực đơn tuần này để chọn món đang mở bán, hoặc vào Gói ăn theo tuần để duyệt các gói.",
-      "Meal Planner gợi ý thực đơn dựa trên thông tin bạn cung cấp. Bạn có thể mua meal kit thông thường mà không cần tạo hồ sơ dinh dưỡng.",
+      "Với À Point gợi ý, bạn nhận thực đơn dựa trên thông tin đã cung cấp. Bạn có thể mua meal kit thông thường mà không cần tạo hồ sơ dinh dưỡng.",
     ],
-    action: { href: "/planner", label: "Mở Meal Planner" },
+    action: { href: "/planner", label: "Mở À Point gợi ý" },
   },
   {
     id: "huong-dan-nau",

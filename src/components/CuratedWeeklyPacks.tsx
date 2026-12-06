@@ -4,10 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { CuratedPackage } from "@/lib/curation-types";
 import { curationPackageGallery } from "@/lib/curation-types";
-import { PACK_DAYS, packDateLabel } from "@/lib/weekly-packs";
-import { DEMO_CONFIG, nextWeekdayOccurrence } from "@/lib/delivery-config";
-import { currency, addDays, weekStart, calculateMeal, today } from "@/lib/domain";
+import { PACK_DAYS, packDateLabel, packWeekLabel } from "@/lib/weekly-packs";
+import { DEMO_CONFIG } from "@/lib/delivery-config";
+import { isOrderingPackDayOpen, isOrderingWeekOpen, orderingWeeks, UNPUBLISHED_WEEK_MESSAGE } from "@/lib/ordering-week";
+import { currency, addDays, calculateMeal, today } from "@/lib/domain";
+import { api, errorText } from "./ui";
 import { normalizeFood } from "@/lib/ingredient-match";
+import { mainProteinRules, recipeMainProteins } from "@/lib/recipe-components";
 import DishImage from "./DishImage";
 import ScrollReveal from "./ScrollReveal";
 import { PackDeckCard } from "./MotionPrimitives";
@@ -33,11 +36,27 @@ export function useCatalogRefresh() {
     };
   }, [router]);
 }
+
+function CatalogWeekFilter({ value, onChange }: { value: string; onChange: (week: string) => void }) {
+  const { current, next } = orderingWeeks();
+  return (
+    <div className={`${commerceStyles.filterPills} ${commerceStyles.weekFilter}`} role="group" aria-label="Tuần áp dụng">
+      {[current, next].map((week, index) => (
+        <button key={week} type="button" aria-pressed={value === week}
+          className={`${commerceStyles.filterPill} ${value === week ? commerceStyles.filterPillActive : ""}`}
+          onClick={() => onChange(week)}>
+          {index ? "Tuần tiếp theo" : "Tuần hiện tại"} · {packWeekLabel(week)}
+        </button>
+      ))}
+    </div>
+  );
+}
 export function HomeWeeklyPackages({
-  packages,
+  packages: published,
 }: {
   packages: CuratedPackage[];
 }) {
+  const packages = published.filter((pack) => pack.week_start === orderingWeeks().defaultWeek);
   const count = packages.length;
   return (
     <section className="ap-home-packs" aria-labelledby="home-packs-title">
@@ -193,22 +212,27 @@ export function PackageGallery({ pack }: { pack: CuratedPackage }) {
   );
 }
 export function CuratedWeeklyPacksList({
-  packages,
+  packages: published,
 }: {
   packages: CuratedPackage[];
 }) {
   useCatalogRefresh();
+  const [selectedWeek, setSelectedWeek] = useState<string>();
+  const week = selectedWeek ?? orderingWeeks().defaultWeek;
+  const packages = published.filter((pack) => pack.week_start === week);
   return (
     <section className="ap-wrap ap-section wp-styles">
       <div className="ap-section-head">
         <h1 className="ap-title">Gói ăn theo tuần</h1>
         <p className="ap-sub">
-          Các gói do bếp chọn món và biên soạn cho tuần hiện tại.
+          Các gói do bếp chọn món và biên soạn theo từng tuần.
         </p>
       </div>
+      <CatalogWeekFilter value={week} onChange={setSelectedWeek} />
+      {!isOrderingWeekOpen(week) && <p className="ap-sub">Tuần này hiện chưa nhận đặt hàng.</p>}
       {!packages.length ? (
         <div className="kitchen-empty">
-          <h2>Bếp đang chuẩn bị thực đơn tuần mới</h2>
+          <h2>Chưa có gói khả dụng cho tuần này</h2>
           <p>
             Các gói sẽ xuất hiện sau khi bếp chọn món, tinh chỉnh công thức và
             duyệt gói.
@@ -223,8 +247,7 @@ export function CuratedWeeklyPacksList({
                 <h2>{p.name}</h2>
                 <p>{p.description}</p>
                 <p>
-                  Tuần {packDateLabel(p.week_start)} –{" "}
-                  {packDateLabel(addDays(p.week_start, 6))}
+                  Tuần {packWeekLabel(p.week_start)}
                 </p>
                 <strong className="wp-card-price">
                   {currency(p.price)}
@@ -249,53 +272,52 @@ export function CuratedWeeklyPackDetail({
   useCatalogRefresh();
   const { addWeeklyPack, weeklyPacks } = useShoppingCart();
   const currentDay = today();
-  const defaultDayIndices = [0, 1, 2, 3, 4, 5, 6].filter(
-    (d) => addDays(pack.week_start, d) >= currentDay,
+  const now = Date.now();
+  const validDayIndices = PACK_DAYS.map((_, index) => index).filter(
+    (index) => isOrderingPackDayOpen(addDays(pack.week_start, index), now),
   );
-  const validDayIndices = DEMO_CONFIG.allowPastMenuItemsInDemo
-    ? [0, 1, 2, 3, 4, 5, 6]
-    : defaultDayIndices;
   const existingInCart = weeklyPacks.find(
     (wp) => wp.packId === pack.id && wp.weekStart === pack.week_start,
   );
-  const [days, setDays] = useState<number[]>(() =>
-    existingInCart?.dayIndices.filter((d) => validDayIndices.includes(d))
-      ?.length
-      ? existingInCart.dayIndices.filter((d) => validDayIndices.includes(d))
-      : defaultDayIndices.length
-        ? defaultDayIndices
-        : validDayIndices,
-  );
+  const [selection, setDays] = useState(() => existingInCart?.dayIndices ?? validDayIndices);
+  const days = selection.filter((day) => validDayIndices.includes(day));
   const [servings, setServings] = useState<1 | 2>(
     existingInCart?.servings ?? 1,
   );
   const [notice, setNotice] = useState("");
+  const [checking, setChecking] = useState(false);
   const total = pack.dailyPrices
     .filter((d) => days.includes(d.dayIndex))
     .reduce(
       (n, d) => n + (servings === 2 ? (d.price2 ?? d.price * 2) : d.price),
       0,
     );
-  function save() {
-    const activeDays = days.filter((d) => validDayIndices.includes(d));
-    if (!activeDays.length) {
-      setNotice("Chọn ít nhất một ngày ăn từ hôm nay trở đi.");
+  async function save() {
+    if (checking) return;
+    const actionTime = Date.now();
+    if (!days.length || days.some((day) => !isOrderingPackDayOpen(addDays(pack.week_start, day), actionTime))) {
+      setNotice("Ngày đã chọn hết giờ đặt. Vui lòng chọn ngày còn mở trong tuần của gói.");
       return;
     }
-    try {
-      addWeeklyPack({
+    const item = {
         packId: pack.id,
         packName: pack.name,
         weekStart: pack.week_start,
-        dayIndices: activeDays,
+        dayIndices: days,
         servings,
         revision: pack.revision,
-      });
+    };
+    setChecking(true);
+    try {
+      await api("cart/validate-add", { items: [], weeklyPacks: [{ ...item, id: pack.id }] });
+      addWeeklyPack(item);
       setNotice(
-        `Đã thêm gói ${pack.name} (${activeDays.length} ngày · ${activeDays.length * 2} bữa · ${servings} người) vào giỏ hàng.`,
+        `Đã thêm gói ${pack.name} (${days.length} ngày · ${days.length * 2} bữa · ${servings} người) vào giỏ hàng.`,
       );
-    } catch {
-      setNotice("Không lưu được giỏ. Kiểm tra quyền lưu dữ liệu trình duyệt.");
+    } catch (error) {
+      setNotice(errorText(error));
+    } finally {
+      setChecking(false);
     }
   }
   return (
@@ -311,21 +333,14 @@ export function CuratedWeeklyPackDetail({
           <h1>{pack.name}</h1>
           <p>{pack.description}</p>
           <p className="wp-current-week">
-            Tuần {packDateLabel(pack.week_start)} –{" "}
-            {packDateLabel(addDays(pack.week_start, 6))}/
-            {pack.week_start.slice(0, 4)}
+            Tuần {packWeekLabel(pack.week_start)}
           </p>
           <fieldset className="wp-day-options">
             <legend>Chọn ngày ăn</legend>
             <div className="wp-day-checkboxes">
               {PACK_DAYS.map((day, d) => {
                 const iso = addDays(pack.week_start, d);
-                const expired =
-                  !DEMO_CONFIG.allowPastMenuItemsInDemo && iso < currentDay;
-                const displayIso =
-                  DEMO_CONFIG.allowPastMenuItemsInDemo && iso < currentDay
-                    ? nextWeekdayOccurrence(iso)
-                    : iso;
+                const expired = !validDayIndices.includes(d);
                 return (
                   <label
                     key={day}
@@ -346,14 +361,16 @@ export function CuratedWeeklyPackDetail({
                     />
                     <span className="wp-day-date">
                       {day}
-                      <time dateTime={displayIso}>
-                        {expired ? "Đã qua" : packDateLabel(displayIso)}
-                      </time>
+                      <time dateTime={iso}>{packDateLabel(iso)}</time>
+                      {expired && <small>{iso < currentDay ? "Đã qua" : "Hết giờ đặt"}</small>}
                     </span>
                   </label>
                 );
               })}
             </div>
+            {!validDayIndices.length && (
+              <p className={styles.notice}>Gói tuần này đã hết ngày có thể đặt.</p>
+            )}
           </fieldset>
           <fieldset className="wp-portions">
             <legend>Số người ăn mỗi bữa</legend>
@@ -380,7 +397,7 @@ export function CuratedWeeklyPackDetail({
             <button
               type="button"
               className="wp-btn-cart"
-              disabled={!days.length}
+              disabled={!days.length || checking}
               onClick={save}
             >
               Thêm vào giỏ
@@ -480,16 +497,6 @@ export function CuratedWeeklyPackDetail({
     </section>
   );
 }
-const PROTEIN_FILTER_RULES: { key: string; label: string; tokens: string[] }[] = [
-  { key: "Thịt heo", label: "Thịt heo", tokens: ["thit than heo", "thit heo", "heo"] },
-  { key: "Thịt bò", label: "Thịt bò", tokens: ["thit bo", "bo"] },
-  { key: "Gà", label: "Gà", tokens: ["dui ga", "uc ga", "ga"] },
-  { key: "Cá", label: "Cá", tokens: ["ca basa", "ca"] },
-  { key: "Tôm", label: "Tôm", tokens: ["tom"] },
-  { key: "Trứng", label: "Trứng", tokens: ["trung"] },
-  { key: "Đậu hũ", label: "Đậu hũ", tokens: ["dau hu"] },
-];
-
 const VEG_FILTER_TOKENS = [
   "Bông cải xanh",
   "Cải thìa",
@@ -510,7 +517,7 @@ function recipeTextBlob(recipe: Recipe, byId: Map<string, Ingredient>): string {
   const ingNames = recipe.data.parts
     .map((p) => byId.get(p.ingredientId)?.name ?? p.ingredientId)
     .join(" ");
-  return normalizeFood(`${recipe.name} ${recipe.data.proteinGroup ?? ""} ${ingNames}`);
+  return normalizeFood(`${recipe.name} ${ingNames}`);
 }
 
 function recipeKcalValue(recipe: Recipe, ingredients: Ingredient[]): number {
@@ -563,11 +570,12 @@ export function LiveMealCatalog({
   const [timeFilter, setTimeFilter] = useState("all");
   const [kcalFilter, setKcalFilter] = useState("all");
 
-  const start = catalogDay ? weekStart(catalogDay) : undefined;
-  const end = start ? addDays(start, 6) : undefined;
+  const [selectedWeek, setSelectedWeek] = useState<string>();
+  const start = selectedWeek ?? orderingWeeks().defaultWeek;
+  const end = addDays(start, 6);
   const visible = recipes.filter((r) =>
     r.data.openDays.some(
-      (day) => (!start || day >= start) && (!end || day <= end),
+      (day) => day >= start && day <= end,
     ),
   );
 
@@ -575,18 +583,19 @@ export function LiveMealCatalog({
   const enriched = visible.map((r) => ({
     recipe: r,
     blob: recipeTextBlob(r, byId),
+    proteins: recipeMainProteins(r, byId),
     kcal: recipeKcalValue(r, ingredients),
   }));
 
-  const availableProteins = PROTEIN_FILTER_RULES.filter((rule) =>
-    enriched.some(({ blob }) => rule.tokens.some((t) => blob.includes(t))),
+  const availableProteins = mainProteinRules.filter(({ key }) =>
+    enriched.some(({ proteins }) => proteins.has(key)),
   );
   const availableVegs = VEG_FILTER_TOKENS.filter((veg) => {
     const normVeg = normalizeFood(veg);
     return enriched.some(({ blob }) => blob.includes(normVeg));
   });
 
-  const filtered = enriched.filter(({ recipe, blob, kcal }) => {
+  const filtered = enriched.filter(({ recipe, blob, proteins, kcal }) => {
     if (
       priceFilters.length &&
       !priceFilters.some((bracket) =>
@@ -595,13 +604,8 @@ export function LiveMealCatalog({
     )
       return false;
 
-    if (proteinFilters.length) {
-      const matchedProtein = proteinFilters.some((key) => {
-        const rule = PROTEIN_FILTER_RULES.find((p) => p.key === key);
-        return rule ? rule.tokens.some((t) => blob.includes(t)) : false;
-      });
-      if (!matchedProtein) return false;
-    }
+    if (proteinFilters.length && !proteinFilters.some((key) => proteins.has(key)))
+      return false;
 
     if (
       vegFilters.length &&
@@ -646,6 +650,8 @@ export function LiveMealCatalog({
         <h1 className="ap-title">Thực đơn của bếp</h1>
         <Link href="/cart">Xem giỏ hàng →</Link>
       </div>
+      <CatalogWeekFilter value={start} onChange={(week) => { setSelectedWeek(week); resetFilters(); }} />
+      {!isOrderingWeekOpen(start) && <p className="ap-sub">Tuần này hiện chưa nhận đặt hàng.</p>}
       {!!visible.length && (
         <div className={commerceStyles.filterBar} aria-label="Bộ lọc thực đơn">
           <div className={commerceStyles.filterPillRows}>
@@ -702,7 +708,7 @@ export function LiveMealCatalog({
                         setProteinFilters((prev) => toggleMultiFilter(prev, p.key))
                       }
                     >
-                      {p.label}
+                      {p.key}
                     </button>
                   );
                 })}
@@ -786,8 +792,7 @@ export function LiveMealCatalog({
       )}
       {!visible.length ? (
         <div className="kitchen-empty">
-          <h2>Bếp đang chuẩn bị thực đơn mới</h2>
-          <p>Món ăn sẽ xuất hiện và nhận đặt ngay khi bếp hiển thị thực đơn.</p>
+          <h2>{UNPUBLISHED_WEEK_MESSAGE}</h2>
         </div>
       ) : !filtered.length ? (
         <div className="kitchen-empty">

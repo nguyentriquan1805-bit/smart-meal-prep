@@ -55,7 +55,7 @@ test("My Account: hồ sơ & TDEE đồng bộ Meal Planner, sổ địa chỉ, 
     .fill("Hành tây, Ngò rí");
   await expect(page.locator(".ap-tdee-box")).toContainText("kcal/ngày");
   await page
-    .getByRole("button", { name: "Lưu hồ sơ ăn uống & đồng bộ Meal Planner" })
+    .getByRole("button", { name: "Lưu hồ sơ ăn uống & đồng bộ À Point gợi ý" })
     .click();
   await expect(
     page.getByText(/Đã cập nhật hồ sơ thể chất & khẩu vị/),

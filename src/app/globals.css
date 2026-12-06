@@ -2741,9 +2741,9 @@ input[type="radio"]:checked::after {
 .ap-nav {
   display: none;
   align-items: center;
-  gap: 32px;
+  gap: clamp(14px, calc(12vw - 112px), 32px);
 }
-@media (min-width: 768px) {
+@media (min-width: 1050px) {
   .ap-nav {
     display: flex;
   }
@@ -2900,7 +2900,7 @@ input[type="radio"]:checked::after {
   color: var(--ink-dark);
   border-color: var(--color-yellow);
 }
-@media (min-width: 768px) {
+@media (min-width: 1050px) {
   .ap-mobile-toggle {
     display: none;
   }
@@ -2942,7 +2942,7 @@ input[type="radio"]:checked::after {
   background-color: rgba(252, 251, 236, 0.14);
   color: var(--color-cream);
 }
-@media (min-width: 768px) {
+@media (min-width: 1050px) {
   .ap-mobile-drawer {
     display: none;
   }

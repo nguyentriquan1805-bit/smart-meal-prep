@@ -1,0 +1,24 @@
+.password {
+  position: relative;
+}
+
+.password input {
+  padding-inline-end: 5.25rem;
+}
+
+.password button,
+.recovery button {
+  min-height: 44px;
+}
+
+.password button {
+  position: absolute;
+  inset-inline-end: .65rem;
+  top: 50%;
+  translate: 0 -50%;
+  min-width: 44px;
+}
+
+.recovery {
+  margin-block: .25rem .75rem;
+}

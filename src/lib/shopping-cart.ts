@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Recipe } from "./types";
 import type { ViewData } from "./view";
+import { weekStart } from "./domain";
 
 export const cartItemsSchema = z
   .array(
@@ -9,6 +10,7 @@ export const cartItemsSchema = z
       recipeId: z.string().min(1).max(200),
       quantity: z.number().int().min(1).max(20),
       servings: z.union([z.literal(1), z.literal(2)]).optional(),
+      weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       cookDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       cookMeal: z.enum(["LUNCH", "DINNER"]).optional(),
       deliveryWindow: z
@@ -74,4 +76,5 @@ export function cartRecipeAvailable(
 export const dishProductId = (recipe: Recipe) =>
   recipe.data.sourceRecipeId ?? recipe.id;
 export const dishHref = (recipe: Recipe) =>
-  `/dishes/${encodeURIComponent(dishProductId(recipe))}`;
+  `/dishes/${encodeURIComponent(dishProductId(recipe))}` +
+  (recipe.data.menuSlot ? `?week=${weekStart(recipe.data.menuSlot.day)}` : "");

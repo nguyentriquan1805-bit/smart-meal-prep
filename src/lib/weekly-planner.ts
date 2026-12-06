@@ -26,7 +26,8 @@ import {
   remainingMealBudget,
   type PlannerPrices,
 } from "./planner-pricing";
-import { hasOpenWindowForMeal } from "./delivery-config";
+import { hasOpenWindowForMeal, vietnamNowParts } from "./delivery-config";
+import { CLOSED_ORDER_WEEK_MESSAGE, isOrderingWeekOpen } from "./ordering-week";
 import type {
   DraftData,
   Ingredient,
@@ -224,6 +225,9 @@ export function personalizedWeeklyMeal(
   }));
   const price = plannerMealPrice(recipe, portions, parts, portionFactor, prices);
   if (!Number.isSafeInteger(price) || price <= 0) return { reason: "DATA" };
+  const pairPrice = portions === 1
+    ? plannerMealPrice(recipe, 2, parts.map((part) => ({ id: part.id, quantity: part.quantity * 2 })), portionFactor, prices)
+    : undefined;
   return {
     portionBounds,
     meal: {
@@ -248,6 +252,7 @@ export function personalizedWeeklyMeal(
       ),
       seasonings: undefined,
       price,
+      pairPrice,
     },
   };
 }
@@ -264,6 +269,8 @@ export async function loadWeeklyPlanner(
       "Gói nền đã thay đổi hoặc ngừng phục vụ. Chọn lại gói để tiếp tục.",
       409,
     );
+  if (!isOrderingWeekOpen(pack.week_start))
+    throw new AppError(CLOSED_ORDER_WEEK_MESSAGE, 409);
   const [reviewed, open, ingredientsResult, prices] =
     await Promise.all([
       reviewedWeekMenu(db, pack.week_start),
@@ -303,9 +310,14 @@ function baseEntry(pack: CuratedPackage, slot: Slot) {
 }
 
 function assertSlot(pack: CuratedPackage, slot: Slot) {
-  if (slot.day < today() || !baseEntry(pack, slot))
+  if (!baseEntry(pack, slot))
     throw new AppError(
       `${dateLabel(slot.day)} · ${mealLabel(slot.meal)} không thuộc lịch đang phục vụ của gói.`,
+      422,
+    );
+  if (!hasOpenWindowForMeal(slot.day, slot.meal))
+    throw new AppError(
+      `${dateLabel(slot.day)} · ${mealLabel(slot.meal)} đã hết khung giờ nhận. Hãy chọn bữa khác.`,
       422,
     );
 }
@@ -669,9 +681,11 @@ export function refreshWeeklyMeals(
 export function weeklyMealAvailability(
   context: WeeklyContext,
   meal: Meal,
-  now?: number,
+  now = Date.now(),
 ) {
-  if (meal.day < today())
+  if (!isOrderingWeekOpen(context.pack.week_start, now))
+    return { orderable: false, menuState: "EXPIRED", availabilityReason: CLOSED_ORDER_WEEK_MESSAGE };
+  if (meal.day < vietnamNowParts(now).day)
     return {
       orderable: false,
       menuState: "EXPIRED",
@@ -694,8 +708,7 @@ export function weeklyMealAvailability(
         ? "Bếp chưa mở bán bữa này."
         : "Công thức của món này đã thay đổi.",
     };
-  if (meal.deliveryDay !== meal.day ||
-    (now !== undefined && !hasOpenWindowForMeal(meal.day, meal.meal, now)))
+  if (meal.deliveryDay !== meal.day || !hasOpenWindowForMeal(meal.day, meal.meal, now))
     return {
       orderable: false,
       menuState: "EXPIRED",

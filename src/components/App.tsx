@@ -16,6 +16,7 @@ import DishImage from "./DishImage";
 import HomeMenuCarousel from "./HomeMenuCarousel";
 import AboutPoint from "./AboutPoint";
 import HelpCenter from "./HelpCenter";
+import { KnowledgeHub, KnowledgeStory } from "./Knowledge";
 import { HELP_CENTER } from "@/lib/help-center";
 import DishDetail from "./DishDetail";
 import AuthForm from "./AuthForm";
@@ -247,7 +248,14 @@ export default function App({
               className={`ap-nav-link ${route === "/planner" ? "active" : ""}`}
               aria-current={route === "/planner" ? "page" : undefined}
             >
-              Meal Planner
+              À Point gợi ý
+            </Link>
+            <Link
+              href="/knowledge"
+              className={`ap-nav-link ${route.startsWith("/knowledge") ? "active" : ""}`}
+              aria-current={route.startsWith("/knowledge") ? "page" : undefined}
+            >
+              Kiến thức
             </Link>
             <Link
               href="/about"
@@ -370,7 +378,14 @@ export default function App({
               href="/planner"
               className={route === "/planner" ? "active" : undefined}
             >
-              Meal Planner
+              À Point gợi ý
+            </Link>
+            <Link
+              href="/knowledge"
+              className={route.startsWith("/knowledge") ? "active" : undefined}
+              aria-current={route.startsWith("/knowledge") ? "page" : undefined}
+            >
+              Kiến thức
             </Link>
             <Link
               href="/about"
@@ -410,6 +425,15 @@ export default function App({
             <Home data={data} />
           ) : route === "/about" ? (
             <AboutPoint />
+          ) : data.knowledge ? (
+            data.knowledge.article ? (
+              <KnowledgeStory
+                article={data.knowledge.article}
+                related={data.knowledge.articles.filter(({ id, category }) =>
+                  id !== data.knowledge!.article!.id && category === data.knowledge!.article!.category,
+                ).slice(0, 3)}
+              />
+            ) : <KnowledgeHub {...data.knowledge} />
           ) : route === "/meal-kits" ? (
             <LiveMealCatalog
               recipes={data.menuRecipes ?? data.recipes}
@@ -418,14 +442,8 @@ export default function App({
             />
           ) : route.startsWith("/dishes/") ? (
             <DishDetail
-              key={route}
-              recipe={
-                (data.menuRecipes ?? data.recipes).find(
-                  (recipe) =>
-                    (recipe.data.sourceRecipeId ?? recipe.id) ===
-                    route.split("/")[2],
-                )!
-              }
+              key={data.dishRecipe!.id}
+              recipe={data.dishRecipe!}
               ingredients={data.ingredients}
               user={user}
             />
@@ -459,6 +477,7 @@ export default function App({
             <Planner
               initial={data.profile}
               firstDay={data.catalogDay!}
+              menuSlots={data.plannerSlots ?? []}
               packs={(data.weeklyPackages ?? []).map(pack => ({
                 id: pack.id,
                 name: pack.name,
@@ -479,6 +498,7 @@ export default function App({
               user={user}
               initialAddresses={data.addresses ?? []}
               initialSlotStates={data.slotStates ?? []}
+              checkoutProblem={data.checkoutProblem}
             />
           ) : route === HELP_CENTER || route.startsWith(`${HELP_CENTER}/`) ? (
             <HelpCenter page={route.split("/")[2]} {...data.help} />
@@ -536,7 +556,7 @@ export default function App({
                   Gói ăn theo tuần
                 </Link>
                 <Link href="/planner" className="ap-footer-link">
-                  Meal Planner
+                  À Point gợi ý
                 </Link>
                 <Link
                   href={HELP_CENTER}
@@ -556,10 +576,12 @@ export default function App({
                 <span className="ap-footer-heading">
                   Liên hệ &amp; Mạng xã hội
                 </span>
-                <span className="ap-footer-link">Email: hello@apoint.vn</span>
-                <span className="ap-footer-link num">
-                  Hotline: 1900 6868 (08:00 – 20:00)
-                </span>
+                <a className="ap-footer-link" href="mailto:apointxinchao@gmail.com">
+                  Email: apointxinchao@gmail.com
+                </a>
+                <a className="ap-footer-link num" href="tel:0787220349">
+                  Hotline: 0787220349 (08:00 – 20:00)
+                </a>
                 <div className="ap-footer-socials">
                   <a href="#top" className="ap-footer-social-link">
                     Instagram
@@ -790,7 +812,7 @@ function Home({ data }: { data: ViewData }) {
         </div>
       </section>
 
-      {/* Section 4: Meal Planner Highlight */}
+      {/* Giới thiệu tính năng gợi ý bữa ăn */}
       <section id="meal-planner" className="ap-wrap ap-section">
         <div className="ap-planner-grid">
           <ScrollReveal className="ap-planner-copy">

@@ -139,6 +139,7 @@ export type DeliveryAddress = {
   saveToBook?: boolean;
 };
 export type Meal = {
+  appliedWeek?: string;
   portionFactor?: number;
   budgetPriceCap?: number;
   directSale?: boolean;
@@ -163,6 +164,7 @@ export type Meal = {
   minutes: number;
   price: number;
   unitPrice?: number;
+  pairPrice?: number;
   quantity?: number;
   kcal: number;
   totalWeight: number;
@@ -177,6 +179,7 @@ export type Meal = {
     quantity: number;
     unit: string;
     note?: string;
+    allergens?: string[];
   }[];
   steps: string[];
   tools: string[];

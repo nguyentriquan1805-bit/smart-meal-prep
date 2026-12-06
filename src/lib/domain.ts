@@ -336,6 +336,7 @@ export function calculateMeal(
   const scaledSeasonings = recipe.data.seasonings?.map((s) => ({
     ...s,
     quantity: Math.round(s.quantity * factor * servings * 10) / 10,
+    allergens: findSeasoningIngredient(s, ingredients)?.allergens,
   }));
   const weight = parts.reduce(
     (n, p) =>
@@ -469,6 +470,7 @@ export function demands(meals: Meal[]) {
 }
 export function totals(data: DraftData) {
   for (const m of data.meals) {
+    m.appliedWeek = weekStart(m.day);
     const existing = findWindowSpec(m.deliveryWindow);
     const spec =
       existing && existing.shift === m.shift

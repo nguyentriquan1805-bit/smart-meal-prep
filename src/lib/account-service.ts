@@ -684,7 +684,7 @@ export async function requestPasswordReset(identifierRaw: string) {
     throw new AppError("Nhập email hoặc số điện thoại tài khoản.", 422);
   }
   const res = await pool.query(
-    "SELECT id, email, phone, name FROM users WHERE lower(email)=$1 OR phone=$2 LIMIT 1",
+    "SELECT id FROM users WHERE lower(email)=$1 OR phone=$2 LIMIT 1",
     [identifier, identifierRaw.trim()],
   );
   if (!res.rowCount) {
@@ -704,7 +704,7 @@ export async function requestPasswordReset(identifierRaw: string) {
   return {
     sent: true,
     demoCode: code,
-    demoHint: `Môi trường demo chưa gửi email/SMS thật — mã xác nhận của ${user.name}: ${code} (hết hạn sau 15 phút).`,
+    demoHint: `Mã khôi phục local: ${code} (hết hạn sau 15 phút).`,
   };
 }
 

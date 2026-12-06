@@ -12,15 +12,61 @@ import {
 } from "../src/lib/weekly-planner";
 import {
   plannerAnswersSchema,
+  packPlannerSlots,
   plannerProfile,
   weeklyPlannerSlots,
+  weeklyPlannerSteps,
   weeklyPlannerValidation,
+  restorePlannerAnswers,
+  restoreWeeklySchedule,
 } from "../src/lib/planner-questionnaire";
 import type { DraftData } from "../src/lib/types";
 import { planFitsBudget, plannerMealPrice } from "../src/lib/planner-pricing";
 import { profileSchema } from "../src/lib/validation";
+import { recipeMainProteins } from "../src/lib/recipe-components";
 
-import { day, week, lunch, profile, food, ingredients, localFixture } from "./helpers/weekly-planner-fixture";
+import { day, week, lunch, profile, food, ingredient, ingredients, localFixture } from "./helpers/weekly-planner-fixture";
+
+test("Đạm chính ignores dish-title guesses, rice, vegetables and fish sauce", () => {
+  const map = new Map([
+    ...ingredients,
+    ingredient("tomato", "Cà chua", 18, "Quả dùng nấu ăn"),
+    ingredient("sauce", "Nước mắm cá", 18, "Gia vị lỏng và chất nêm"),
+    ingredient("beef", "Thịt bò", 200, "Thịt"),
+    ingredient("egg", "Trứng gà", 140, "Trứng"),
+  ].map((item) => [item.id, item]));
+  const recipe = food("protein", { proteinGroup: "bò" });
+  recipe.data.parts.push(...["tomato", "sauce"].map((ingredientId) => ({
+    ingredientId, quantity: 5, min: 5, max: 5, prep: "",
+  })));
+  assert.deepEqual([...recipeMainProteins(recipe, map)], ["Gà"]);
+  recipe.data.parts.push({ ingredientId: "beef", quantity: 90, min: 90, max: 90, prep: "" });
+  assert.deepEqual([...recipeMainProteins(recipe, map)].sort(), ["Gà", "Thịt bò"]);
+  recipe.data.parts = [{ ingredientId: "egg", quantity: 1, min: 1, max: 1, prep: "" }];
+  assert.deepEqual([...recipeMainProteins(recipe, map)], ["Trứng"]);
+});
+
+test("A saved profile restores its answers without reopening expired lunch or dinner", () => {
+  const pack = { id: "pack", name: "Test", description: "", weekStart: "2026-11-30" };
+  const saturday = "2026-12-05";
+  const saturdayLate = Date.parse(saturday + "T23:40:00+07:00");
+  assert.deepEqual(packPlannerSlots(pack, saturday, saturdayLate), ["2026-12-06-LUNCH", "2026-12-06-DINNER"]);
+  assert.deepEqual(packPlannerSlots(pack, saturday, Date.parse(saturday + "T12:00:00+07:00")).slice(0, 1), [saturday + "-DINNER"]);
+  const raw = plannerAnswersSchema.parse({
+    age: "25", sex: "male", height: "170", weight: "70", activity: "1.2", goal: "BALANCED",
+    weeklyPackId: pack.id, time: "UNDER30", budgetUnit: "MEAL", amount: "65000", allergies: ["NONE"],
+    dislikes: ["Hành tây"], saveProfile: true, selectedSlots: [saturday + "-LUNCH", "2026-12-06-DINNER"],
+  });
+  const profile = plannerProfile(raw, [saturday, "2026-12-06"]);
+  const reopened = restoreWeeklySchedule(restorePlannerAnswers({ ...profile, slots: [] }), [pack], saturday, saturdayLate);
+  assert.equal(reopened.age, "25");
+  assert.equal(reopened.amount, "65000");
+  assert.deepEqual(reopened.dislikes, ["Hành tây"]);
+  assert.deepEqual(reopened.selectedSlots, ["2026-12-06-DINNER"]);
+  const mealsStep = weeklyPlannerSteps.findIndex(({ id }) => id === "meals");
+  assert.match(weeklyPlannerValidation(mealsStep, raw, [pack], saturday, saturdayLate), /còn phục vụ/);
+  assert.equal(weeklyPlannerValidation(mealsStep, reopened, [pack], saturday, saturdayLate), "");
+});
 
 test("Weekly questionnaire keeps independent lunch/dinner slots and per-meal budget", () => {
   const pack = {
@@ -44,14 +90,14 @@ test("Weekly questionnaire keeps independent lunch/dinner slots and per-meal bud
     budgetUnit: "MEAL",
     amount: "75000",
   });
-  for (let step = 0; step < 10; step++)
+  for (let step = 0; step < weeklyPlannerSteps.length; step++)
     assert.equal(weeklyPlannerValidation(step, answers, [pack], day), "");
   const result = plannerProfile(answers, [day]);
   assert.deepEqual(
     new Set(result.slots.map((slot) => slot.meal)),
     new Set(["LUNCH", "DINNER"]),
   );
-  assert.equal(result.servings, 2);
+  assert.equal(result.servings, 1);
   assert.equal(result.budget, 150000);
   assert.equal(result.dailyBudget, undefined);
   assert.equal(result.mealBudget, 75000);
@@ -294,6 +340,7 @@ test("Published meals can be purchased and swapped without stock, and expired da
   const [meal] = refreshWeeklyMeals(ctx, data, false);
   assert.equal(meal.orderable, true);
   assert.equal(meal.menuState, "OPEN");
+  assert.equal(weeklyMealAvailability(ctx, meal, Date.parse(meal.day + "T23:40:00+07:00")).menuState, "EXPIRED");
   assert.equal(weeklyMealAvailability(ctx, { ...meal, deliveryDay: addDays(meal.day, 1) }).orderable, false);
   const yesterday = addDays(today(), -1);
   assert.equal(weeklyMealAvailability(ctx, { ...meal, day: yesterday, deliveryDay: yesterday }).menuState, "EXPIRED");

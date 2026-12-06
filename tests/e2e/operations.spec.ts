@@ -356,13 +356,13 @@ test("Toàn flow: nháp tuần → duyệt bữa → thực nhập → mua phầ
   const customerPage = await guest.newPage();
   await customerPage.goto("/plan/" + plan.id);
   await expect(
-    customerPage.getByRole("button", { name: "Đặt các bữa đã chọn" }),
+    customerPage.getByRole("button", { name: "Tiếp tục chọn số phần" }),
   ).toBeEnabled();
   expect(
     await customerPage.getByRole("checkbox", { checked: true }).count(),
   ).toBe(1);
   await customerPage
-    .getByRole("button", { name: "Đặt các bữa đã chọn" })
+    .getByRole("button", { name: "Tiếp tục chọn số phần" })
     .click();
   await customerPage.waitForURL("**/checkout/**");
   const draftId = customerPage.url().split("/").pop()!;

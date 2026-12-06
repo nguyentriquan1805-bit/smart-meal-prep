@@ -15,6 +15,7 @@ import type { SlotStateView } from "./delivery-config";
 import type { MenuCycle } from "./kitchen-menu";
 import type { WeeklyStock } from "./weekly-menu";
 import type { HelpOrder } from "./help-center";
+import type { KnowledgeArticle, KnowledgeCategory, KnowledgeSummary } from "./knowledge";
 export type AvailableKit = Kit & {
   availability?: {
     servings: number;
@@ -31,6 +32,11 @@ export type Stock = {
   reserved: string;
 };
 export type ViewData = {
+  plannerSlots?: string[];
+  checkoutProblem?: string;
+  dishRecipe?: Recipe;
+  knowledge?: { articles: KnowledgeSummary[]; article?: KnowledgeArticle; category?: KnowledgeCategory; query: string };
+  knowledgeAdmin?: KnowledgeSummary[];
   help?: { query?: string; topic?: string; orderId?: string; orders?: HelpOrder[] };
   accountTab?: "guides" | "support";
   catalogDay?: string;

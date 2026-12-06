@@ -605,7 +605,7 @@ export default function Account({
     user.preferred_evening_window ?? "17:00-18:00",
   );
 
-  // Tab 1b: Dietary & TDEE Profile synced with Meal Planner
+  // Tab 1b: Dietary & TDEE Profile synced with À Point gợi ý
   const sp = initial.savedProfile;
   const [sex, setSex] = useState<"male" | "female" | "other">(
     sp?.sex ?? "female",
@@ -706,7 +706,7 @@ export default function Account({
       setDislikes(nextDislikes);
       setDislikesText("");
       setMessage(
-        "Đã cập nhật hồ sơ thể chất & khẩu vị. Meal Planner sẽ tự động dùng hồ sơ này ở lần tạo thực đơn tiếp theo.",
+        "Đã cập nhật hồ sơ thể chất & khẩu vị. À Point gợi ý sẽ tự động dùng hồ sơ này ở lần tạo thực đơn tiếp theo.",
       );
     } catch (err) {
       setError(errorText(err));
@@ -1090,20 +1090,20 @@ export default function Account({
                       </button>
                     </div>
                     <p className="small">
-                      Meal Planner dùng tối đa 10 mục để lọc nguyên liệu khi gợi
+                      À Point gợi ý dùng tối đa 10 mục để lọc nguyên liệu khi gợi
                       ý thực đơn.
                     </p>
                   </fieldset>
                   <button type="submit" disabled={busy}>
                     {busy
                       ? "Đang lưu…"
-                      : "Lưu hồ sơ ăn uống & đồng bộ Meal Planner"}
+                      : "Lưu hồ sơ ăn uống & đồng bộ À Point gợi ý"}
                   </button>
                 </form>
               </section>
             </div>
             <aside className={`ap-account-card ${styles.tinted}`}>
-              <h2>Hồ sơ Meal Planner</h2>
+              <h2>Hồ sơ À Point gợi ý</h2>
               <dl className={styles.energy} aria-live="polite">
                 <div>
                   <dt>TDEE duy trì ước tính</dt>
@@ -1119,7 +1119,7 @@ export default function Account({
                 </div>
               </dl>
               <Link href="/planner" className="btn secondary">
-                Mở Meal Planner
+                Mở À Point gợi ý
               </Link>
             </aside>
           </div>

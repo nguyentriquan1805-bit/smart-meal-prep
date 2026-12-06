@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
+  addDays,
   currency,
   dateLabel,
   energyEstimate,
@@ -11,11 +12,12 @@ import {
 } from "@/lib/domain";
 import {
   allergyNames,
-  packPlannerDays,
+  packPlannerSlots,
   lastPlannerStep,
   mealNames,
   plannerAnswersSchema,
   plannerProfile,
+  plannerOrderingSlots,
   normalizeWeeklyPlannerAnswers,
   weeklyPlannerSteps as plannerSteps,
   weeklyPlannerValidation,
@@ -25,6 +27,8 @@ import {
   type PlannerPackChoice,
   type PlannerAnswers,
 } from "@/lib/planner-questionnaire";
+import { isOrderingWeekOpen, orderingWeeks, UNPUBLISHED_WEEK_MESSAGE } from "@/lib/ordering-week";
+import { packWeekLabel } from "@/lib/weekly-packs";
 import { toggleQuizValue } from "@/lib/quiz";
 import { plannerMealBudgets } from "@/lib/planner-options";
 import type { Profile, Session, Wallet } from "@/lib/types";
@@ -165,6 +169,7 @@ export default function MealQuiz({
   initial,
   packs,
   firstDay,
+  menuSlots,
   user,
   balance,
   resume = false,
@@ -173,6 +178,7 @@ export default function MealQuiz({
   initial?: Profile;
   packs: PlannerPackChoice[];
   firstDay: string;
+  menuSlots: string[];
   user: Session["user"];
   balance?: Wallet;
   resume?: boolean;
@@ -181,24 +187,34 @@ export default function MealQuiz({
   const router = useRouter();
   const storageKey = quizStoragePrefix + (user?.id ?? "guest");
   const customer = user?.role === "CUSTOMER" ? user : null;
+  const [clock, setClock] = useState(Date.now);
   const [answers, setAnswers] = useState(() =>
-    restoreWeeklySchedule(restorePlannerAnswers(initial), packs, firstDay),
+    restoreWeeklySchedule(restorePlannerAnswers(initial), packs, firstDay, Date.now(), menuSlots),
   );
-  const selectedPack = packs.find((pack) => pack.id === answers.weeklyPackId);
-  const schedule = selectedPack ? packPlannerDays(selectedPack, firstDay) : [];
+  const { current, next, currentOpen, nextOpen, defaultWeek } = orderingWeeks(clock);
+  const requestedWeek = answers.menuWeek ?? packs.find((pack) => pack.id === answers.weeklyPackId)?.weekStart;
+  const orderWeek = requestedWeek && isOrderingWeekOpen(requestedWeek, clock) ? requestedWeek : defaultWeek;
+  const weekPacks = packs.filter((pack) => pack.weekStart === orderWeek);
+  const selectedPack = weekPacks.find((pack) => pack.id === answers.weeklyPackId);
+  const availableSlots = plannerOrderingSlots({ ...answers, menuWeek: orderWeek }, selectedPack, firstDay, menuSlots, clock);
+  const individualSlots = plannerOrderingSlots({ ...answers, menuWeek: orderWeek, individualMeals: true }, undefined, firstDay, menuSlots, clock);
+  const openSlotKeys = new Set<string>(availableSlots);
+  const schedule = [...new Set(availableSlots.map((slot) => slot.slice(0, 10)))];
   const selectedSlots = weeklyPlannerSlots(answers);
   const selectedDays = [...new Set(selectedSlots.map((slot) => slot.day))];
   const numberOfDays = selectedDays.length;
-  const initialOptions = useRef({ packs, firstDay });
+  const initialOptions = useRef({ packs, firstDay, menuSlots });
   const [step, setStep] = useState(() => {
-    if (!resume) return 0;
+    if (!resume && !initial?.save) return 0;
     const saved = restoreWeeklySchedule(
       restorePlannerAnswers(initial),
       packs,
       firstDay,
+      Date.now(),
+      menuSlots,
     );
     const incomplete = plannerSteps.findIndex((_, index) =>
-      weeklyPlannerValidation(index, saved, packs, firstDay),
+      weeklyPlannerValidation(index, saved, packs, firstDay, Date.now(), menuSlots),
     );
     return incomplete < 0 ? lastPlannerStep : incomplete;
   });
@@ -206,8 +222,10 @@ export default function MealQuiz({
   const [error, setError] = useState("");
   const [touched, setTouched] = useState(false);
   const [creatingPlan, setCreatingPlan] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSaved, setProfileSaved] = useState(false);
   const [authRefreshing, refreshAuth] = useTransition();
-  const busy = creatingPlan || authRefreshing;
+  const busy = creatingPlan || savingProfile || authRefreshing;
   const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
   const [review, setReview] = useState(false);
   const [returnToReview, setReturnToReview] = useState(false);
@@ -219,35 +237,50 @@ export default function MealQuiz({
   const signedInUser = useRef<string | null>(null);
 
   useEffect(() => {
+    const refreshClock = () => setClock(Date.now());
+    const timer = window.setInterval(refreshClock, 15_000);
+    window.addEventListener("focus", refreshClock);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshClock);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!resume && signedInUser.current !== user?.id) {
       try {
         const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
         const parsed = plannerAnswersSchema.safeParse(saved?.answers);
         if (
           parsed.success &&
+          (!initial?.save || parsed.data.sex) &&
           Number.isInteger(saved.step) &&
-          saved.step >= 0 &&
-          saved.step <= lastPlannerStep
+          saved.step >= 0
         ) {
+          const restoredStep = Math.min(saved.step, lastPlannerStep);
           const restored = restoreWeeklySchedule(
             parsed.data,
             initialOptions.current.packs,
             initialOptions.current.firstDay,
+            Date.now(),
+            initialOptions.current.menuSlots,
           );
           const incomplete = plannerSteps.findIndex(
             (_, index) =>
-              index < saved.step &&
+              index < restoredStep &&
               weeklyPlannerValidation(
                 index,
                 restored,
                 initialOptions.current.packs,
                 initialOptions.current.firstDay,
+                Date.now(),
+                initialOptions.current.menuSlots,
               ),
           );
           setAnswers(restored);
-          setStep(incomplete < 0 ? saved.step : incomplete);
+          setStep(incomplete < 0 ? restoredStep : incomplete);
           if (
-            typeof saved.requestId === "string" &&
+            typeof saved.requestId === "string" && parsed.data.servings !== "2" &&
             restored.selectedSlots?.length === parsed.data.selectedSlots?.length
           )
             setRequestId(saved.requestId);
@@ -262,7 +295,7 @@ export default function MealQuiz({
       }
     }
     setHydrated(true);
-  }, [resume, storageKey, user?.id]);
+  }, [initial?.save, resume, storageKey, user?.id]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -328,8 +361,30 @@ export default function MealQuiz({
     balance.unlimited ||
     !balance.free_plan_used ||
     balance.plan_credits > 0;
-  const issue = weeklyPlannerValidation(step, answers, packs, firstDay);
+  const issue = weeklyPlannerValidation(step, answers, packs, firstDay, clock, menuSlots);
   const question = plannerSteps[step];
+
+  async function changeSaveChoice(value: boolean) {
+    update({ saveProfile: value });
+    setProfileSaved(false);
+    if (!value || !customer || plannerSteps.some((_, index) =>
+      weeklyPlannerValidation(index, answers, packs, firstDay, Date.now(), menuSlots),
+    )) return;
+    const profile = profileSchema.safeParse(plannerProfile(
+      { ...answers, saveProfile: true }, selectedDays, initial,
+    ));
+    if (!profile.success) return;
+    setSavingProfile(true);
+    setError("");
+    try {
+      await api("planner/save-profile", profile.data);
+      setProfileSaved(true);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSavingProfile(false);
+    }
+  }
 
   function continueAfterAuth(account: NonNullable<Session["user"]>) {
     signedInUser.current = account.id;
@@ -357,7 +412,7 @@ export default function MealQuiz({
       return;
     }
     const invalid = plannerSteps.findIndex((_, index) =>
-      weeklyPlannerValidation(index, answers, packs, firstDay),
+      weeklyPlannerValidation(index, answers, packs, firstDay, Date.now(), menuSlots),
     );
     if (invalid >= 0) {
       move(invalid);
@@ -431,6 +486,20 @@ export default function MealQuiz({
       increment: "any",
     },
   ] as const;
+
+  function weekChoices() {
+    if (!nextOpen) return <p className="quiz-hint">Tuần áp dụng · {packWeekLabel(orderWeek)}</p>;
+    const options = [
+      ...(currentOpen ? [{ value: current, label: "Tuần hiện tại", detail: packWeekLabel(current) }] : []),
+      { value: next, label: "Tuần tiếp theo", detail: packWeekLabel(next) },
+    ];
+    return <Options options={options} label="Tuần áp dụng" active={orderWeek}
+      onPick={(week) => {
+        if (week === orderWeek) return;
+        update({ menuWeek: week, weeklyPackId: undefined, individualMeals: false, selectedSlots: [] });
+        if (question.id === "meals") move(plannerSteps.findIndex((step) => step.id === "diet"));
+      }} />;
+  }
 
   function renderQuestion() {
     switch (question.id) {
@@ -510,22 +579,24 @@ export default function MealQuiz({
           />
         );
       case "diet":
-        return packs.length ? (
-          <div
+        return (
+          <div className="quiz-fields">
+            {weekChoices()}
+            {weekPacks.length > 0 && <div
             className="quiz-pack-options"
             role="group"
             aria-label="Gói ăn theo tuần"
           >
-            {packs.map((pack) => (
+            {weekPacks.map((pack) => (
               <button
                 key={pack.id}
                 className="quiz-option quiz-pack-option"
                 type="button"
                 aria-pressed={answers.weeklyPackId === pack.id}
-                disabled={!packPlannerDays(pack, firstDay).length}
+                disabled={!packPlannerSlots(pack, firstDay, clock).length}
                 onClick={() => {
                   if (pack.id !== answers.weeklyPackId)
-                    update({ weeklyPackId: pack.id, selectedSlots: [] });
+                    update({ menuWeek: orderWeek, weeklyPackId: pack.id, individualMeals: false, selectedSlots: [] });
                 }}
               >
                 <DishImage
@@ -540,12 +611,16 @@ export default function MealQuiz({
                 {answers.weeklyPackId === pack.id && <Icon name="check" />}
               </button>
             ))}
+            </div>}
+            {weekPacks.length === 0 && <p className="quiz-hint">Chưa có gói khả dụng cho tuần này.</p>}
+            {individualSlots.length > 0 && (
+              <Options options={[{ value: "individual", label: "Gợi ý món lẻ" }]}
+                active={answers.individualMeals ? "individual" : undefined} label="Món lẻ"
+                onPick={() => update({ menuWeek: orderWeek, weeklyPackId: undefined, individualMeals: true, selectedSlots: [] })} />
+            )}
+            {individualSlots.length === 0 && !menuSlots.some((slot) => slot.slice(0, 10) >= orderWeek &&
+              slot.slice(0, 10) <= addDays(orderWeek, 6)) && <p className="quiz-hint">{UNPUBLISHED_WEEK_MESSAGE}</p>}
           </div>
-        ) : (
-          <p className="quiz-hint">
-            Tuần này chưa có gói ăn được công bố.{" "}
-            <Link href="/weekly-packs">Xem gói theo tuần</Link>.
-          </p>
         );
       case "allergies":
         return (
@@ -662,35 +737,38 @@ export default function MealQuiz({
           </div>
         );
       case "meals": {
-        const current = answers.selectedSlots ?? [];
-        const allSlots = schedule.flatMap((day) =>
-          mealChoices.map((meal) => day + "-" + meal),
-        );
-        const allSelected = allSlots.every((slot) => current.includes(slot));
+        const current = (answers.selectedSlots ?? []).filter((slot) => openSlotKeys.has(slot));
+        const allSelected = availableSlots.every((slot) => current.includes(slot));
         return (
           <div className="quiz-fields">
-            {allSlots.length > 0 && (
+            {weekChoices()}
+            {availableSlots.length > 0 && (
               <button
                 type="button"
                 className="quiz-secondary quiz-day-select-all"
                 onClick={() =>
-                  update({ selectedSlots: allSelected ? [] : allSlots })
+                  update({ selectedSlots: allSelected ? [] : availableSlots })
                 }
               >
                 {allSelected ? "Bỏ chọn hết" : "Chọn hết"}
               </button>
             )}
             <div className="quiz-day-list">
+              {!schedule.length && (
+                <p className="quiz-hint">Chưa có bữa còn nhận đặt cho lựa chọn này. Hãy chọn lại gói hoặc món lẻ.</p>
+              )}
               {schedule.map((day) => (
                 <fieldset key={day} className="quiz-day-row">
                   <legend>{dateLabel(day)}</legend>
                   <div>
                     {mealChoices.map((meal) => {
                       const key = day + "-" + meal;
+                      const available = openSlotKeys.has(key);
                       return (
                         <label key={key}>
                           <input
                             type="checkbox"
+                            disabled={!available}
                             checked={current.includes(key)}
                             onChange={() =>
                               update({
@@ -700,7 +778,7 @@ export default function MealQuiz({
                               })
                             }
                           />
-                          {mealNames[meal]}
+                          {mealNames[meal]}{!available && " · Đã hết giờ đặt"}
                         </label>
                       );
                     })}
@@ -731,15 +809,13 @@ export default function MealQuiz({
               options={plannerMealBudgets.map((amount) => ({
                 value: String(amount),
                 label: `${currency(amount)} / bữa`,
-                detail: "Mức tối đa cho tổng số phần của một bữa",
               }))}
               active={answers.amount}
               label="Ngân sách mỗi bữa"
               onPick={(amount) => update({ budgetUnit: "MEAL", amount })}
             />
             <p className="quiz-hint">
-              Mỗi bữa gồm {answers.servings ?? "1"} phần. Mức tiền đã chọn áp dụng
-              cho cả bữa; phí giao tính riêng.
+              Mức tiền áp dụng cho một phần mỗi bữa. Bạn có thể đổi số phần khi kiểm tra đơn. Phí giao tính riêng.
             </p>
             {answers.amount && (
               <div className="quiz-summary-line">
@@ -749,20 +825,6 @@ export default function MealQuiz({
             )}
           </div>
         );
-      case "skill":
-        return (
-          <Options
-            options={
-              [
-                { value: "1", label: "1 phần" },
-                { value: "2", label: "2 phần" },
-              ] as const
-            }
-            active={answers.servings}
-            label={question.group}
-            onPick={(servings) => update({ servings })}
-          />
-        );
     }
   }
 
@@ -770,7 +832,7 @@ export default function MealQuiz({
     `${labelFor(sexes, answers.sex)}, ${answers.age || "–"} tuổi, ${answers.height || "–"} cm, ${answers.weight || "–"} kg`,
     labelFor(goals, answers.goal),
     labelFor(activities, answers.activity),
-    selectedPack?.name ?? "Chưa chọn gói",
+    selectedPack?.name ?? (answers.individualMeals ? "Món lẻ" : "Chưa chọn gói"),
     answers.allergies
       .map((value) =>
         value === "OTHER" ? answers.otherAllergies : allergyNames[value],
@@ -789,9 +851,8 @@ export default function MealQuiz({
       )
       .join(" / ") || "Chưa chọn bữa",
     labelFor(preparation, answers.time),
-    answers.servings ? `${answers.servings} phần/bữa` : "Chưa chọn",
     answers.amount
-      ? `${currency(Number(answers.amount))}/bữa cho ${answers.servings ?? "1"} phần · tổng tối đa ${currency(Number(answers.amount) * selectedSlots.length)}`
+      ? `${currency(Number(answers.amount))}/bữa cho 1 phần · tổng tối đa ${currency(Number(answers.amount) * selectedSlots.length)}`
       : "Chưa chọn ngân sách",
   ];
 
@@ -801,7 +862,7 @@ export default function MealQuiz({
         <div className="quiz-progress-meta">
           <div className="quiz-step-label">
             <span className="quiz-counter">
-              {String(step + 1).padStart(2, "0")} / 10
+              {String(step + 1).padStart(2, "0")} / {String(plannerSteps.length).padStart(2, "0")}
             </span>
             <span className="quiz-group">{question.group}</span>
           </div>
@@ -817,6 +878,8 @@ export default function MealQuiz({
           aria-label="Tiến độ khảo sát"
         />
       </div>
+
+      {initial?.save && <p className="quiz-hint">Đã điền thông tin từ hồ sơ của bạn.</p>}
 
       <form
         className="quiz-panel"
@@ -887,11 +950,12 @@ export default function MealQuiz({
                 checked={answers.saveProfile}
                 disabled={busy}
                 onChange={(event) =>
-                  update({ saveProfile: event.target.checked })
+                  void changeSaveChoice(event.target.checked)
                 }
               />
               <span>Lưu hồ sơ cho lần sau</span>
             </label>
+            {profileSaved && <p role="status">Đã lưu hồ sơ vào tài khoản của bạn.</p>}
             <p>
               {!customer
                 ? "Đăng nhập để tạo thực đơn. Câu trả lời sẽ được giữ."
@@ -917,7 +981,7 @@ export default function MealQuiz({
               onClick={() => setReview(false)}
             >
               <Icon name="arrow_back" />
-              Quay lại bước 10
+              Quay lại câu cuối
             </button>
           ) : step > 0 ? (
             <button

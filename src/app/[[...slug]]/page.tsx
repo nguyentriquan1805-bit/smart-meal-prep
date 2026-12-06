@@ -9,8 +9,11 @@ import {
   getOrders,
   kitchenData,
   refreshQuote,
+  availability,
 } from "@/lib/service";
 import { isWindowExpired, resolveWindow } from "@/lib/delivery-config";
+import { weekStart } from "@/lib/domain";
+import { orderingWeeks } from "@/lib/ordering-week";
 import { getDeliverySlotStates, listCustomerAddresses } from "@/lib/delivery-service";
 import { getAccountOverview, getKitGuideByCode } from "@/lib/account-service";
 import { pool } from "@/lib/db";
@@ -18,6 +21,9 @@ import { creditOverview } from "@/lib/credits";
 import type { DraftData } from "@/lib/types";
 import type { ViewData } from "@/lib/view";
 import { HELP_REQUEST, helpArticles } from "@/lib/help-center";
+import { knowledgeCategory, knowledgeCode } from "@/lib/knowledge";
+import { findKnowledge, listKnowledge } from "@/lib/knowledge-service";
+import { kitchenPermissions } from "@/lib/kitchen-permissions";
 import App from "@/components/App";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +63,7 @@ export default async function Page({
         "kitchen",
         "about",
         "help-center",
+        "knowledge",
       ].includes(parts[0])
     ) ||
     (parts.length > 2 && !isKitchenIngredientDay)
@@ -81,12 +88,32 @@ export default async function Page({
   if (parts[0] === "kitchen") {
     if (
       parts[1] &&
-      !["ingredients", "recipes", "orders", "prep"].includes(parts[1])
+      !["ingredients", "recipes", "orders", "prep", "knowledge"].includes(parts[1])
     )
       notFound();
     if (!s?.user) redirect(`/auth?next=${encodeURIComponent(path)}`);
     if (s.user.role !== "KITCHEN") notFound();
-    Object.assign(data, await kitchenData(s));
+    if (parts[1] === "knowledge") {
+      const permissions = await kitchenPermissions(pool, s);
+      if (!permissions.includes("MENU") && !permissions.includes("MANAGE")) notFound();
+      data.permissions = permissions;
+      data.knowledgeAdmin = await listKnowledge(pool, true);
+    } else Object.assign(data, await kitchenData(s));
+  } else if (parts[0] === "knowledge") {
+    const code = knowledgeCode.safeParse(parts[1]);
+    if (parts[1] && !code.success) notFound();
+    const [articles, article] = await Promise.all([
+      listKnowledge(),
+      code.success ? findKnowledge(code.data) : undefined,
+    ]);
+    if (parts[1] && !article) notFound();
+    const category = knowledgeCategory.safeParse(query.category);
+    data.knowledge = {
+      articles,
+      article,
+      category: category.success ? category.data : undefined,
+      query: typeof query.q === "string" ? query.q.trim().slice(0, 160) : "",
+    };
   } else if (parts[0] === "help-center") {
     const segment = parts[1];
     if (
@@ -241,6 +268,10 @@ export default async function Page({
           draftData.defaultAddress =
             addresses.find((a) => a.is_default) ?? addresses[0];
         }
+        if (!draftData.checkoutPreview) {
+          const failures = await availability(pool, draftData.meals, false, draftData.weeklyPlan);
+          data.checkoutProblem = [...new Set(failures)].join(" ") || undefined;
+        }
         data.draft = { id: d.id, data: draftData };
         data.slotStates = slotStates;
         data.addresses = addresses;
@@ -255,13 +286,16 @@ export default async function Page({
       Object.assign(data, await getCartAvailability(catalog));
       data.checkoutPreviewAvailable = canPreviewLocalCheckout((await headers()).get("host"));
     }
-    if (
-      parts[0] === "dishes" &&
-      !(data.menuRecipes ?? data.recipes).some(
+    if (parts[0] === "dishes") {
+      const matches = (data.menuRecipes ?? data.recipes).filter(
         (recipe) => (recipe.data.sourceRecipeId ?? recipe.id) === parts[1],
-      )
-    )
-      notFound();
+      );
+      const targetWeek = typeof query.week === "string" ? query.week : orderingWeeks().defaultWeek;
+      data.dishRecipe = matches.find((recipe) =>
+        recipe.data.menuSlot && weekStart(recipe.data.menuSlot.day) === targetWeek);
+      if (typeof query.week !== "string") data.dishRecipe ??= matches[0];
+      if (!data.dishRecipe) notFound();
+    }
     if (
       parts[0] === "meal-kits" &&
       parts[1] &&

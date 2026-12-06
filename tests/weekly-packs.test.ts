@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { orderingWeeks, isOrderingWeekOpen } from "../src/lib/ordering-week";
 import { WEEKLY_MENU_DISHES } from "../src/lib/weekly-menu-42";
 import {
   PACK_DAYS,
@@ -7,6 +8,29 @@ import {
   WEEKLY_PACKS,
   packSelection,
 } from "../src/lib/weekly-packs";
+
+test("Advance ordering opens Saturday and closes the current week at Sunday 18:00 in Vietnam", () => {
+  const cases = [
+    ["2026-12-04T10:00:00+07:00", true, false],
+    ["2026-12-05T00:00:00+07:00", true, true],
+    ["2026-12-05T10:00:00+07:00", true, true],
+    ["2026-12-06T17:59:59+07:00", true, true],
+    ["2026-12-06T18:00:00+07:00", false, true],
+    ["2026-12-06T18:01:00+07:00", false, true],
+  ] as const;
+  for (const [date, currentOpen, nextOpen] of cases) {
+    const now = Date.parse(date);
+    const week = orderingWeeks(now);
+    assert.deepEqual(week, {
+      current: "2026-11-30", next: "2026-12-07", currentOpen, nextOpen,
+      defaultWeek: currentOpen ? "2026-11-30" : "2026-12-07",
+    });
+    assert.equal(isOrderingWeekOpen(week.current, now), currentOpen);
+    assert.equal(isOrderingWeekOpen(week.next, now), nextOpen);
+    assert.equal(isOrderingWeekOpen("2026-12-14", now), false);
+  }
+  assert.equal(orderingWeeks(Date.parse("2026-12-06T17:00:00Z")).current, "2026-12-07");
+});
 
 test("Five style packages use exactly the supplied seven lunch/dinner pairs", () => {
   const expected = [

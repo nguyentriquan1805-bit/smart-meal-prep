@@ -2,7 +2,7 @@ import type { DB } from "../../src/lib/db";
 import { addDays, today, weekStart } from "../../src/lib/domain";
 import type { Ingredient, Profile, Recipe } from "../../src/lib/types";
 
-export const day = today();
+export const day = addDays(weekStart(addDays(today(), 1)), 6);
 export const week = weekStart(day);
 export const lunch = { day, meal: "LUNCH" as const };
 export const dinner = { day, meal: "DINNER" as const };

@@ -3,7 +3,9 @@ import Link from "next/link";
 import { useState } from "react";
 import type { ViewData } from "@/lib/view";
 import type { Meal, Order } from "@/lib/types";
-import { currency, dateLabel, demands, statusLabels } from "@/lib/domain";
+import { addDays, currency, dateLabel, demands, statusLabels, today, weekStart } from "@/lib/domain";
+import { packWeekLabel } from "@/lib/weekly-packs";
+import { formatAllergenSources, mealAllergenSources } from "@/lib/recipe-components";
 import {
   formatAddressLine,
   resolveWindow,
@@ -44,17 +46,20 @@ export default function KitchenOperations({
   day,
   shift,
   refresh,
+  onWeekChange,
   orders = false,
 }: {
   data: ViewData;
   day: string;
   shift: string;
   refresh: () => Promise<void>;
+  onWeekChange: (week: string) => void;
   orders?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("ALL");
+  const [selectedWeek, setSelectedWeek] = useState("ALL");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<"CANCEL" | "SWAP" | null>(null);
   const isManager = data.permissions?.includes("MANAGE");
@@ -70,11 +75,18 @@ export default function KitchenOperations({
         ),
     );
   const byDay = new Map<string, Leg[]>();
+  const currentWeek = weekStart(today());
+  const nextWeek = addDays(currentWeek, 7);
+  const availableWeeks = [...new Set([currentWeek, nextWeek, ...allLegs.flatMap((leg) =>
+    getLegMeals(leg).map((meal) => meal.appliedWeek ?? weekStart(meal.day))
+  )])].sort();
   for (const leg of allLegs) {
     if (
       (day !== "ALL" && day !== leg.day) ||
       (shift !== "ALL" && shift !== leg.shift) ||
-      (status !== "ALL" && status !== leg.status)
+      (status !== "ALL" && status !== leg.status) ||
+      (selectedWeek !== "ALL" && !getLegMeals(leg).some((meal) =>
+        (meal.appliedWeek ?? weekStart(meal.day)) === selectedWeek))
     )
       continue;
     const group = byDay.get(leg.day) ?? [];
@@ -137,6 +149,20 @@ export default function KitchenOperations({
   return (
     <section className={styles.board} aria-label="Lượt giao của bếp">
       <div className={`${styles.filters} no-print`}>
+        <Field label="Tuần áp dụng">
+          <select value={selectedWeek} onChange={(e) => {
+            setSelectedWeek(e.target.value);
+            onWeekChange(e.target.value);
+          }}>
+            <option value="ALL">Tất cả các tuần</option>
+            {availableWeeks.map((week) => (
+              <option key={week} value={week}>
+                {week === currentWeek ? "Tuần hiện tại · " : week === nextWeek ? "Tuần tiếp theo · " : ""}
+                {packWeekLabel(week)}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Trạng thái">
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="ALL">Tất cả trạng thái</option>
@@ -441,7 +467,7 @@ export default function KitchenOperations({
 }
 
 function PrepMeal({ meal, code }: { meal: Meal; code: string }) {
-  const allergens = [...new Set(meal.parts.flatMap((part) => part.allergens))];
+  const allergens = mealAllergenSources(meal);
   return (
     <section className={styles.kit}>
       <header>
@@ -485,7 +511,7 @@ function PrepMeal({ meal, code }: { meal: Meal; code: string }) {
       )}
       <p className="small">
         <strong>Dị ứng · </strong>
-        {allergens.join(", ") || "Chưa ghi nhận trong công thức"}
+        {formatAllergenSources(allergens) || "Chưa ghi nhận trong công thức"}
       </p>
       {meal.steps.length > 0 && (
         <details className="kit-instructions">

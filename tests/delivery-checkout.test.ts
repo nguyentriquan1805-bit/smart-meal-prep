@@ -3,7 +3,9 @@ import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { DB } from "../src/lib/db";
-import { availability, cartQuote, confirmOrder } from "../src/lib/service";
+import { availability, cartQuote, confirmOrder, savePlannerProfile } from "../src/lib/service";
+import { localFixture, profile as plannerProfileFixture, week } from "./helpers/weekly-planner-fixture";
+import { assignDefaultWindows } from "../src/lib/delivery-service";
 import { kitchenOperation } from "../src/lib/kitchen-operations";
 import { offeredRecipes } from "../src/lib/menu-meals";
 import {
@@ -20,6 +22,7 @@ import {
   nextWeekdayOccurrence,
   resolveBookableSlot,
   resolveWindow,
+  weeklyPackDayIsBookable,
 } from "../src/lib/delivery-config";
 import {
   buildCartDeliveryBatches,
@@ -103,10 +106,14 @@ test("Checkout ignores stock; one packing confirmation deducts stock and records
       INSERT INTO sessions VALUES ('buyer-session','buyer', now()+interval '1 day');
       INSERT INTO ingredients(id,name,unit,kcal_100,source,weight_basis)
       VALUES ('qa-meat','Thịt thử','g',170,'fixture','RAW'), ('qa-veg','Rau thử','g',35,'fixture','RAW');`);
+    const savedProfile = { ...plannerProfileFixture, age: 31, save: true, dislikes: ["Tỏi"] };
+    await savePlannerProfile(db, "buyer", savedProfile);
+    const { rows: [saved] } = await db.query("SELECT data FROM saved_profiles WHERE user_id=$1", ["buyer"]);
+    assert.deepEqual(saved.data, { ...savedProfile, slots: [] });
     await db.query(`INSERT INTO recipes(id,name,status,data,reviewed_at,reviewed_by)
       VALUES('recipe','Món kiểm thử','APPROVED',$1,now(),'chef')`, [{
       image: "/fixture.webp", tools: ["Chảo"], steps: ["Sơ chế"], tags: [],
-      description: "Thử luồng xuất nguyên liệu", minutes: 15, price: 65000, openDays: [day],
+      description: "Thử luồng xuất nguyên liệu", minutes: 15, price: 65000, price2: 119000, openDays: [day],
       parts: [
         { ingredientId: "qa-meat", quantity: 100, min: 100, max: 100, prep: "Cắt" },
         { ingredientId: "qa-veg", quantity: 50, min: 50, max: 50, prep: "Rửa" },
@@ -118,6 +125,10 @@ test("Checkout ignores stock; one packing confirmation deducts stock and records
       VALUES('published','cycle',$1,'LUNCH','APPROVED','OPEN',$2,true)`,
     [day, JSON.stringify([{ recipeId: "recipe", version: 1, option: 1, portions: 10 }])]);
     const [recipe] = await offeredRecipes(db);
+    const threePortions = await cartQuote([
+      { id: "pair-and-single", recipeId: recipe.id, quantity: 3, deliveryWindow: "10:00-11:00" },
+    ], db);
+    assert.deepEqual(threePortions.meals.map((meal) => [meal.servings, meal.price]), [[2, 119000], [1, 65000]]);
     const quote = await cartQuote([
       { id: "first", recipeId: recipe.id, quantity: 1, servings: 1, deliveryWindow: "10:00-11:00" },
       { id: "second", recipeId: recipe.id, quantity: 1, servings: 1, deliveryWindow: "11:00-12:00" },
@@ -426,6 +437,35 @@ test("Bundle tracker 3/5 bữa, mã giảm giá, gom đợt giao hạn tươi & 
   assert.ok(rolledForward >= today());
   assert.equal(rolledForward, addDays(pastDay, 7));
   assert.equal(nextWeekdayOccurrence(tomorrow), tomorrow);
+});
+
+test("Weekly-pack dates stay in the selected week and require both meals to remain open", async () => {
+  const start = "2026-11-30";
+  const sunday = "2026-12-06";
+  const morning = Date.parse(`${sunday}T08:00:00+07:00`);
+  const afterLunchCutoff = Date.parse(`${sunday}T10:00:00+07:00`);
+  const originalDates = Array.from({ length: 7 }, (_, index) => addDays(start, index));
+  assert.deepEqual(originalDates.filter((day) => weeklyPackDayIsBookable(day, morning)), [sunday]);
+  assert.deepEqual(originalDates.filter((day) => weeklyPackDayIsBookable(day, afterLunchCutoff)), []);
+  assert.equal(weeklyPackDayIsBookable("2026-12-07", afterLunchCutoff), true);
+
+  const noQueries = { query: async () => { throw new Error("Expired pack must fail before fetching delivery slots"); } } as unknown as DB;
+  await assert.rejects(
+    assignDefaultWindows(noQueries, [makeMeal({ day: sunday, meal: "LUNCH", originKind: "WEEKLY_PACK" })], afterLunchCutoff),
+    /hết khung nhận/,
+  );
+
+  const fixture = localFixture();
+  const db = {
+    query: (sql: string, args?: unknown[]) =>
+      sql.includes("FROM meal_kits") ? Promise.resolve({ rows: [], rowCount: 0 }) : fixture.db.query(sql, args),
+  } as DB;
+  const pack = { id: "pack-cart", packId: "pack", weekStart: week, dayIndices: [6], servings: 1, revision: 2 };
+  const quote = await cartQuote({ weeklyPacks: [pack] }, db);
+  assert.deepEqual(quote.meals.map((meal) => [meal.day, meal.deliveryDay]), [
+    [addDays(week, 6), addDays(week, 6)], [addDays(week, 6), addDays(week, 6)],
+  ]);
+  await assert.rejects(cartQuote({ weeklyPacks: [{ ...pack, weekStart: addDays(week, 7) }] }, db), /ngừng phục vụ/);
 });
 
 test("resolveBookableSlot tự động dời sang khung/buổi tiếp theo trong ngày hoặc ngày tiếp theo khi quá giờ", () => {

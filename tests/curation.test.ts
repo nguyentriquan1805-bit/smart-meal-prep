@@ -119,7 +119,8 @@ test("Select all preserves selections, avoids duplicates and never exceeds 42 di
   assert.equal(initial.length, 1);
   assert.equal(addRecipesToWeek([], recipes.slice(2, 5)).length, 3);
 });
-test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, human approval, revisions and archive preserve orders", async () => {
+test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, human approval, revisions and archive preserve orders", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-04T08:00:00+07:00") });
   const pg = new PGlite();
   try {
     await pg.exec(`CREATE TABLE users(id text PRIMARY KEY,role text,kitchen_permissions text[]);INSERT INTO users VALUES('chef','KITCHEN',ARRAY['MANAGE']);
@@ -571,6 +572,36 @@ test("Manual weekly curation: 42 unique dishes, fixed slots, server prices, huma
         ),
       /Chỉ nhân viên bếp/,
     );
+    const nextWeek = addDays(start, 7);
+    const nextEntries = entries.map((entry) => ({ ...entry, recipeId: "next-" + entry.recipeId }));
+    await db.query("INSERT INTO recipes(id,name,status,data,reviewed_by,reviewed_at) SELECT 'next-'||id,'Next '||name,'DRAFT',data,NULL,NULL FROM recipes WHERE id LIKE 'r%'");
+    await curationAction("kitchen/curation-week", { weekStart: nextWeek, revision: 0, entries: nextEntries }, staff, db);
+    t.mock.timers.setTime(Date.parse("2026-12-05T10:00:00+07:00"));
+    assert.equal((await reviewedWeekMenu(db, nextWeek)).length, 0);
+    await assert.rejects(curationAction("kitchen/curation-package", {
+      weekStart: nextWeek, name: "Wrong week", description: "QA", active: false, entries: packageEntries,
+    }, staff, db), /toàn bộ danh sách tuần/);
+    await curationAction("kitchen/curation-week-review", { weekStart: nextWeek, revision: 1, confirmed: true }, staff, db);
+    const nextMenu = await reviewedWeekMenu(db, nextWeek);
+    assert.equal(nextMenu.length, 42);
+    assert.ok(nextMenu.every((recipe) => recipe.data.sourceRecipeId?.startsWith("next-")));
+    assert.equal((await curationData(db, true)).packages.filter((pack) => pack.week_start === nextWeek).length, 0);
+    const nextPack = await curationAction("kitchen/curation-package", {
+      weekStart: nextWeek, name: "Next-week package", description: "QA", active: true,
+      entries: packageEntries.map((entry) => ({ ...entry, recipeId: "next-" + entry.recipeId })),
+    }, staff, db) as { id: string };
+    assert.equal((await curationData(db, true)).packages.some((pack) => pack.id === nextPack.id), true);
+    const nextQuote = await cartQuote({ weeklyPacks: [{
+      id: nextPack.id, packId: nextPack.id, weekStart: nextWeek, revision: 1, servings: 1, dayIndices: [0],
+    }] }, db);
+    assert.ok(nextQuote.meals.every((meal) => meal.appliedWeek === nextWeek));
+    t.mock.timers.setTime(Date.parse("2026-12-06T18:00:00+07:00"));
+    await assert.rejects(refreshQuote(cart, db), /đã hết thời gian đặt hàng/);
+    assert.deepEqual(await availability(db, nextQuote.meals), []);
+    await curationAction("kitchen/curation-week", { weekStart: nextWeek, revision: 2, entries: nextEntries }, staff, db);
+    assert.equal((await reviewedWeekMenu(db, nextWeek)).length, 0);
+    assert.equal((await curationData(db, true)).packages.some((pack) => pack.id === nextPack.id), false);
+    await assert.rejects(refreshQuote(nextQuote, db), /ngừng phục vụ/);
   } finally {
     await pg.close();
   }

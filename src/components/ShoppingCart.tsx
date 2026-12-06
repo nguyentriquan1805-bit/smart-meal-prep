@@ -5,9 +5,9 @@ import type { CuratedPackage } from "@/lib/curation-types";
 import type { SlotStateView } from "@/lib/delivery-config";
 import {
   DEMO_CONFIG,
-  nextWeekdayOccurrence,
   resolveBookableSlot,
 } from "@/lib/delivery-config";
+import { CLOSED_ORDER_WEEK_MESSAGE, isOrderingPackDayOpen, isOrderingWeekOpen } from "@/lib/ordering-week";
 import type { Ingredient, Recipe } from "@/lib/types";
 import type { ViewData } from "@/lib/view";
 import {
@@ -22,8 +22,9 @@ import {
   evaluateBundleProgress,
   evaluatePromoCode,
 } from "@/lib/cart-promotions";
-import { packDateLabel } from "@/lib/weekly-packs";
-import { recipePrice } from "@/lib/recipe-pricing";
+import { packWeekLabel } from "@/lib/weekly-packs";
+import { portionSelectionPrice, recipePrice } from "@/lib/recipe-pricing";
+import { formatAllergenSources, recipeAllergenSources } from "@/lib/recipe-components";
 import {
   addDays,
   calculateMeal,
@@ -31,6 +32,7 @@ import {
   dateLabel,
   mealLabel,
   today,
+  weekStart,
 } from "@/lib/domain";
 import DishImage from "./DishImage";
 import { api, errorText, Notice } from "./ui";
@@ -100,7 +102,7 @@ export function useShoppingCart() {
     () => emptySnapshot,
   );
 
-  function setQuantity(recipeId: string, quantity: number) {
+  function setQuantity(recipeId: string, quantity: number, applyWeek?: string) {
     const current = readSnapshot();
     const matchIndex = current.items.findIndex(
       (item) => item.recipeId === recipeId || item.id === recipeId,
@@ -121,8 +123,8 @@ export function useShoppingCart() {
               {
                 id: recipeId,
                 recipeId,
+                weekStart: applyWeek,
                 quantity: Math.min(20, quantity),
-                servings: 1 as const,
               },
             ];
     if (nextItems.length > 42)
@@ -135,7 +137,7 @@ export function useShoppingCart() {
     patch: Partial<
       Pick<
         CartItem,
-        "quantity" | "servings" | "cookDay" | "cookMeal" | "deliveryWindow" | "recipeId"
+        "quantity" | "cookDay" | "cookMeal" | "deliveryWindow" | "recipeId"
       >
     >,
   ) {
@@ -297,14 +299,26 @@ export function DishQuantity({
     .filter((item) => item.recipeId === recipe.id)
     .reduce((sum, item) => sum + item.quantity, 0);
   const [error, setError] = useState("");
-  function change(value: number) {
+  const [checking, setChecking] = useState(false);
+  const slot = recipe.data.menuSlot;
+  const week = slot && weekStart(slot.day);
+  async function change(value: number) {
+    if (checking) return;
+    setChecking(true);
     try {
-      setQuantity(recipe.id, value);
+      if (value > quantity) {
+        if (!slot || !week || !isOrderingWeekOpen(week)) {
+          setError(CLOSED_ORDER_WEEK_MESSAGE);
+          return;
+        }
+        await api("cart/validate-add", { items: [{ recipeId: recipe.id, quantity: value }] });
+      }
+      setQuantity(recipe.id, value, week);
       setError("");
-    } catch {
-      setError(
-        "Không lưu được lựa chọn. Cho phép lưu dữ liệu trình duyệt rồi thử lại.",
-      );
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setChecking(false);
     }
   }
   const isExpired =
@@ -318,12 +332,15 @@ export function DishQuantity({
     return <p className={styles.closed}>Đã qua ngày phục vụ</p>;
   if (recipe.data.menuState !== "OPEN")
     return <p className={styles.closed}>Chưa mở bán</p>;
+  if (week && !isOrderingWeekOpen(week))
+    return <p className={styles.closed}>Tuần này hiện chưa nhận đặt hàng</p>;
   return (
     <div className={styles.quantityWrap}>
       {quantity === 0 ? (
         <button
           type="button"
           className={styles.selectButton}
+          disabled={checking}
           onClick={() => change(1)}
         >
           Chọn món
@@ -341,7 +358,7 @@ export function DishQuantity({
           <button
             type="button"
             aria-label={`Tăng số lượng ${recipe.name}`}
-            disabled={quantity >= 20}
+            disabled={checking || quantity >= 20}
             onClick={() => change(quantity + 1)}
           >
             +
@@ -368,19 +385,6 @@ function packPriceForSelection(
       (sum, d) => sum + (servings === 2 ? (d.price2 ?? d.price * 2) : d.price),
       0,
     );
-}
-
-function recipeAllergens(
-  recipe: Recipe,
-  ingredientById: Map<string, Ingredient>,
-): string[] {
-  return [
-    ...new Set(
-      recipe.data.parts.flatMap(
-        (p) => ingredientById.get(p.ingredientId)?.allergens ?? [],
-      ),
-    ),
-  ].filter(Boolean);
 }
 
 function recipeKcalPerPortion(
@@ -431,6 +435,7 @@ export default function ShoppingCart({
   } = useShoppingCart();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [checkoutWeek, setCheckoutWeek] = useState<string>();
   const [promoInput, setPromoInput] = useState(() => {
     try {
       return localStorage.getItem(PROMO_KEY) ?? "";
@@ -451,7 +456,6 @@ export default function ShoppingCart({
   const [draftCookMeal, setDraftCookMeal] = useState<"LUNCH" | "DINNER">("DINNER");
   const [swappingKey, setSwappingKey] = useState<string | null>(null);
 
-  const ingredientById = new Map(ingredients.map((i) => [i.id, i]));
 
   const publishedRecipes = recipes.filter(
     (recipe) =>
@@ -461,43 +465,22 @@ export default function ShoppingCart({
         recipe.data.menuSlot.day >= catalogDay),
   );
 
-  const dayChoices = [
-    ...new Set([
-      ...Array.from({ length: 10 }, (_, i) => addDays(catalogDay, i)),
-      ...publishedRecipes
-        .map((r) =>
-          r.data.menuSlot?.day
-            ? DEMO_CONFIG.allowPastMenuItemsInDemo &&
-              r.data.menuSlot.day < catalogDay
-              ? nextWeekdayOccurrence(r.data.menuSlot.day)
-              : r.data.menuSlot.day
-            : undefined,
-        )
-        .filter((d): d is string => Boolean(d && d >= catalogDay)),
-    ]),
-  ].sort();
-
-  const dishRows = items.map((item) => {
+  const allDishRows = items.map((item) => {
     const key = itemKeyOf(item);
     const live = publishedRecipes.find((recipe) => recipe.id === item.recipeId);
     const known = menuRecipes.find((r) => r.id === item.recipeId);
     const displayRecipe = live ?? known;
     const rawMeal = item.cookMeal ?? live?.data.menuSlot?.meal ?? "DINNER";
-    const menuSlotDay = live?.data.menuSlot?.day;
-    const baseCookDay =
-      menuSlotDay &&
-      menuSlotDay < catalogDay &&
-      DEMO_CONFIG.allowPastMenuItemsInDemo
-        ? nextWeekdayOccurrence(menuSlotDay)
-        : (menuSlotDay ?? catalogDay);
-    const requestedDay =
-      item.cookDay && item.cookDay >= catalogDay ? item.cookDay : baseCookDay;
+    const requestedDay = item.cookDay ?? displayRecipe?.data.menuSlot?.day ?? catalogDay;
+    const applyWeek = item.weekStart ?? weekStart(displayRecipe?.data.menuSlot?.day ?? requestedDay);
     const resolvedSlot = resolveBookableSlot(
       requestedDay,
       rawMeal,
       item.deliveryWindow,
     );
-    const cookDay = resolvedSlot.day;
+    const wrongWeek = weekStart(requestedDay) !== applyWeek || weekStart(resolvedSlot.day) !== applyWeek;
+    const closedWeek = !isOrderingWeekOpen(applyWeek);
+    const cookDay = wrongWeek || closedWeek ? requestedDay : resolvedSlot.day;
     const deliveryWindow = resolvedSlot.deliveryWindow;
     const cookMeal: "LUNCH" | "DINNER" =
       resolvedSlot.shift === "LUNCH" ? "LUNCH" : "DINNER";
@@ -505,16 +488,17 @@ export default function ShoppingCart({
     const stockEntry =
       cartStockMap?.[`${item.recipeId}|${cookDay}`] ??
       cartStockMap?.[item.recipeId];
-    const confirmedOutOfStock = !cartRecipeAvailable(live, cookDay, cartStockMap);
+    const confirmedOutOfStock = closedWeek || wrongWeek || !cartRecipeAvailable(live, cookDay, cartStockMap);
 
     const kcal = displayRecipe
       ? recipeKcalPerPortion(displayRecipe, ingredients, cookDay, cookMeal)
       : null;
     const allergens = displayRecipe
-      ? recipeAllergens(displayRecipe, ingredientById)
+      ? recipeAllergenSources(displayRecipe, ingredients)
       : [];
     const unitPrice = displayRecipe ? recipePrice(displayRecipe, 1) : 0;
-    const linePrice = unitPrice * item.quantity;
+    const pairPrice = displayRecipe ? recipePrice(displayRecipe, 2) : 0;
+    const linePrice = portionSelectionPrice(unitPrice, pairPrice, item.quantity);
 
     return {
       key,
@@ -522,26 +506,30 @@ export default function ShoppingCart({
       recipe: live,
       displayRecipe,
       cookDay,
+      applyWeek,
+      closedWeek,
       cookMeal,
       deliveryWindow,
       kcal,
       allergens,
       unitPrice,
+      pairPrice,
       linePrice,
       confirmedOutOfStock,
-      stockNote: live ? stockEntry?.note : "Món này không còn mở bán. Bạn có thể đổi hoặc xóa món.",
+      stockNote: closedWeek ? CLOSED_ORDER_WEEK_MESSAGE : wrongWeek
+        ? "Món không còn lịch nhận trong tuần áp dụng."
+        : live ? stockEntry?.note : "Món này không còn mở bán. Bạn có thể đổi hoặc xóa món.",
     };
   });
 
-  const packRows = weeklyPacks.map((wp) => {
+  const packCheckTime = Date.now();
+  const allPackRows = weeklyPacks.map((wp) => {
     const pack = weeklyPackages.find(
       (p) => p.id === wp.packId && p.week_start === wp.weekStart,
     );
-    const expiredIndices = DEMO_CONFIG.allowPastMenuItemsInDemo
-      ? []
-      : wp.dayIndices.filter(
-          (idx) => addDays(wp.weekStart, idx) < catalogDay,
-        );
+    const expiredIndices = wp.dayIndices.filter(
+      (idx) => !isOrderingPackDayOpen(addDays(wp.weekStart, idx), packCheckTime),
+    );
     const revisionChanged = !!pack && pack.revision !== wp.revision;
     const subtotal = pack
       ? packPriceForSelection(pack, wp.dayIndices, wp.servings)
@@ -555,6 +543,15 @@ export default function ShoppingCart({
     };
   });
 
+  const cartWeeks = [...new Set([
+    ...allDishRows.map((row) => row.applyWeek),
+    ...allPackRows.map((row) => row.wp.weekStart),
+  ])].sort();
+  const activeWeek = checkoutWeek && cartWeeks.includes(checkoutWeek)
+    ? checkoutWeek : cartWeeks.find((week) => isOrderingWeekOpen(week)) ?? cartWeeks[0];
+  const dishRows = allDishRows.filter((row) => row.applyWeek === activeWeek);
+  const packRows = allPackRows.filter((row) => row.wp.weekStart === activeWeek);
+
   // Đếm số dòng món trùng ngày + buổi Trưa/Tối (tăng số phần trên 1 dòng không tạo xung đột)
   const slotCollisionCounts = new Map<string, number>();
   for (const row of dishRows) {
@@ -566,12 +563,9 @@ export default function ShoppingCart({
     if (!pr.pack) continue;
     for (const dayIdx of pr.wp.dayIndices) {
       const iso = addDays(pr.pack.week_start, dayIdx);
-      const effectiveIso = DEMO_CONFIG.allowPastMenuItemsInDemo
-        ? nextWeekdayOccurrence(iso)
-        : iso;
-      if (effectiveIso < catalogDay) continue;
+      if (pr.expiredIndices.includes(dayIdx)) continue;
       for (const m of ["LUNCH", "DINNER"] as const) {
-        const slotKey = `${effectiveIso}|${m}`;
+        const slotKey = `${iso}|${m}`;
         slotCollisionCounts.set(
           slotKey,
           (slotCollisionCounts.get(slotKey) ?? 0) + 1,
@@ -626,7 +620,8 @@ export default function ShoppingCart({
     (row) => !row.pack || row.expiredIndices.length > 0 || row.revisionChanged,
   );
   const hasIssues = hasUnavailable || hasPackIssues;
-  const previewCheckout = hasIssues && checkoutPreviewAvailable;
+  const previewCheckout = hasUnavailable && !hasPackIssues && checkoutPreviewAvailable &&
+    dishRows.every((row) => !row.closedWeek);
   const isEmpty = !dishRows.length && !packRows.length;
 
   function openSlotEditor(row: (typeof dishRows)[number]) {
@@ -644,6 +639,10 @@ export default function ShoppingCart({
     const nextDay = draftCookDay || row.cookDay;
     const nextMeal = draftCookMeal;
     const nextSlot = resolveBookableSlot(nextDay, nextMeal, row.deliveryWindow);
+    if (!isOrderingWeekOpen(row.applyWeek) || weekStart(nextSlot.day) !== row.applyWeek) {
+      setError(CLOSED_ORDER_WEEK_MESSAGE);
+      return;
+    }
     updateDishItem(row.key, {
       cookDay: nextSlot.day,
       cookMeal: nextSlot.shift === "LUNCH" ? "LUNCH" : "DINNER",
@@ -692,14 +691,15 @@ export default function ShoppingCart({
     setBusy(true);
     setError("");
     try {
-      const payloadItems = items.map((item) => ({
+      const payloadItems = dishRows.map(({ item, applyWeek }) => ({
         ...item,
+        weekStart: applyWeek,
         id: itemKeyOf(item),
-        servings: 1 as const,
+        servings: undefined,
       }));
       const draft = await api(previewCheckout ? "drafts/cart-preview" : "drafts/cart", {
         items: payloadItems,
-        weeklyPacks,
+        weeklyPacks: packRows.map(({ wp }) => wp),
         ...(promoEval.valid ? { promoCode: promoEval.code } : {}),
       });
       window.location.assign(`/checkout/${draft.id}`);
@@ -716,6 +716,14 @@ export default function ShoppingCart({
           Xem thêm thực đơn
         </Link>
         <h1 className="ap-title">Giỏ hàng của bạn</h1>
+        {cartWeeks.length > 1 && (
+          <label>
+            Tuần thanh toán{" "}
+            <select value={activeWeek} onChange={(event) => setCheckoutWeek(event.target.value)}>
+              {cartWeeks.map((week) => <option key={week} value={week}>{packWeekLabel(week)}</option>)}
+            </select>
+          </label>
+        )}
         {!isEmpty && (
           <p className={styles.cartSubtitle}>
             {dishRows.length} món · {totalPortions} phần
@@ -734,7 +742,7 @@ export default function ShoppingCart({
               Xem thực đơn
             </Link>
             <Link href="/planner" className="btn secondary">
-              Mở Meal Planner
+              Mở À Point gợi ý
             </Link>
           </div>
         </div>
@@ -753,6 +761,8 @@ export default function ShoppingCart({
                   const slotEditorId = `cart-schedule-${encodeURIComponent(row.key)}`;
                   const swapPanelId = `cart-swap-${encodeURIComponent(row.key)}`;
                   const swapCandidates = publishedRecipes
+                    .filter((recipe) => recipe.data.menuSlot &&
+                      weekStart(recipe.data.menuSlot.day) === row.applyWeek)
                     .filter(
                       (cand) =>
                         cand.id !== row.item.recipeId &&
@@ -810,15 +820,16 @@ export default function ShoppingCart({
                               <p className={styles.cartItemMeta}>
                                 {row.kcal !== null ? `${row.kcal} kcal / phần · ` : ""}
                                 {row.displayRecipe.data.minutes} phút
+                                {" · Tuần "}{packWeekLabel(row.applyWeek)}
                               </p>
                             )}
 
                             {row.allergens.length > 0 && (
                               <div className={styles.allergenRow}>
                                 <span className={styles.allergenLabel}>Dị ứng:</span>
-                                {row.allergens.map((a) => (
-                                  <span key={a} className={styles.allergenChip}>
-                                    {a}
+                                {row.allergens.map(({ label, names }) => (
+                                  <span key={label} className={styles.allergenChip}>
+                                    {label} (từ {names.join(", ")})
                                   </span>
                                 ))}
                               </div>
@@ -859,8 +870,9 @@ export default function ShoppingCart({
                             </span>
                             {row.item.quantity > 1 && row.unitPrice > 0 && (
                               <span className={styles.cartUnitPrice}>
-                                Đơn giá: {currency(row.unitPrice)} ×{" "}
-                                {row.item.quantity} phần
+                                {row.pairPrice === 2 * row.unitPrice
+                                  ? `${currency(row.unitPrice)} / phần`
+                                  : `${currency(row.pairPrice)} / 2 phần`}
                               </span>
                             )}
                           </div>
@@ -875,7 +887,6 @@ export default function ShoppingCart({
                               onClick={() =>
                                 updateDishItem(row.key, {
                                   quantity: row.item.quantity - 1,
-                                  servings: 1,
                                 })
                               }
                             >
@@ -891,7 +902,6 @@ export default function ShoppingCart({
                               onClick={() =>
                                 updateDishItem(row.key, {
                                   quantity: row.item.quantity + 1,
-                                  servings: 1,
                                 })
                               }
                             >
@@ -938,7 +948,8 @@ export default function ShoppingCart({
                           <fieldset className={styles.slotEditorField}>
                             <legend>Ngày nấu</legend>
                             <div className={styles.dateChoices}>
-                              {dayChoices.map((day) => (
+                              {Array.from({ length: 7 }, (_, i) => addDays(row.applyWeek, i))
+                                .filter((day) => day >= catalogDay).map((day) => (
                                 <label key={day} className={styles.slotChoice}>
                                   <input
                                     type="radio"
@@ -1010,11 +1021,11 @@ export default function ShoppingCart({
                           ) : (
                             <div className={styles.swapGrid}>
                               {swapCandidates.map((cand) => {
-                                const candUnit = recipePrice(cand, 1);
-                                const candTotal = candUnit * row.item.quantity;
-                                const candAllergens = recipeAllergens(
-                                  cand,
-                                  ingredientById,
+                                const candTotal = portionSelectionPrice(
+                                  recipePrice(cand, 1), recipePrice(cand, 2), row.item.quantity,
+                                );
+                                const candAllergens = formatAllergenSources(
+                                  recipeAllergenSources(cand, ingredients),
                                 );
                                 return (
                                   <div key={cand.id} className={styles.swapCard}>
@@ -1035,8 +1046,8 @@ export default function ShoppingCart({
                                     </div>
                                     <p className={styles.swapCardMeta}>
                                       {cand.data.minutes} phút
-                                      {candAllergens.length > 0
-                                        ? ` · Dị ứng: ${candAllergens.join(", ")}`
+                                      {candAllergens
+                                        ? ` · Dị ứng: ${candAllergens}`
                                         : ""}
                                     </p>
                                     <button
@@ -1048,7 +1059,6 @@ export default function ShoppingCart({
                                           cookDay: row.cookDay,
                                           cookMeal: row.cookMeal,
                                           quantity: row.item.quantity,
-                                          servings: 1,
                                         });
                                         setSwappingKey(null);
                                       }}
@@ -1093,9 +1103,7 @@ export default function ShoppingCart({
                             </Link>
                             <div className={styles.cartCopy}>
                               <span className={styles.originTag}>
-                                Gói ăn theo tuần · Tuần{" "}
-                                {packDateLabel(pack.week_start)} –{" "}
-                                {packDateLabel(addDays(pack.week_start, 6))}
+                                Gói ăn theo tuần · Tuần {packWeekLabel(pack.week_start)}
                               </span>
                               <Link href={`/weekly-packs/${pack.id}`}>
                                 <h3>{pack.name}</h3>
@@ -1108,7 +1116,7 @@ export default function ShoppingCart({
                               {expiredIndices.length > 0 && (
                                 <div className={styles.inlineWarning} role="alert">
                                   <p>
-                                    Đã qua ngày phục vụ:{" "}
+                                    Ngày đã qua hoặc hết giờ đặt:{" "}
                                     {expiredIndices
                                       .map((i) =>
                                         dateLabel(addDays(pack.week_start, i)),
@@ -1130,7 +1138,7 @@ export default function ShoppingCart({
                                         });
                                     }}
                                   >
-                                    Bỏ các ngày đã qua
+                                    Bỏ các ngày hết hạn
                                   </button>
                                 </div>
                               )}

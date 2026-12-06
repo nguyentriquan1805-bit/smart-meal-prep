@@ -1,5 +1,6 @@
 import { resolveWindow } from "./delivery-config";
 import { addDays, currency, dateLabel, today } from "./domain";
+import { mealAllergenSources } from "./recipe-components";
 import type { Meal } from "./types";
 
 export type PromoRule = {
@@ -262,6 +263,6 @@ export function buildCartDeliveryBatches(
   });
 }
 
-export function extractMealAllergens(meal: Pick<Meal, "parts">): string[] {
-  return [...new Set(meal.parts.flatMap((p) => p.allergens).filter(Boolean))];
+export function extractMealAllergens(meal: Pick<Meal, "parts" | "seasonings">): string[] {
+  return mealAllergenSources(meal).map(({ label }) => label);
 }

@@ -1,13 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import type { Session } from "@/lib/types";
 import { api, errorText, Field, Notice, tabKeys } from "./ui";
+import styles from "./AuthForm.module.css";
 
 const modes = [
   { id: "login", label: "Đăng nhập" },
   { id: "register", label: "Đăng ký" },
 ] as const;
+
+function PasswordInput({
+  toggleLabel,
+  ...props
+}: Omit<ComponentProps<"input">, "type"> & { toggleLabel: string }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className={styles.password}>
+      <input {...props} type={visible ? "text" : "password"} />
+      <button
+        type="button"
+        className="text-button"
+        aria-label={`${visible ? "Ẩn" : "Hiện"} ${toggleLabel}`}
+        aria-controls={props.id}
+        onClick={() => setVisible((value) => !value)}
+      >
+        {visible ? "Ẩn" : "Hiện"}
+      </button>
+    </div>
+  );
+}
 
 export default function AuthForm({
   mode,
@@ -26,6 +48,8 @@ export default function AuthForm({
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [confirmationError, setConfirmationError] = useState("");
   const [name, setName] = useState("");
   const [recovering, setRecovering] = useState(false);
   const [resetIdentifier, setResetIdentifier] = useState("");
@@ -33,6 +57,7 @@ export default function AuthForm({
   const [resetNewPass, setResetNewPass] = useState("");
   const [resetRequested, setResetRequested] = useState(false);
   const [resetHint, setResetHint] = useState("");
+  const [resetComplete, setResetComplete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const registering = mode === "register";
@@ -100,8 +125,12 @@ export default function AuthForm({
                 setRecovering(false);
                 setResetRequested(false);
                 setResetHint("");
-                setEmail(resetIdentifier.trim());
+                  const identifier = resetIdentifier.trim();
+                  setEmail(identifier.includes("@") ? identifier : "");
                 setPassword("");
+                  setResetCode("");
+                  setResetNewPass("");
+                  setResetComplete(true);
               } catch (err) {
                 setError(errorText(err));
               } finally {
@@ -112,15 +141,20 @@ export default function AuthForm({
             <Field label="Mã xác nhận 6 số">
               <input
                 required
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
                 value={resetCode}
                 onChange={(e) => setResetCode(e.target.value)}
               />
             </Field>
             <Field label="Mật khẩu mới" hint="Ít nhất 10 ký tự.">
-              <input
-                type="password"
+              <PasswordInput
+                toggleLabel="mật khẩu mới"
                 required
                 minLength={10}
+                maxLength={100}
+                autoComplete="new-password"
                 value={resetNewPass}
                 onChange={(e) => setResetNewPass(e.target.value)}
               />
@@ -136,6 +170,9 @@ export default function AuthForm({
           onClick={() => {
             setRecovering(false);
             setResetRequested(false);
+            setResetHint("");
+            setResetCode("");
+            setResetNewPass("");
             setError("");
           }}
         >
@@ -163,6 +200,8 @@ export default function AuthForm({
             disabled={busy}
             onClick={() => {
               onModeChange(id);
+              setConfirmation("");
+              setConfirmationError("");
               setError("");
             }}
           >
@@ -174,8 +213,13 @@ export default function AuthForm({
         onSubmit={async (event) => {
           event.preventDefault();
           if (busy) return;
-          setBusy(true);
           setError("");
+          setConfirmationError("");
+          if (registering && password !== confirmation) {
+            setConfirmationError("Mật khẩu nhập lại chưa khớp.");
+            return;
+          }
+          setBusy(true);
           try {
             const result = await api(`auth/${mode}`, {
               email: email.trim(),
@@ -213,31 +257,56 @@ export default function AuthForm({
           />
         </Field>
         <Field label="Mật khẩu" hint="Ít nhất 10 ký tự.">
-          <input
-            type="password"
+          <PasswordInput
+            key={mode}
+            toggleLabel="mật khẩu"
             required
             minLength={10}
             maxLength={100}
             autoComplete={registering ? "new-password" : "current-password"}
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setConfirmationError("");
+            }}
           />
         </Field>
+        {registering && (
+          <Field label="Nhập lại mật khẩu" error={confirmationError}>
+            <PasswordInput
+              toggleLabel="mật khẩu nhập lại"
+              required
+              minLength={10}
+              maxLength={100}
+              autoComplete="new-password"
+              value={confirmation}
+              onChange={(event) => {
+                setConfirmation(event.target.value);
+                setConfirmationError("");
+              }}
+            />
+          </Field>
+        )}
         {error && <Notice error>{error}</Notice>}
+        {!registering && resetComplete && (
+          <Notice>Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.</Notice>
+        )}
         {!registering && (
-          <p className="small">
+          <div className={styles.recovery}>
             <button
               type="button"
               className="text-button"
+              disabled={busy}
               onClick={() => {
                 setRecovering(true);
+                setResetComplete(false);
                 setResetIdentifier(email);
                 setError("");
               }}
             >
-              Quên mật khẩu? Khôi phục bằng email hoặc SĐT
+              Quên mật khẩu?
             </button>
-          </p>
+          </div>
         )}
         <button type="submit" className="full" disabled={busy}>
           {busy ? "Đang xác thực…" : registering ? "Tạo tài khoản" : loginLabel}

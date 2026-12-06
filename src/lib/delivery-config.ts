@@ -218,6 +218,10 @@ export function hasOpenWindowForMeal(
   );
 }
 
+export function weeklyPackDayIsBookable(day: string, nowMs = Date.now()): boolean {
+  return hasOpenWindowForMeal(day, "LUNCH", nowMs) && hasOpenWindowForMeal(day, "DINNER", nowMs);
+}
+
 export function earliestBookableDayForMeal(
   requestedDay: string,
   meal: "LUNCH" | "DINNER",
@@ -306,8 +310,7 @@ export function resolveBookableSlot(
 }
 
 /**
- * Nếu một thứ trong gói tuần (VD: Thứ 2 đầu tuần) đã qua so với ngày hiện tại,
- * giữ đúng thứ đó và dời sang tuần kế tiếp (+7 ngày) để khách vẫn đặt được trong demo.
+ * Giữ thứ trong tuần khi dời lịch của món lẻ ở chế độ demo.
  */
 export function nextWeekdayOccurrence(
   day: string,
