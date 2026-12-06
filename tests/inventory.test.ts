@@ -971,3 +971,84 @@ test("parseRecipesImportText đọc bản 3 tab mới (Ma_Mon + Ma_NL) và quy �
     150,
   );
 });
+
+test("parseStockFile gom nguyên liệu chưa có từ file xuất có sẵn Mã nguyên liệu và vẫn chặn lệch tên/mã đang tồn tại", async () => {
+  const ExcelJS = (await import("exceljs")).default;
+  const { parseStockFile } = await import("../src/lib/stock-import");
+  const { addDays, today } = await import("../src/lib/domain");
+  const targetDay = addDays(today(), 1);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Nhap kho");
+  ws.addRow([
+    "Thực phẩm",
+    "Ngày nhập",
+    "Đơn vị",
+    "Số lượng",
+    "Nhóm nguyên liệu",
+    "Cách lưu kho",
+    "Kcal / 100g",
+    "Giá vốn mới / đơn vị",
+    "Giá bán mới / đơn vị",
+    "Mã nguyên liệu",
+  ]);
+  ws.addRow([
+    "Bột bắp",
+    targetDay,
+    "kg",
+    1.16,
+    "Bột và nguyên liệu làm bánh",
+    "Dùng đúng ngày",
+    381,
+    20293,
+    "",
+    "bot-bap",
+  ]);
+  ws.addRow([
+    "Thịt gà",
+    targetDay,
+    "kg",
+    2,
+    "Thịt",
+    "Dùng đúng ngày",
+    200,
+    "",
+    "",
+    "beef",
+  ]);
+  ws.addRow([
+    "Thịt bò",
+    targetDay,
+    "kg",
+    2,
+    "Thịt",
+    "Dùng đúng ngày",
+    200,
+    "",
+    "",
+    "wrong-beef-id",
+  ]);
+
+  const bytes = Buffer.from(await wb.xlsx.writeBuffer());
+  const parsed = await parseStockFile(bytes, [
+    {
+      id: "beef",
+      name: "Thịt bò",
+      unit: "g",
+      kcal_100: 200,
+      allergens: [],
+      constituents: [],
+      data_status: "KNOWN",
+      source: "test",
+      step: 5,
+    },
+  ]);
+
+  assert.equal(parsed.missingFoods.length, 1);
+  assert.equal(parsed.missingFoods[0].name, "Bột bắp");
+  assert.equal(parsed.missingFoods[0].preferredId, "bot-bap");
+  assert.equal(parsed.missingFoods[0].kcal100, 381);
+  assert.equal(parsed.errors.length, 3);
+  assert.match(parsed.errors[0].message, /Bấm nút tự thêm nguyên liệu/);
+  assert.match(parsed.errors[1].message, /không còn khớp danh mục/);
+  assert.match(parsed.errors[2].message, /không còn khớp danh mục/);
+});

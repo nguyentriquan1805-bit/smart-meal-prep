@@ -96,7 +96,12 @@ export async function POST(req: NextRequest) {
             const category = ov?.category ?? item.category;
             const dietaryClass = ov?.dietaryClass ?? item.dietaryClass;
             const inventoryMode = ov?.inventoryMode ?? item.inventoryMode;
-            const id = slugifyIngredientId(item.name, allIds);
+            const id =
+              item.preferredId &&
+              /^[a-z0-9][a-z0-9-]{1,39}$/.test(item.preferredId) &&
+              !allIds.has(item.preferredId)
+                ? (allIds.add(item.preferredId), item.preferredId)
+                : slugifyIngredientId(item.name, allIds);
             const discrete = !isMassOrVolumeUnit(item.unit);
             const hasFileKcal =
               typeof item.kcal100 === "number" && item.kcal100 >= 0;

@@ -17,6 +17,7 @@ export type MissingFood = {
   allergens: string[];
   categoryFromFile?: boolean;
   kcal100?: number;
+  preferredId?: string;
 };
 export function inferStockUnit(rawUnit: unknown): string {
   const raw = String(rawUnit ?? "").trim();
@@ -310,8 +311,23 @@ export async function parseStockFile(bytes: Buffer, ingredients: Ingredient[]) {
       const ingredient = ingredientId ? byId.get(ingredientId)
         : byId.get(foodText) ?? (exact.length === 1 ? exact[0] : undefined)
           ?? (legacyMatch ? folded[0] : undefined);
-      if (ingredientId && (!ingredient || (foodText && foodText !== ingredientId && !ingredientNamesMatch(foodText, ingredient.name))))
-        throw new Error("Tên và mã nguyên liệu không còn khớp danh mục. Tải mẫu mới hoặc nhập nguyên liệu mới trên dòng trống.");
+      const unknownExportedFood =
+        !!ingredientId &&
+        !ingredient &&
+        foodText.length >= 2 &&
+        exact.length === 0 &&
+        folded.length === 0;
+      if (
+        ingredientId &&
+        !unknownExportedFood &&
+        (!ingredient ||
+          (foodText &&
+            foodText !== ingredientId &&
+            !ingredientNamesMatch(foodText, ingredient.name)))
+      )
+        throw new Error(
+          "Tên và mã nguyên liệu không còn khớp danh mục. Tải mẫu mới hoặc nhập nguyên liệu mới trên dòng trống.",
+        );
       if (!ingredient) {
         if (exact.length > 1 || (!inputHasAccents && folded.length > 0))
           throw new Error("Dùng mã nguyên liệu hoặc tên tiếng Việt có dấu đúng như trong danh mục để xác định nguyên liệu.");
@@ -337,6 +353,9 @@ export async function parseStockFile(bytes: Buffer, ingredients: Ingredient[]) {
           };
           if (rawCat) missing.categoryFromFile = true;
           if (fileKcal !== undefined) missing.kcal100 = fileKcal;
+          if (unknownExportedFood && /^[a-z0-9][a-z0-9-]{1,39}$/.test(ingredientId)) {
+            missing.preferredId = ingredientId;
+          }
           missingMap.set(key, missing);
         }
         throw new Error(
