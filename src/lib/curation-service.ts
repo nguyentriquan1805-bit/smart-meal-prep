@@ -736,5 +736,18 @@ export async function curationAction(
     }
     throw new AppError("Thao tác không tồn tại.", 404);
   };
-  return providedDb ? execute(providedDb) : transaction(execute);
+  const result = await (providedDb ? execute(providedDb) : transaction(execute));
+  if (path === "kitchen/curation-week-review" && !providedDb) {
+    try {
+      const { sendMenuLaunchNotifications } = await import("./menu-notifications");
+      const weekStartValue = (raw as { weekStart?: unknown })?.weekStart;
+      if (typeof weekStartValue === "string") {
+        const notificationResult = await sendMenuLaunchNotifications(weekStartValue);
+        return { ...result, notificationResult };
+      }
+    } catch {
+      // Notification dispatch failure must not fail menu publication.
+    }
+  }
+  return result;
 }

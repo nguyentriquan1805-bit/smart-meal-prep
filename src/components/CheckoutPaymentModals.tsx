@@ -631,8 +631,6 @@ export function VietQrModal({
           </div>
         </div>
 
-        <DemoOutcomePills value={demoMode} onChange={onDemoModeChange} />
-
         <button
           type="button"
           className="full"
@@ -717,8 +715,6 @@ export function EWalletModal({
             <strong className="num">{referenceCode}</strong>
           </div>
         </div>
-
-        <DemoOutcomePills value={demoMode} onChange={onDemoModeChange} />
 
         <button
           type="button"
@@ -806,8 +802,6 @@ export function OtpModal({
             </span>
           )}
         </div>
-
-        <DemoOutcomePills value={demoMode} onChange={onDemoModeChange} />
 
         <button
           type="button"

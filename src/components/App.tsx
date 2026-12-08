@@ -558,6 +558,9 @@ export default function App({
                 <Link href="/planner" className="ap-footer-link">
                   À Point gợi ý
                 </Link>
+                <Link href="/knowledge" className="ap-footer-link">
+                  Kiến thức
+                </Link>
                 <Link
                   href={route === "/" ? "#ve-a-point" : "/#ve-a-point"}
                   className="ap-footer-link"

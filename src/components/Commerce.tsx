@@ -59,7 +59,6 @@ import {
   TimeWindowPickerDrawer,
 } from "./DeliveryPickers";
 import {
-  DemoOutcomePills,
   EWalletModal,
   OtpModal,
   PaymentMethodModal,
@@ -1310,16 +1309,6 @@ export function Checkout({
                 </div>
                 <span aria-hidden="true">›</span>
               </button>
-              <div
-                className={checkoutStyles.demo}
-                aria-label="Công tắc giả lập kết quả"
-              >
-                <span className="small">Kết quả mô phỏng</span>
-                <DemoOutcomePills
-                  value={demoOutcome}
-                  onChange={setDemoOutcome}
-                />
-              </div>
             </section>
           )}
         </div>

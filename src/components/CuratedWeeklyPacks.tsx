@@ -12,6 +12,7 @@ import { api, errorText } from "./ui";
 import { normalizeFood } from "@/lib/ingredient-match";
 import { mainProteinRules, recipeMainProteins } from "@/lib/recipe-components";
 import DishImage from "./DishImage";
+import MenuNotifyForm from "./MenuNotifyForm";
 import ScrollReveal from "./ScrollReveal";
 import { PackDeckCard } from "./MotionPrimitives";
 import styles from "./CuratedPackDetail.module.css";
@@ -234,9 +235,10 @@ export function CuratedWeeklyPacksList({
         <div className="kitchen-empty">
           <h2>Chưa có gói khả dụng cho tuần này</h2>
           <p>
-            Các gói sẽ xuất hiện sau khi bếp chọn món, tinh chỉnh công thức và
-            duyệt gói.
+            Bếp đang chuẩn bị các gói cho tuần mới. Bạn quay lại vào Thứ 7 hoặc
+            để lại email bên dưới để nhận thông báo ngay khi mở bán nhé!
           </p>
+          <MenuNotifyForm week={week} />
         </div>
       ) : (
         <div className="wp-grid">
@@ -793,6 +795,7 @@ export function LiveMealCatalog({
       {!visible.length ? (
         <div className="kitchen-empty">
           <h2>{UNPUBLISHED_WEEK_MESSAGE}</h2>
+          <MenuNotifyForm week={start} />
         </div>
       ) : !filtered.length ? (
         <div className="kitchen-empty">
