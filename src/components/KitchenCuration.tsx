@@ -359,34 +359,15 @@ export default function KitchenCuration({
           {weekPublished ? "Đã hiển thị & mở bán" : "Hiển thị lên thực đơn"}
         </button>
         {weekPublished && !readOnly && (
-          <>
-            <button type="button" className="secondary" disabled={busy}
-              onClick={() => {
-                if (window.confirm("Gỡ thực đơn và các gói của tuần này khỏi website?"))
-                  void act("kitchen/curation-week",
-                    { weekStart: start, revision: saved.revision, entries },
-                    "Đã gỡ thực đơn và các gói của tuần. Danh sách món vẫn được lưu.");
-              }}>
-              Gỡ đăng thực đơn
-            </button>
-            <button type="button" className="secondary" disabled={busy}
-              onClick={() => {
-                setError("");
-                setNotice("");
-                void (async () => {
-                  try {
-                    const res = (await api("kitchen/menu-notifications/send", {
-                      weekStart: start,
-                    })) as { message: string };
-                    setNotice(res.message);
-                  } catch (e) {
-                    setError(errorText(e));
-                  }
-                })();
-              }}>
-              Gửi email thông báo (AI viết)
-            </button>
-          </>
+          <button type="button" className="secondary" disabled={busy}
+            onClick={() => {
+              if (window.confirm("Gỡ thực đơn và các gói của tuần này khỏi website?"))
+                void act("kitchen/curation-week",
+                  { weekStart: start, revision: saved.revision, entries },
+                  "Đã gỡ thực đơn và các gói của tuần. Danh sách món vẫn được lưu.");
+            }}>
+            Gỡ đăng thực đơn
+          </button>
         )}
       </div>
       <nav className="button-row" aria-label="Biên soạn tuần">

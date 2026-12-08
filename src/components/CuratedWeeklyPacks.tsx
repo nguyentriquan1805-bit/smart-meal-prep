@@ -12,7 +12,6 @@ import { api, errorText } from "./ui";
 import { normalizeFood } from "@/lib/ingredient-match";
 import { mainProteinRules, recipeMainProteins } from "@/lib/recipe-components";
 import DishImage from "./DishImage";
-import MenuNotifyForm from "./MenuNotifyForm";
 import ScrollReveal from "./ScrollReveal";
 import { PackDeckCard } from "./MotionPrimitives";
 import styles from "./CuratedPackDetail.module.css";
@@ -235,10 +234,9 @@ export function CuratedWeeklyPacksList({
         <div className="kitchen-empty">
           <h2>Chưa có gói khả dụng cho tuần này</h2>
           <p>
-            Bếp đang chuẩn bị các gói cho tuần mới. Bạn quay lại vào Thứ 7 hoặc
-            để lại email bên dưới để nhận thông báo ngay khi mở bán nhé!
+            Bếp đang chuẩn bị các gói cho tuần mới. Bạn quay lại vào Thứ 7 để
+            xem và đặt gói nhé!
           </p>
-          <MenuNotifyForm week={week} />
         </div>
       ) : (
         <div className="wp-grid">
@@ -283,17 +281,14 @@ export function CuratedWeeklyPackDetail({
   );
   const [selection, setDays] = useState(() => existingInCart?.dayIndices ?? validDayIndices);
   const days = selection.filter((day) => validDayIndices.includes(day));
-  const [servings, setServings] = useState<1 | 2>(
-    existingInCart?.servings ?? 1,
-  );
+  const servings = 1 as const;
+  const [quantity, setQuantity] = useState(() => existingInCart?.quantity ?? 1);
   const [notice, setNotice] = useState("");
   const [checking, setChecking] = useState(false);
-  const total = pack.dailyPrices
+  const unitTotal = pack.dailyPrices
     .filter((d) => days.includes(d.dayIndex))
-    .reduce(
-      (n, d) => n + (servings === 2 ? (d.price2 ?? d.price * 2) : d.price),
-      0,
-    );
+    .reduce((n, d) => n + d.price, 0);
+  const total = unitTotal * quantity;
   async function save() {
     if (checking) return;
     const actionTime = Date.now();
@@ -307,6 +302,7 @@ export function CuratedWeeklyPackDetail({
         weekStart: pack.week_start,
         dayIndices: days,
         servings,
+        quantity,
         revision: pack.revision,
     };
     setChecking(true);
@@ -314,7 +310,7 @@ export function CuratedWeeklyPackDetail({
       await api("cart/validate-add", { items: [], weeklyPacks: [{ ...item, id: pack.id }] });
       addWeeklyPack(item);
       setNotice(
-        `Đã thêm gói ${pack.name} (${days.length} ngày · ${days.length * 2} bữa · ${servings} người) vào giỏ hàng.`,
+        `Đã thêm ${quantity} gói ${pack.name} (${days.length} ngày · ${days.length * 2} bữa · 1 người) vào giỏ hàng.`,
       );
     } catch (error) {
       setNotice(errorText(error));
@@ -374,24 +370,33 @@ export function CuratedWeeklyPackDetail({
               <p className={styles.notice}>Gói tuần này đã hết ngày có thể đặt.</p>
             )}
           </fieldset>
-          <fieldset className="wp-portions">
-            <legend>Số người ăn mỗi bữa</legend>
-            <div>
-              {([1, 2] as const).map((n) => (
-                <label key={n}>
-                  <input
-                    type="radio"
-                    checked={servings === n}
-                    onChange={() => setServings(n)}
-                  />
-                  {n} người
-                </label>
-              ))}
+          <div className="wp-portions">
+            <span>Số lượng gói (1 người/gói)</span>
+            <div className="wp-qty-control" role="group" aria-label="Số lượng gói">
+              <button
+                type="button"
+                className="secondary"
+                aria-label="Giảm số lượng gói"
+                disabled={checking || quantity <= 1}
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              >
+                −
+              </button>
+              <output aria-live="polite">{quantity} gói</output>
+              <button
+                type="button"
+                className="secondary"
+                aria-label="Tăng số lượng gói"
+                disabled={checking || quantity >= 20}
+                onClick={() => setQuantity((q) => Math.min(20, q + 1))}
+              >
+                +
+              </button>
             </div>
-          </fieldset>
+          </div>
           <div className="wp-selection-total">
             <span>
-              {days.length} ngày · {days.length * 2} bữa · {servings} người
+              {days.length} ngày · {days.length * 2} bữa · 1 người{quantity > 1 ? ` · ${quantity} gói` : ""}
             </span>
             <strong>{currency(total)}</strong>
           </div>
@@ -795,7 +800,6 @@ export function LiveMealCatalog({
       {!visible.length ? (
         <div className="kitchen-empty">
           <h2>{UNPUBLISHED_WEEK_MESSAGE}</h2>
-          <MenuNotifyForm week={start} />
         </div>
       ) : !filtered.length ? (
         <div className="kitchen-empty">

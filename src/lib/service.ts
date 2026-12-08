@@ -447,26 +447,29 @@ export async function cartQuote(
         ["DINNER", dinnerRecipe, dinnerPrice],
       ] as const) {
         const slot = resolveBookableSlot(day, slotMeal, undefined, packCheckTime);
-        const computed = calculateMeal(recipe, c.ingredients, wp.servings, {
-          day,
-          meal: slotMeal,
-        });
-        weeklyPackMealUnits += 1;
-        meals.push({
-          ...computed,
-          id: `wp-${wp.id}-${day}-${slotMeal}`,
-          price,
-          directSale: true,
-          menuState: "OPEN",
-          orderable: true,
-          originKind: "WEEKLY_PACK",
-          originLabel: `Gói ${pack.name}`,
-          packId: pack.id,
-          dayIndex,
-          deliveryDay: day,
-          shift: slot.shift,
-          deliveryWindow: slot.deliveryWindow,
-        });
+        const packQty = wp.quantity ?? 1;
+        for (let q = 0; q < packQty; q++) {
+          const computed = calculateMeal(recipe, c.ingredients, wp.servings, {
+            day,
+            meal: slotMeal,
+          });
+          weeklyPackMealUnits += 1;
+          meals.push({
+            ...computed,
+            id: q === 0 ? `wp-${wp.id}-${day}-${slotMeal}` : `wp-${wp.id}-${q}-${day}-${slotMeal}`,
+            price,
+            directSale: true,
+            menuState: "OPEN",
+            orderable: true,
+            originKind: "WEEKLY_PACK",
+            originLabel: `Gói ${pack.name}`,
+            packId: pack.id,
+            dayIndex,
+            deliveryDay: day,
+            shift: slot.shift,
+            deliveryWindow: slot.deliveryWindow,
+          });
+        }
       }
     }
   }

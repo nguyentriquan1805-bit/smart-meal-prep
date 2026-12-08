@@ -2,7 +2,7 @@ import { hasOpenWindowForMeal, vietnamNowParts, weeklyPackDayIsBookable } from "
 import { addDays, weekStart } from "./domain";
 
 export const UNPUBLISHED_WEEK_MESSAGE =
-  "Chưa có thực đơn cho tuần này. À Point đang chuẩn bị menu mới — bạn quay lại vào Thứ 7 hoặc để lại email bên dưới để nhận thông báo ngay khi mở menu nhé!";
+  "Chưa có thực đơn cho tuần này. À Point đang chuẩn bị menu mới, bạn quay lại vào Thứ 7 nhé!";
 export const CLOSED_ORDER_WEEK_MESSAGE =
   "Tuần này đã hết thời gian đặt hàng. Hãy chọn món hoặc gói của tuần còn mở.";
 export const MIXED_ORDER_WEEKS_MESSAGE =

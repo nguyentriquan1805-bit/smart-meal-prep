@@ -36,7 +36,6 @@ import { profileSchema } from "@/lib/validation";
 import { api, APointLoader, Drawer, errorText } from "./ui";
 import AuthForm from "./AuthForm";
 import DishImage from "./DishImage";
-import MenuNotifyForm from "./MenuNotifyForm";
 
 type Option<T extends string = string> = {
   value: T;
@@ -620,12 +619,7 @@ export default function MealQuiz({
                 onPick={() => update({ menuWeek: orderWeek, weeklyPackId: undefined, individualMeals: true, selectedSlots: [] })} />
             )}
             {individualSlots.length === 0 && !menuSlots.some((slot) => slot.slice(0, 10) >= orderWeek &&
-              slot.slice(0, 10) <= addDays(orderWeek, 6)) && (
-              <>
-                <p className="quiz-hint">{UNPUBLISHED_WEEK_MESSAGE}</p>
-                <MenuNotifyForm week={orderWeek} initialEmail={user?.email ?? ""} compact />
-              </>
-            )}
+              slot.slice(0, 10) <= addDays(orderWeek, 6)) && <p className="quiz-hint">{UNPUBLISHED_WEEK_MESSAGE}</p>}
           </div>
         );
       case "allergies":

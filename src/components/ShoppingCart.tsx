@@ -170,13 +170,17 @@ export function useShoppingCart() {
   }
 
   function addWeeklyPack(
-    input: Omit<WeeklyPackCartItem, "id"> & { id?: string },
+    input: Omit<WeeklyPackCartItem, "id" | "quantity"> & {
+      id?: string;
+      quantity?: number;
+    },
   ) {
     const current = readSnapshot();
     const id = input.id ?? `${input.packId}:${input.weekStart}`;
     const sortedDays = [...new Set(input.dayIndices)].sort((a, b) => a - b);
     if (!sortedDays.length)
       throw Error("Chọn ít nhất một ngày ăn để thêm vào giỏ.");
+    const quantity = Math.max(1, Math.min(20, Math.round(input.quantity ?? 1)));
     const entry: WeeklyPackCartItem = {
       id,
       packId: input.packId,
@@ -184,6 +188,7 @@ export function useShoppingCart() {
       weekStart: input.weekStart,
       dayIndices: sortedDays,
       servings: input.servings,
+      quantity,
       revision: input.revision,
     };
     const exists = current.weeklyPacks.some((wp) => wp.id === id);
@@ -197,7 +202,10 @@ export function useShoppingCart() {
   function updateWeeklyPack(
     id: string,
     patch: Partial<
-      Pick<WeeklyPackCartItem, "dayIndices" | "servings" | "revision" | "packName">
+      Pick<
+        WeeklyPackCartItem,
+        "dayIndices" | "servings" | "quantity" | "revision" | "packName"
+      >
     >,
   ) {
     const current = readSnapshot();
@@ -207,13 +215,18 @@ export function useShoppingCart() {
         const dayIndices = patch.dayIndices
           ? [...new Set(patch.dayIndices)].sort((a, b) => a - b)
           : wp.dayIndices;
+        const quantity =
+          patch.quantity !== undefined
+            ? Math.max(0, Math.min(20, Math.round(patch.quantity)))
+            : (wp.quantity ?? 1);
         return {
           ...wp,
           ...patch,
           dayIndices,
+          quantity,
         };
       })
-      .filter((wp) => wp.dayIndices.length > 0);
+      .filter((wp) => wp.dayIndices.length > 0 && wp.quantity > 0);
     writeSnapshot({ ...current, weeklyPacks: nextPacks });
   }
 
@@ -532,7 +545,7 @@ export default function ShoppingCart({
     );
     const revisionChanged = !!pack && pack.revision !== wp.revision;
     const subtotal = pack
-      ? packPriceForSelection(pack, wp.dayIndices, wp.servings)
+      ? packPriceForSelection(pack, wp.dayIndices, wp.servings) * (wp.quantity ?? 1)
       : 0;
     return {
       wp,
@@ -593,7 +606,8 @@ export default function ShoppingCart({
     0,
   );
   const weeklyPackMealUnits = packRows.reduce(
-    (sum, pr) => sum + (pr.pack ? pr.wp.dayIndices.length * 2 : 0),
+    (sum, pr) =>
+      sum + (pr.pack ? pr.wp.dayIndices.length * 2 * (pr.wp.quantity ?? 1) : 0),
     0,
   );
   const bundle = evaluateBundleProgress(
@@ -1167,6 +1181,36 @@ export default function ShoppingCart({
                               <strong className={styles.packPriceValue}>
                                 {currency(subtotal)}
                               </strong>
+                              <div className={styles.quantityWrap}>
+                                <button
+                                  type="button"
+                                  className={styles.qtyBtn}
+                                  aria-label={`Giảm số lượng gói ${pack.name}`}
+                                  onClick={() =>
+                                    updateWeeklyPack(wp.id, {
+                                      quantity: (wp.quantity ?? 1) - 1,
+                                    })
+                                  }
+                                >
+                                  −
+                                </button>
+                                <output aria-live="polite">
+                                  {wp.quantity ?? 1} gói
+                                </output>
+                                <button
+                                  type="button"
+                                  className={styles.qtyBtn}
+                                  aria-label={`Tăng số lượng gói ${pack.name}`}
+                                  disabled={(wp.quantity ?? 1) >= 20}
+                                  onClick={() =>
+                                    updateWeeklyPack(wp.id, {
+                                      quantity: (wp.quantity ?? 1) + 1,
+                                    })
+                                  }
+                                >
+                                  +
+                                </button>
+                              </div>
                               <button
                                 type="button"
                                 className={`${styles.cartControl} ${styles.cartControlDanger}`}

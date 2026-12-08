@@ -1,10 +1,5 @@
 import { DEFAULT_RECIPE_IMAGE } from "@/lib/dish-images";
 import { curationAction } from "@/lib/curation-service";
-import {
-  getMenuNotificationStats,
-  sendMenuLaunchNotifications,
-  subscribeMenuNotification,
-} from "@/lib/menu-notifications";
 import { requireKitchenPermission } from "@/lib/kitchen-permissions";
 import { kitchenOperation } from "@/lib/kitchen-operations";
 import { saveRecipeVersion } from "@/lib/recipe-versions";
@@ -213,13 +208,6 @@ async function handle(
       await rateLimit(`cart-add:${req.headers.get("x-forwarded-for") || "local"}`, 120);
       await cartQuote(body);
       return NextResponse.json({ ok: true });
-    }
-    if (path === "menu-notifications") {
-      await rateLimit(`menu-notify:${req.headers.get("x-forwarded-for") || "local"}`, 20);
-      const s = await session();
-      return NextResponse.json(
-        await subscribeMenuNotification(body?.email, body?.weekStart, s?.user?.id),
-      );
     }
     if (path === "drafts/cart" || path === "drafts/cart-preview") {
       const preview = path === "drafts/cart-preview";
@@ -863,14 +851,6 @@ async function handle(
         return NextResponse.json(await curationAction(path, body, s));
       if (path === "kitchen/state")
         return NextResponse.json(await kitchenData(s));
-      if (path === "kitchen/menu-notifications/stats") {
-        await requireKitchenPermission(pool, s, "MENU");
-        return NextResponse.json(await getMenuNotificationStats(body?.weekStart));
-      }
-      if (path === "kitchen/menu-notifications/send") {
-        await requireKitchenPermission(pool, s, "MENU");
-        return NextResponse.json(await sendMenuLaunchNotifications(body?.weekStart));
-      }
       if (path.startsWith("kitchen/inventory-"))
         return NextResponse.json(await inventoryAction(path, body, s));
       if (path === "kitchen/weekly-stock")

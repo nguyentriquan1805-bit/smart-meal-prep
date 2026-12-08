@@ -38,6 +38,7 @@ export const weeklyPackCartItemSchema = z.object({
     .max(7)
     .transform((arr) => [...new Set(arr)].sort((a, b) => a - b)),
   servings: z.union([z.literal(1), z.literal(2)]),
+  quantity: z.number().int().min(1).max(20).default(1),
   revision: z.number().int().min(0),
 });
 
